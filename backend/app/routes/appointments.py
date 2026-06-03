@@ -2,7 +2,7 @@
 backend/app/routes/appointments.py
 
 Full CRUD + workflow actions for appointments.
-Used by service_information and fnb businesses.
+Used by: education, health, transport, real_estate, events, service_information.
 """
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +16,7 @@ from app.models.appointment import Appointment, AppointmentStatus
 from app.schemas.appointment import AppointmentResponse, AppointmentUpdate, AppointmentCancel
 from app.dependencies import get_current_business
 from app.services.whatsapp_service import WhatsAppService
+from app.config import settings
 
 router = APIRouter(prefix="/appointments", tags=["Appointments"])
 
@@ -23,7 +24,7 @@ router = APIRouter(prefix="/appointments", tags=["Appointments"])
 def _get_or_404(result) -> Appointment:
     appt = result.scalar_one_or_none()
     if not appt:
-        raise HTTPException(status_code=404, detail="Rendez-vous introuvable")
+        raise HTTPException(status_code=404, detail="Appointment not found")
     return appt
 
 
@@ -35,6 +36,32 @@ async def _fetch(db: AsyncSession, appt_id: str, business_id) -> Appointment:
         )
     )
     return _get_or_404(result)
+
+
+def _confirm_whatsapp_message(appt: Appointment, business_name: str) -> str:
+    scheduled_str = (
+        appt.scheduled_at.strftime("%A, %d %B pukul %H:%M")
+        if appt.scheduled_at else "segera dikonfirmasi"
+    )
+    name = appt.customer_name or "Pelanggan"
+    return (
+        f"✅ Halo {name}!\n\n"
+        f"Pendaftaran/janji Anda untuk *{appt.service_name}* telah dikonfirmasi"
+        f"{f' pada *{scheduled_str}*' if appt.scheduled_at else ''}.\n\n"
+        f"Sampai jumpa! 😊\n— {business_name}"
+    )
+
+
+def _cancel_whatsapp_message(appt: Appointment, business_name: str, reason: Optional[str]) -> str:
+    name = appt.customer_name or "Pelanggan"
+    msg = (
+        f"❌ Halo {name},\n\n"
+        f"Pendaftaran/janji Anda untuk *{appt.service_name}* telah dibatalkan."
+    )
+    if reason:
+        msg += f"\nAlasan: {reason}"
+    msg += f"\n\nHubungi kami untuk informasi lebih lanjut.\n— {business_name}"
+    return msg
 
 
 # ── List ──────────────────────────────────────────────────────────────────────
@@ -49,7 +76,7 @@ async def list_appointments(
         try:
             query = query.where(Appointment.status == AppointmentStatus(status))
         except ValueError:
-            raise HTTPException(status_code=400, detail=f"Statut invalide: {status}")
+            raise HTTPException(status_code=400, detail=f"Invalid status: {status}")
     query = query.order_by(Appointment.created_at.desc())
     result = await db.execute(query)
     return result.scalars().all()
@@ -76,7 +103,6 @@ async def update_appointment(
     appt = await _fetch(db, appt_id, business.id)
     for field, value in data.model_dump(exclude_none=True).items():
         setattr(appt, field, value)
-    await db.flush()
     await db.commit()
     await db.refresh(appt)
     return appt
@@ -94,27 +120,18 @@ async def confirm_appointment(
     if appt.status != AppointmentStatus.PENDING:
         raise HTTPException(
             status_code=400,
-            detail="Seuls les rendez-vous en attente peuvent être confirmés"
+            detail="Only pending appointments can be confirmed"
         )
 
     appt.status = AppointmentStatus.CONFIRMED
-    await db.flush()
     await db.commit()
     await db.refresh(appt)
 
-    # Send WhatsApp confirmation to customer
+    # Send WhatsApp confirmation to customer (Indonesian)
     if appt.customer_phone and business.evolution_instance_id:
         try:
             wa = WhatsAppService(business.evolution_instance_id)
-            scheduled_str = (
-                appt.scheduled_at.strftime("%A %d %B à %H:%M")
-                if appt.scheduled_at else "à confirmer"
-            )
-            message = (
-                f"✅ Bonjour {appt.customer_name or 'cher client'} !\n\n"
-                f"Votre rendez-vous *{appt.service_name}* est confirmé pour le *{scheduled_str}*.\n\n"
-                f"À très bientôt 😊\n— {business.name}"
-            )
+            message = _confirm_whatsapp_message(appt, business.name)
             await wa.send_text(appt.customer_phone, message)
         except Exception:
             pass  # Don't block if WhatsApp fails
@@ -134,11 +151,10 @@ async def mark_done(
     if appt.status != AppointmentStatus.CONFIRMED:
         raise HTTPException(
             status_code=400,
-            detail="Seuls les rendez-vous confirmés peuvent être marqués comme terminés"
+            detail="Only confirmed appointments can be marked as done"
         )
 
     appt.status = AppointmentStatus.DONE
-    await db.flush()
     await db.commit()
     await db.refresh(appt)
     return appt
@@ -157,27 +173,21 @@ async def cancel_appointment(
     if appt.status in (AppointmentStatus.DONE, AppointmentStatus.CANCELLED):
         raise HTTPException(
             status_code=400,
-            detail="Ce rendez-vous ne peut plus être annulé"
+            detail="This appointment can no longer be cancelled"
         )
 
     appt.status = AppointmentStatus.CANCELLED
     if data.reason:
-        appt.notes = f"{appt.notes or ''}\n[Annulé: {data.reason}]".strip()
+        appt.notes = f"{appt.notes or ''}\n[Dibatalkan: {data.reason}]".strip()
 
-    await db.flush()
     await db.commit()
     await db.refresh(appt)
 
-    # Notify customer
+    # Notify customer (Indonesian)
     if appt.customer_phone and business.evolution_instance_id:
         try:
             wa = WhatsAppService(business.evolution_instance_id)
-            message = (
-                f"❌ Bonjour {appt.customer_name or 'cher client'},\n\n"
-                f"Votre rendez-vous *{appt.service_name}* a été annulé."
-                + (f"\nRaison : {data.reason}" if data.reason else "")
-                + f"\n\nContactez-nous pour reprendre rendez-vous.\n— {business.name}"
-            )
+            message = _cancel_whatsapp_message(appt, business.name, data.reason)
             await wa.send_text(appt.customer_phone, message)
         except Exception:
             pass

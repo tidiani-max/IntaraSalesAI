@@ -35,38 +35,24 @@ async def get_active_promotion(
     customer_id: uuid.UUID,
     product_id: uuid.UUID | None,
 ) -> Promotion | None:
-    """
-    Cherche une promotion active (non expirée, déjà envoyée) pour ce client
-    qui concerne le produit commandé.
-    Retourne None si aucune promo valide trouvée.
-    """
     now = datetime.utcnow()
-
     result = await db.execute(
         select(Promotion).where(
             Promotion.business_id == business_id,
             Promotion.status == PromotionStatus.sent,
             Promotion.product_id == product_id,
-            # Pas encore expirée (ou pas de date d'expiration)
             (Promotion.expires_at == None) | (Promotion.expires_at > now),
-        )
-        .order_by(Promotion.sent_at.desc())
-        .limit(10)
+        ).order_by(Promotion.sent_at.desc()).limit(10)
     )
-    promotions = result.scalars().all()
-
-    # Vérifier que ce client était bien dans les destinataires
     customer_id_str = str(customer_id)
-    for promo in promotions:
+    for promo in result.scalars().all():
         if not promo.recipient_customer_ids:
             continue
         try:
-            recipients = json.loads(promo.recipient_customer_ids)
-            if customer_id_str in recipients:
+            if customer_id_str in json.loads(promo.recipient_customer_ids):
                 return promo
         except Exception:
             continue
-
     return None
 
 
@@ -79,41 +65,33 @@ async def create_order_from_conversation(
     delivery_address: str = None,
     customer_language: str = "french",
 ) -> Order:
-    """
-    Crée une commande depuis le panier en conversation.
-    Applique automatiquement la promotion active si disponible pour le client.
-    """
     if not conversation.pending_cart:
         raise ValueError("No pending cart in conversation")
 
     cart_items = json.loads(conversation.pending_cart)
     total = float(conversation.pending_total or 0)
-
     order_number = await generate_order_number(db)
 
-    # ── Chercher une promo active pour ce client ───────────────────────────
     applied_promotion = None
     promotion_discount = None
 
-    # On regarde le premier produit du panier pour matcher la promo
     if cart_items:
         first_product_id = cart_items[0].get("product_id")
         if first_product_id:
-            applied_promotion = await get_active_promotion(
-                db=db,
-                business_id=conversation.business_id,
-                customer_id=conversation.customer_id,
-                product_id=uuid.UUID(first_product_id),
-            )
+            try:
+                applied_promotion = await get_active_promotion(
+                    db=db,
+                    business_id=conversation.business_id,
+                    customer_id=conversation.customer_id,
+                    product_id=uuid.UUID(first_product_id),
+                )
+            except Exception:
+                pass
 
     if applied_promotion and applied_promotion.discount_amount:
         promotion_discount = float(applied_promotion.discount_amount)
-        # Appliquer la réduction sur le total
         total = max(total - promotion_discount, 0)
-        logger.info(
-            f"Promotion '{applied_promotion.title}' applied: "
-            f"-{promotion_discount} FCFA → total={total}"
-        )
+        logger.info(f"Promotion applied: -{promotion_discount} → total={total}")
 
     order = Order(
         business_id=conversation.business_id,
@@ -134,13 +112,15 @@ async def create_order_from_conversation(
     await db.flush()
 
     for item in cart_items:
-        product_result = await db.execute(
-            select(Product).where(Product.id == uuid.UUID(item["product_id"]))
-        )
-        product = product_result.scalar_one_or_none()
+        try:
+            product_result = await db.execute(
+                select(Product).where(Product.id == uuid.UUID(item["product_id"]))
+            )
+            product = product_result.scalar_one_or_none()
+        except Exception:
+            product = None
 
         if product:
-            # Appliquer la réduction sur le prix unitaire si promo sur ce produit
             unit_price = float(product.price)
             if (applied_promotion
                     and applied_promotion.product_id == product.id

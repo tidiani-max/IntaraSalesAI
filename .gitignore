@@ -19,6 +19,20 @@ vinst/
 .poetry.lock
 poetry.lock
 
+# Node / Next.js
+node_modules/
+.next/
+out/
+build/
+dist/
+.turbo/
+.eslintcache
+*.log
+
+# Databases & Redis artifacts
+*.sqlite3
+dump.rdb
+
 # System & IDEs
 .DS_Store
 **/.DS_Store
@@ -30,6 +44,3 @@ poetry.lock
 *.ntvs*
 *.njsproj
 *.sln
-
-# Databases
-*.sqlite3

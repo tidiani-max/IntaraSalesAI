@@ -1,26 +1,24 @@
 FROM node:20-alpine AS base
 
-# Install dependencies only when needed
 FROM base AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 COPY package.json ./
-# Clean install allowing package-lock generation or missing lock recovery
 RUN npm install --legacy-peer-deps
 
-# Rebuild the source code only when needed
 FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-# Set the production backend API URL flag for Next.js compilation
-ENV NEXT_PUBLIC_API_URL=https://suguai-api.dds-mali.com
-ENV NEXT_PUBLIC_BACKEND_URL=https://suguai-api.dds-mali.com
+# Accept build args so local and prod both work
+ARG NEXT_PUBLIC_API_URL=http://localhost:8000
+ARG NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_BACKEND_URL=$NEXT_PUBLIC_BACKEND_URL
 
 RUN npm run build || (echo "=== NEXTJS BUILD FAILED ===" && cat /app/.next/error.log || true && exit 1)
 
-# Production image, copy all the files and run next
 FROM base AS runner
 WORKDIR /app
 
@@ -32,8 +30,6 @@ RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
 COPY --from=builder /app/public ./public
-
-# Automatically leverage output traces to reduce image size
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 

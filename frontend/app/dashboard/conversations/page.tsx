@@ -5,11 +5,11 @@ import { Conversation, Message } from "@/types";
 import toast from "react-hot-toast";
 
 const STATE_LABEL: Record<string, string> = {
-  browsing:             "👀 Regarde le catalogue",
-  awaiting_payment:     "⏳ En attente de paiement",
-  payment_verification: "🔍 Vérification reçu",
-  completed:            "✅ Commande validée",
-  human_takeover:       "🙋 Main libre",
+  browsing:             "👀 Melihat katalog",
+  awaiting_payment:     "⏳ Menunggu pembayaran",
+  payment_verification: "🔍 Verifikasi bukti transfer",
+  completed:            "✅ Pesanan selesai",
+  human_takeover:       "🙋 Bantuan admin",
 };
 
 const STATE_COLOR: Record<string, string> = {
@@ -29,7 +29,7 @@ export default function ConversationsPage() {
   useEffect(() => {
     conversationsApi.list()
       .then((r) => setConversations(r.data))
-      .catch(() => toast.error("Erreur de chargement"))
+      .catch(() => toast.error("Gagal memuat data percakapan"))
       .finally(() => setLoading(false));
   }, []);
 
@@ -44,7 +44,7 @@ export default function ConversationsPage() {
       const r = await conversationsApi.get(c.id);
       setSelected(r.data);
     } catch {
-      toast.error("Impossible d'ouvrir la discussion");
+      toast.error("Tidak dapat membuka percakapan");
     }
   };
 
@@ -53,17 +53,17 @@ export default function ConversationsPage() {
     try {
       const r = await conversationsApi.toggleTakeover(selected.id);
       setSelected({ ...selected, ai_enabled: r.data.ai_enabled });
-      toast.success(r.data.ai_enabled ? "Robot réactivé" : "Relais humain activé");
+      toast.success(r.data.ai_enabled ? "Bot diaktifkan kembali" : "Kendali admin aktif");
     } catch {
-      toast.error("Action impossible");
+      toast.error("Tindakan gagal dilakukan");
     }
   };
 
   return (
     <div style={{ height: "calc(100vh - 120px)", display: "flex", flexDirection: "column" }}>
       <header style={{ marginBottom: "24px" }}>
-        <h1 style={{ fontSize: "24px", fontWeight: 800, color: "#1B4332", fontFamily: "var(--font-head)" }}>Conversations</h1>
-        <p style={{ color: "#6B7280", fontSize: "14px" }}>Suivez les échanges automatiques de votre robot WhatsApp.</p>
+        <h1 style={{ fontSize: "24px", fontWeight: 800, color: "#1B4332", fontFamily: "var(--font-head)" }}>Percakapan</h1>
+        <p style={{ color: "#6B7280", fontSize: "14px" }}>Pantau interaksi otomatis dari bot WhatsApp Anda.</p>
       </header>
 
       <div style={{ flex: 1, display: "flex", gap: "24px", minHeight: 0 }}>
@@ -74,11 +74,11 @@ export default function ConversationsPage() {
           borderRadius: "20px", display: "flex", flexDirection: "column", overflow: "hidden" 
         }}>
           <div style={{ padding: "16px", borderBottom: "1px solid #F3F4F6", fontWeight: 700, fontSize: "14px", color: "#1B4332" }}>
-            Messages récents
+            Pesan Terbaru
           </div>
           <div style={{ flex: 1, overflowY: "auto" }}>
             {loading ? (
-              <div style={{ padding: "20px", color: "#9CA3AF", textAlign: "center" }}>Chargement...</div>
+              <div style={{ padding: "20px", color: "#9CA3AF", textAlign: "center" }}>Memuat...</div>
             ) : conversations.map((c) => (
               <div 
                 key={c.id}
@@ -91,10 +91,10 @@ export default function ConversationsPage() {
               >
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
                   <span style={{ fontWeight: 700, fontSize: "14px", color: "#111827" }}>
-                    +{(c as any).customer_name || (c as any).customer_phone?.split('@')[0] || "Client"}
+                    +{(c as any).customer_name || (c as any).customer_phone?.split('@')[0] || "Pelanggan"}
                   </span>
                   <span style={{ fontSize: "10px", color: "#9CA3AF" }}>
-                    {new Date(c.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {new Date(c.last_message_at).toLocaleTimeString("id-ID", { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -114,17 +114,17 @@ export default function ConversationsPage() {
           {!selected ? (
             <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", color: "#9CA3AF" }}>
               <div style={{ fontSize: "40px", marginBottom: "12px" }}>💬</div>
-              <p>Sélectionnez une conversation pour voir l'historique</p>
+              <p>Pilih percakapan untuk melihat riwayat pesan</p>
             </div>
           ) : (
             <>
               {/* Chat Header */}
               <div style={{ padding: "16px 24px", borderBottom: "1px solid #F3F4F6", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
-                 <h3>
-  {(selected as any).customer_name || "Client WhatsApp"}
-</h3>
-<span style={{ fontSize: "12px", color: "#6B7280" }}>+{(selected as any).customer_phone?.split('@')[0]}</span>
+                  <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 700 }}>
+                    {(selected as any).customer_name || "Pelanggan WhatsApp"}
+                  </h3>
+                  <span style={{ fontSize: "12px", color: "#6B7280" }}>+{(selected as any).customer_phone?.split('@')[0]}</span>
                 </div>
                 <button 
                   onClick={toggleAI}
@@ -136,7 +136,7 @@ export default function ConversationsPage() {
                     borderColor: selected.ai_enabled ? "#FCA5A5" : "#6EE7B7"
                   }}
                 >
-                  {selected.ai_enabled ? "🙋 Prendre le relais" : "🤖 Réactiver l'IA"}
+                  {selected.ai_enabled ? "🙋 Ambil Alih Bot" : "🤖 Aktifkan AI"}
                 </button>
               </div>
 
@@ -157,7 +157,7 @@ export default function ConversationsPage() {
                       }}>
                         {msg.content}
                         <div style={{ fontSize: "10px", marginTop: "4px", opacity: 0.7, textAlign: "right" }}>
-                          {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {new Date(msg.created_at).toLocaleTimeString("id-ID", { hour: '2-digit', minute: '2-digit' })}
                           {isOut && " • SuguAI"}
                         </div>
                       </div>
@@ -168,7 +168,7 @@ export default function ConversationsPage() {
 
               {/* Footer Notice */}
               <div style={{ padding: "12px", textAlign: "center", background: "#F9FAFB", borderTop: "1px solid #F3F4F6", fontSize: "12px", color: "#9CA3AF" }}>
-                Répondez directement sur WhatsApp pour communiquer avec le client.
+                Balas langsung melalui aplikasi WhatsApp untuk berkomunikasi langsung dengan pelanggan.
               </div>
             </>
           )}

@@ -1,38 +1,33 @@
 version: "3.8"
 
-networks:
-  coolify-traffic:
-    external: true
-
 services:
-  suguai-db:
+  db:
     image: postgres:15-alpine
-    container_name: suguai-postgres
+    container_name: whatsapp-db
     restart: always
     environment:
-      POSTGRES_USER: saas_user
+      POSTGRES_USER: evolution
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: whatsapp_saas
+      POSTGRES_DB: whatsapp_saas_indonesia
     volumes:
-      - suguai_pg_data:/var/lib/postgresql/data
-    networks:
-      - default
-      - coolify-traffic
+      - pg_data:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
+    ports:
+      - "5433:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U saas_user -d whatsapp_saas"]
+      test: ["CMD-SHELL", "pg_isready -U evolution -d whatsapp_saas_indonesia"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  suguai-redis:
+  redis:
     image: redis:7-alpine
-    container_name: suguai-redis
+    container_name: whatsapp-redis
     restart: always
     volumes:
-      - suguai_redis_data:/data
-    networks:
-      - default
-      - coolify-traffic
+      - redis_data:/data
+    ports:
+      - "6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -41,124 +36,81 @@ services:
 
   evolution-api:
     image: evoapicloud/evolution-api:v2.3.7
-    container_name: suguai-evolution-engine
+    container_name: whatsapp-evolution
     restart: always
     depends_on:
-      suguai-db:
+      db:
         condition: service_healthy
-      suguai-redis:
+      redis:
         condition: service_healthy
     environment:
-      - SERVER_URL=https://suguai-wa.dds-mali.com
+      - SERVER_URL=http://localhost:8081
       - AUTHENTICATION_TYPE=apikey
       - AUTHENTICATION_API_KEY=${EVOLUTION_API_KEY}
       - AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES=true
       - DEL_INSTANCE=false
       - LOG_LEVEL=INFO
-      - CONFIG_SESSION_PHONE_VERSION=2.3000.1015901307
-      - NODE_OPTIONS=--network-family-autoselection-attempt-timeout=1000
       - DATABASE_ENABLED=true
       - DATABASE_PROVIDER=postgresql
-      - DATABASE_CONNECTION_URI=postgresql://saas_user:${DB_PASSWORD}@suguai-db:5432/whatsapp_saas
+      - DATABASE_CONNECTION_URI=postgresql://evolution:${DB_PASSWORD}@db:5432/evolution_db
       - DATABASE_SAVE_DATA_INSTANCE=true
       - DATABASE_SAVE_DATA_NEW_MESSAGE=true
       - DATABASE_SAVE_DATA_CONTACTS=true
       - DATABASE_SAVE_DATA_CHATS=true
       - CACHE_REDIS_ENABLED=true
-      - CACHE_REDIS_URI=redis://suguai-redis:6379
+      - CACHE_REDIS_URI=redis://redis:6379
       - CACHE_REDIS_PREFIX_KEY=evolution
       - CACHE_LOCAL_ENABLED=false
       - WEBSOCKET_ENABLED=true
-      - WEBSOCKET_GLOBAL_EVENTS=false
-      - QRCODE_LIMIT=30
     volumes:
-      - suguai_ev_instances:/evolution/instances
-      - suguai_ev_store:/evolution/store
-    networks:
-      - default
-      - coolify-traffic
-    labels:
-      - "coolify.managed=true"
-      - "traefik.enable=true"
-      - "traefik.http.routers.evolution-api.rule=Host(`suguai-wa.dds-mali.com`)"
-      - "traefik.http.routers.evolution-api.entrypoints=https"
-      - "traefik.http.routers.evolution-api.tls=true"
-      - "traefik.http.services.evolution-api.loadbalancer.server.port=8080"
+      - ev_instances:/evolution/instances
+      - ev_store:/evolution/store
+    ports:
+      - "8081:8080"
 
-  suguai-backend:
+  backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: suguai-backend-api
+    container_name: whatsapp-backend
     restart: always
     depends_on:
-      suguai-db:
+      db:
         condition: service_healthy
-      suguai-redis:
+      redis:
         condition: service_healthy
+    env_file:
+      - ./backend/.env
     environment:
-      - DATABASE_URL=postgresql+asyncpg://saas_user:${DB_PASSWORD}@suguai-db:5432/whatsapp_saas
-      - SYNC_DATABASE_URL=postgresql://saas_user:${DB_PASSWORD}@suguai-db:5432/whatsapp_saas
-      - REDIS_URL=redis://suguai-redis:6379/0
+      - DATABASE_URL=postgresql+asyncpg://evolution:${DB_PASSWORD}@db:5432/whatsapp_saas_indonesia
+      - SYNC_DATABASE_URL=postgresql://evolution:${DB_PASSWORD}@db:5432/whatsapp_saas_indonesia
+      - REDIS_URL=redis://redis:6379/0
       - EVOLUTION_API_URL=http://evolution-api:8080
-      - EVOLUTION_API_KEY=${EVOLUTION_API_KEY}
-      - SECRET_KEY=${SECRET_KEY}
-      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
-      - ALGORITHM=HS256
-      - ENVIRONMENT=production
-      - BACKEND_URL=https://suguai-api.dds-mali.com
-      - FRONTEND_URL=https://suguai.dds-mali.com
-      - ADMIN_SECRET_KEY=${ADMIN_SECRET_KEY}
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
-      - DJELIA_API_KEY=${DJELIA_API_KEY}
-      - DBUDDYZ_TOKEN=${DBUDDYZ_TOKEN}
-      - OTP_EVOLUTION_INSTANCE=suguai-otp
-      - META_APP_ID=${META_APP_ID}
-      - META_APP_SECRET=${META_APP_SECRET}
-      - META_VERIFY_TOKEN=${META_VERIFY_TOKEN}
-      - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID}
-      - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN}
-      - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}
-      - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}
-      - TWILIO_WHATSAPP_NUMBER=${TWILIO_WHATSAPP_NUMBER}
+      - BACKEND_URL=http://whatsapp-backend:8000
+      - FRONTEND_URL=http://localhost:3001
     volumes:
-      - suguai_uploads:/app/uploads
-    networks:
-      - default
-      - coolify-traffic
-    labels:
-      - "coolify.managed=true"
-      - "traefik.enable=true"
-      - "traefik.http.routers.suguai-backend.rule=Host(`suguai-api.dds-mali.com`)"
-      - "traefik.http.routers.suguai-backend.entrypoints=https"
-      - "traefik.http.routers.suguai-backend.tls=true"
-      - "traefik.http.services.suguai-backend.loadbalancer.server.port=8000"
+      - uploads:/app/uploads
+    ports:
+      - "8000:8000"
 
-  suguai-frontend:
+  frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        - NEXT_PUBLIC_API_URL=https://suguai-api.dds-mali.com
-        - NEXT_PUBLIC_BACKEND_URL=https://suguai-api.dds-mali.com
-    container_name: suguai-frontend-dashboard
+        - NEXT_PUBLIC_API_URL=http://localhost:8000
+        - NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
+    container_name: whatsapp-frontend
     restart: always
     depends_on:
-      suguai-backend:
+      backend:
         condition: service_started
-    networks:
-      - default
-      - coolify-traffic
-    labels:
-      - "coolify.managed=true"
-      - "traefik.enable=true"
-      - "traefik.http.routers.suguai-frontend.rule=Host(`suguai.dds-mali.com`)"
-      - "traefik.http.routers.suguai-frontend.entrypoints=https"
-      - "traefik.http.routers.suguai-frontend.tls=true"
-      - "traefik.http.services.suguai-frontend.loadbalancer.server.port=3000"
+    ports:
+      - "3001:3000"
 
 volumes:
-  suguai_pg_data:
-  suguai_redis_data:
-  suguai_ev_instances:
-  suguai_ev_store:
+  pg_data:
+  redis_data:
+  ev_instances:
+  ev_store:
+  uploads:

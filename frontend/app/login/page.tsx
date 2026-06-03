@@ -5,7 +5,9 @@ import toast from "react-hot-toast";
 import { authApi } from "@/lib/api";
 import Cookies from "js-cookie";
 import Link from "next/link";
-import Image from "next/image";
+
+// ── Intara Sales AI brand colors ─────────────────────────────────────────────
+// Navy: #1B2A6B  |  Teal: #2A9D8F
 
 export default function LoginPage() {
   const router = useRouter();
@@ -14,13 +16,11 @@ export default function LoginPage() {
   const [showPass, setShowPass] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Voice agent support
   useEffect(() => {
     const handler = (e: CustomEvent) => {
       const { action, field, value, path } = e.detail;
-      if (action === "fill_field" && field && value !== undefined) {
+      if (action === "fill_field" && field && value !== undefined)
         setForm((prev) => ({ ...prev, [field]: value }));
-      }
       if (action === "submit_form") document.getElementById("login-submit")?.click();
       if (action === "navigate" && path) router.push(path);
     };
@@ -28,36 +28,28 @@ export default function LoginPage() {
     return () => window.removeEventListener("voiceagent:action", handler as EventListener);
   }, [router]);
 
- const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-  setErrorMsg("");
-  setLoading(true);
-
-  try {
-    const res = await authApi.login(form);
-    Cookies.set("access_token", res.data.access_token, { expires: 7 });
-    toast.success("Content de vous revoir ! 🎉");
-    router.push("/dashboard");
-  } catch (err: any) {
-    const status = err.response?.status;
-    const detail = err.response?.data?.detail || "";
-
-    if (status === 401) {
-      setErrorMsg(" Numéro ou mot de passe incorrect.");
-    } else if (status === 403 && detail.includes("suspendu")) {
-      setErrorMsg(" Votre compte est suspendu. Contactez le support.");
-    } else if (status === 429) {
-      setErrorMsg("Trop de tentatives. Attendez 1 minute.");
-    } else if (status === 404 || detail.includes("introuvable")) {
-      setErrorMsg(" Numéro non reconnu. Créez un compte d'abord.");
-    } else {
-      setErrorMsg(detail || "Une erreur est survenue. Réessayez.");
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setLoading(true);
+    try {
+      const res = await authApi.login(form);
+      Cookies.set("access_token", res.data.access_token, { expires: 7 });
+      toast.success("Selamat datang kembali! 🎉");
+      router.push("/dashboard");
+    } catch (err: any) {
+      const status = err.response?.status;
+      const detail = err.response?.data?.detail || "";
+      if (status === 401) setErrorMsg("Nomor atau kata sandi salah.");
+      else if (status === 403 && detail.includes("suspendu")) setErrorMsg("Akun Anda ditangguhkan. Hubungi dukungan.");
+      else if (status === 429) setErrorMsg("Terlalu banyak percobaan. Tunggu 1 menit.");
+      else if (status === 404 || detail.includes("introuvable")) setErrorMsg("Nomor tidak dikenali. Buat akun terlebih dahulu.");
+      else setErrorMsg(detail || "Terjadi kesalahan. Coba lagi.");
+      toast.error("Login gagal");
+    } finally {
+      setLoading(false);
     }
-    toast.error("Échec de la connexion");
-  } finally {
-    setLoading(false);
-  }
-};
+  };
 
   return (
     <>
@@ -66,7 +58,7 @@ export default function LoginPage() {
 
         .reg-root {
           min-height: 100vh;
-          background: linear-gradient(135deg, #0d3320 0%, #1B4332 40%, #2d6a4f 100%);
+          background: linear-gradient(135deg, #111C4E 0%, #1B2A6B 40%, #2A3F8F 100%);
           display: flex; align-items: center; justify-content: center;
           padding: 24px 16px; font-family: 'Nunito', sans-serif;
           position: relative; overflow: hidden;
@@ -85,27 +77,30 @@ export default function LoginPage() {
         .reg-layout { display: grid; grid-template-columns: 300px 1fr; min-height: 500px; }
 
         .reg-left {
-          background: linear-gradient(180deg, #1B4332 0%, #0d3320 100%);
+          background: linear-gradient(180deg, #1B2A6B 0%, #111C4E 100%);
           padding: 48px 36px; display: flex; flex-direction: column; justify-content: space-between;
         }
 
         .reg-left-brand { display: flex; align-items: center; gap: 14px; }
-        .reg-left-brand h2 { font-family: 'Baloo 2', sans-serif; font-size: 24px; font-weight: 800; color: #D4AF37; }
+        .reg-left-brand h2 {
+          font-family: 'Baloo 2', sans-serif; font-size: 22px;
+          font-weight: 800; color: #2A9D8F;
+        }
 
         .reg-right { padding: 48px 40px; display: flex; flex-direction: column; justify-content: center; }
-        .reg-right-title { font-family: 'Baloo 2', sans-serif; font-size: 28px; font-weight: 800; color: #1B4332; margin-bottom: 4px; }
+        .reg-right-title { font-family: 'Baloo 2', sans-serif; font-size: 28px; font-weight: 800; color: #1B2A6B; margin-bottom: 4px; }
         .reg-right-sub { font-size: 15px; color: #6B7280; margin-bottom: 32px; }
 
         .reg-field { margin-bottom: 20px; }
         .reg-field label { display: block; font-size: 13px; font-weight: 700; color: #374151; margin-bottom: 7px; }
-        
+
         .reg-input {
           width: 100%; padding: 14px 16px;
           background: #F9FAFB; border: 2px solid #E5E7EB;
-          border-radius: 12px; color: #1B4332; font-size: 15px; font-weight: 600; outline: none;
-          transition: all .2s;
+          border-radius: 12px; color: #1B2A6B; font-size: 15px; font-weight: 600; outline: none;
+          transition: all .2s; box-sizing: border-box;
         }
-        .reg-input:focus { border-color: #D4AF37; box-shadow: 0 0 0 4px rgba(212,175,55,.12); }
+        .reg-input:focus { border-color: #2A9D8F; box-shadow: 0 0 0 4px rgba(42,157,143,.12); }
 
         .reg-pass-wrap { position: relative; }
         .reg-pass-toggle {
@@ -115,23 +110,17 @@ export default function LoginPage() {
 
         .reg-btn {
           width: 100%; padding: 16px; margin-top: 10px;
-          background: linear-gradient(135deg, #D4AF37, #b8952a);
+          background: linear-gradient(135deg, #1B2A6B, #2A9D8F);
           border: none; border-radius: 14px; color: #fff;
           font-family: 'Baloo 2', sans-serif; font-size: 17px; font-weight: 800;
           cursor: pointer; transition: transform .15s;
-          box-shadow: 0 6px 20px rgba(212,175,55,.4);
+          box-shadow: 0 6px 20px rgba(27,42,107,.35);
         }
         .reg-btn:hover:not(:disabled) { transform: translateY(-2px); }
         .reg-btn:disabled { opacity: .7; cursor: not-allowed; }
 
-        .reg-error {
-          background: #FEF2F2; color: #B91C1C; padding: 12px;
-          border-radius: 12px; font-size: 13px; font-weight: 600;
-          margin-bottom: 20px; border: 1px solid #FEE2E2; text-align: center;
-        }
-
         .reg-login-link { text-align: center; margin-top: 24px; font-size: 14px; color: #6B7280; }
-        .reg-login-link a { color: #1B4332; font-weight: 700; text-decoration: none; }
+        .reg-login-link a { color: #1B2A6B; font-weight: 700; text-decoration: none; }
 
         @media (max-width: 700px) {
           .reg-layout { grid-template-columns: 1fr; }
@@ -143,22 +132,27 @@ export default function LoginPage() {
       <div className="reg-root">
         <div className="reg-card">
           <div className="reg-layout">
-            
+
             {/* Left Panel */}
             <div className="reg-left">
               <div className="reg-left-brand">
-                <Image src="/logo.jpeg" alt="Logo" width={50} height={50} style={{ borderRadius: "12px" }} />
+                <div style={{
+                  width: 50, height: 50, borderRadius: 12,
+                  background: "linear-gradient(135deg, #1B2A6B, #2A9D8F)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  fontSize: 24, color: "white", fontWeight: 900,
+                }}>I</div>
                 <div>
-                  <h2>SuguAI</h2>
-                  <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "12px" }}>Gérez votre business simplement</p>
+                  <h2>Intara Sales AI</h2>
+                  <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "12px" }}>Kelola bisnis Anda dengan mudah</p>
                 </div>
               </div>
-              
+
               <div style={{ marginBottom: "20px" }}>
-                <div style={{ background: "rgba(212,175,55,0.1)", padding: "20px", borderRadius: "16px", border: "1px solid rgba(212,175,55,0.2)" }}>
-                  <p style={{ color: "#D4AF37", fontWeight: 800, fontSize: "14px", marginBottom: "8px" }}>💡 Le saviez-vous ?</p>
+                <div style={{ background: "rgba(42,157,143,0.12)", padding: "20px", borderRadius: "16px", border: "1px solid rgba(42,157,143,0.25)" }}>
+                  <p style={{ color: "#2A9D8F", fontWeight: 800, fontSize: "14px", marginBottom: "8px" }}>💡 Tahukah Anda?</p>
                   <p style={{ color: "#fff", fontSize: "13px", lineHeight: "1.5", opacity: 0.9 }}>
-                    Votre WhatsApp répond à vos messages et enregistre vos commandes pour vous. Vous n'avez plus qu'à les valider sur le site web SuguAi.
+                    WhatsApp Anda membalas pesan dan mencatat pesanan secara otomatis. Anda hanya perlu mengkonfirmasinya di dasbor Intara Sales AI.
                   </p>
                 </div>
               </div>
@@ -166,70 +160,57 @@ export default function LoginPage() {
 
             {/* Right Panel */}
             <div className="reg-right">
-              <div className="reg-right-title">Ravi de vous revoir !</div>
-              <p className="reg-right-sub">Connectez-vous pour accéder à votre boutique.</p>
+              <div className="reg-right-title">Selamat datang kembali!</div>
+              <p className="reg-right-sub">Masuk untuk mengakses dasbor bisnis Anda.</p>
 
               {errorMsg && (
-  <div className="reg-error" style={{
-    background: "#FEF2F2", color: "#B91C1C", padding: "14px 16px",
-    borderRadius: 12, fontSize: 14, fontWeight: 600,
-    marginBottom: 20, border: "1px solid #FEE2E2",
-    display: "flex", alignItems: "center", gap: 10,
-  }}>
-    <span style={{ fontSize: 18, flexShrink: 0 }}>⚠️</span>
-    <span>{errorMsg}</span>
-  </div>
-)}
+                <div style={{
+                  background: "#FEF2F2", color: "#B91C1C", padding: "14px 16px",
+                  borderRadius: 12, fontSize: 14, fontWeight: 600,
+                  marginBottom: 20, border: "1px solid #FEE2E2",
+                  display: "flex", alignItems: "center", gap: 10,
+                }}>
+                  <span style={{ fontSize: 18, flexShrink: 0 }}>⚠️</span>
+                  <span>{errorMsg}</span>
+                </div>
+              )}
 
               <form onSubmit={handleSubmit}>
                 <div className="reg-field">
-                  <label>Numéro WhatsApp</label>
+                  <label>Nomor WhatsApp</label>
                   <input
-                    required
-                    type="tel"
-                    className="reg-input"
-                    placeholder="Ex: +22370123456"
+                    required type="tel" className="reg-input"
+                    placeholder="Contoh: +6281234567890"
                     value={form.phone_number}
                     onChange={(e) => setForm({ ...form, phone_number: e.target.value })}
                   />
                 </div>
 
                 <div className="reg-field">
-                  <label> Mot de passe</label>
+                  <label>Kata Sandi</label>
                   <div className="reg-pass-wrap">
                     <input
-                      required
-                      type={showPass ? "text" : "password"}
+                      required type={showPass ? "text" : "password"}
                       className="reg-input"
-                      placeholder="Votre mot de passe secret"
+                      placeholder="Kata sandi rahasia Anda"
                       value={form.password}
                       onChange={(e) => setForm({ ...form, password: e.target.value })}
                     />
-                    <button 
-                      type="button" 
-                      className="reg-pass-toggle" 
-                      onClick={() => setShowPass(!showPass)}
-                    >
+                    <button type="button" className="reg-pass-toggle" onClick={() => setShowPass(!showPass)}>
                       {showPass ? "🙈" : "👁️"}
                     </button>
                   </div>
                 </div>
 
-                <button 
-                  id="login-submit" 
-                  type="submit" 
-                  className="reg-btn" 
-                  disabled={loading}
-                >
-                  {loading ? "Connexion en cours..." : "Se connecter →"}
+                <button id="login-submit" type="submit" className="reg-btn" disabled={loading}>
+                  {loading ? "Sedang masuk..." : "Masuk →"}
                 </button>
               </form>
 
               <div className="reg-login-link">
-                Nouveau ici ? <Link href="/register">Créer mon compte en 2 min</Link>
+                Belum punya akun? <Link href="/register">Daftar dalam 2 menit</Link>
               </div>
             </div>
-
           </div>
         </div>
       </div>

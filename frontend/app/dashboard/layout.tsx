@@ -5,7 +5,9 @@ import Link from "next/link";
 import Cookies from "js-cookie";
 import { authApi } from "@/lib/api";
 import { Business, BusinessType } from "@/types";
-import Image from "next/image";
+
+// ── Intara Sales AI brand colors ─────────────────────────────────────────────
+// Navy: #1B2A6B  |  Teal: #2A9D8F
 
 interface NavItem {
   href: string;
@@ -15,99 +17,91 @@ interface NavItem {
 
 function getNavItems(type: BusinessType): NavItem[] {
   const shared: NavItem[] = [
-    { href: "/dashboard",               label: "Accueil",    icon: "🏠" },
-    { href: "/dashboard/settings",      label: "Réglages",   icon: "⚙️" },
-    { href: "/dashboard/conversations", label: "Messages",   icon: "💬" },
-    { href: "/dashboard/promotions",    label: "Promotions", icon: "📢" },
-    { href: "/dashboard/analytics",     label: "Analytique", icon: "📊" },
-    { href: "/dashboard/account",       label: "Mon compte", icon: "👤" },
+    { href: "/dashboard",               label: "Beranda",      icon: "🏠" },
+    { href: "/dashboard/settings",      label: "Pengaturan",   icon: "⚙️" },
+    { href: "/dashboard/conversations", label: "Pesan",        icon: "💬" },
+    { href: "/dashboard/promotions",    label: "Promosi",      icon: "📢" },
+    { href: "/dashboard/analytics",     label: "Analitik",     icon: "📊" },
+    { href: "/dashboard/account",       label: "Akun Saya",    icon: "👤" },
   ];
 
   if (type === "products_seller") {
     return [
-      { href: "/dashboard",          label: "Accueil",   icon: "🏠" },
-      { href: "/dashboard/products", label: "Produits",  icon: "📦" },
-      { href: "/dashboard/orders",   label: "Commandes", icon: "💳" },
+      { href: "/dashboard",          label: "Beranda",   icon: "🏠" },
+      { href: "/dashboard/products", label: "Produk",    icon: "📦" },
+      { href: "/dashboard/orders",   label: "Pesanan",   icon: "💳" },
       ...shared.slice(1),
     ];
   }
-
   if (type === "fnb") {
     return [
-      { href: "/dashboard",          label: "Accueil",   icon: "🏠" },
+      { href: "/dashboard",          label: "Beranda",   icon: "🏠" },
       { href: "/dashboard/products", label: "Menu",      icon: "🍽️" },
-      { href: "/dashboard/orders",   label: "Commandes", icon: "🧾" },
+      { href: "/dashboard/orders",   label: "Pesanan",   icon: "🧾" },
       ...shared.slice(1),
     ];
   }
-
   if (type === "service_information") {
     return [
-      { href: "/dashboard",              label: "Accueil",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Rendez-vous",  icon: "📅" },
-      { href: "/dashboard/products",     label: "Mes services", icon: "🛠️" },
+      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
+      { href: "/dashboard/appointments", label: "Janji Temu",   icon: "📅" },
+      { href: "/dashboard/products",     label: "Layanan Saya", icon: "🛠️" },
       ...shared.slice(1),
     ];
   }
-
   if (type === "health") {
     return [
-      { href: "/dashboard",              label: "Accueil",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Rendez-vous",  icon: "📅" },
-      { href: "/dashboard/products",     label: "Mes services", icon: "🏥" },
+      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
+      { href: "/dashboard/appointments", label: "Janji Temu",   icon: "📅" },
+      { href: "/dashboard/products",     label: "Layanan Saya", icon: "🏥" },
       ...shared.slice(1),
     ];
   }
-
   if (type === "education") {
     return [
-      { href: "/dashboard",              label: "Accueil",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Rendez-vous",  icon: "📅" },
-      { href: "/dashboard/products",     label: "Mes services", icon: "📚" },
+      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
+      { href: "/dashboard/appointments", label: "Janji Temu",   icon: "📅" },
+      { href: "/dashboard/products",     label: "Layanan Saya", icon: "📚" },
       ...shared.slice(1),
     ];
   }
-
   if (type === "real_estate") {
     return [
-      { href: "/dashboard",              label: "Accueil",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Rendez-vous",  icon: "📅" },
-      { href: "/dashboard/products",     label: "Mes biens",    icon: "🏠" },
+      { href: "/dashboard",              label: "Beranda",       icon: "🏠" },
+      { href: "/dashboard/appointments", label: "Janji Temu",    icon: "📅" },
+      { href: "/dashboard/products",     label: "Properti Saya", icon: "🏠" },
       ...shared.slice(1),
     ];
   }
-
   if (type === "events") {
     return [
-      { href: "/dashboard",              label: "Accueil",         icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Réservations",    icon: "🎟️" },
-      { href: "/dashboard/products",     label: "Mes événements",  icon: "🎉" },
+      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
+      { href: "/dashboard/appointments", label: "Reservasi",    icon: "🎟️" },
+      { href: "/dashboard/products",     label: "Acara Saya",   icon: "🎉" },
       ...shared.slice(1),
     ];
   }
-
   if (type === "transport") {
     return [
-      { href: "/dashboard",              label: "Accueil",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Réservations", icon: "📅" },
-      { href: "/dashboard/products",     label: "Mes services", icon: "🚗" },
+      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
+      { href: "/dashboard/appointments", label: "Reservasi",    icon: "📅" },
+      { href: "/dashboard/products",     label: "Layanan Saya", icon: "🚗" },
       ...shared.slice(1),
     ];
   }
-
   return shared;
 }
 
 const TYPE_LABELS: Record<BusinessType, string> = {
-  products_seller:     "🛒 Vente",
-  service_information: "💼 Services",
-  fnb:                 "🍽️ Resto / Café",
-  custom:              "🤖 Bot info",
-  transport:           "🚗 Transport",
-  health:              "🏥 Santé",
-  education:           "📚 Éducation",
-  real_estate:         "🏠 Immobilier",
-  events:              "🎉 Événements",
+  products_seller:     "🛒 Penjualan",
+  service_information: "💼 Layanan",
+  fnb:                 "🍽️ Resto / Kafe",
+  custom:              "🤖 Bot Info",
+  transport:           "🚗 Transportasi",
+  health:              "🏥 Kesehatan",
+  education:           "📚 Pendidikan",
+  real_estate:         "🏠 Properti",
+  events:              "🎉 Event",
 };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -131,7 +125,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const isConnected = business.whatsapp_connected === true;
   const navItems    = getNavItems(business.business_type);
-  const pageLabel   = navItems.find((n) => n.href === pathname)?.label || "Tableau de bord";
+  const pageLabel   = navItems.find((n) => n.href === pathname)?.label || "Dasbor";
 
   return (
     <div className="dash-container">
@@ -142,10 +136,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           background-color: #F3F4F6;
         }
 
+        /* Sidebar uses Intara navy */
         .dash-sidebar {
           width: 280px;
           height: 100vh;
-          background: #0d3320;
+          background: #111C4E;
           color: white;
           position: fixed;
           top: 0; left: 0;
@@ -164,15 +159,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }
         .sidebar-logo h2 {
           font-family: 'Baloo 2', sans-serif;
-          font-size: 22px;
+          font-size: 20px;
           font-weight: 800;
           margin: 0;
+          color: white;
         }
-        .sidebar-logo span { color: #D4AF37; }
+        /* Teal accent on "AI" */
+        .sidebar-logo span { color: #2A9D8F; }
 
         .biz-badge {
-          background: rgba(255,255,255,0.05);
-          border: 1px solid rgba(255,255,255,0.1);
+          background: rgba(255,255,255,0.06);
+          border: 1px solid rgba(255,255,255,0.12);
           padding: 14px 16px;
           border-radius: 14px;
         }
@@ -186,8 +183,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }
         .biz-type-pill {
           display: inline-block;
-          background: rgba(212,175,55,0.15);
-          color: #D4AF37;
+          background: rgba(42,157,143,0.18);
+          color: #2A9D8F;
           font-size: 11px;
           font-weight: 700;
           padding: 3px 10px;
@@ -227,9 +224,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           background: rgba(255,255,255,0.06);
           color: white;
         }
+        /* Active nav uses teal */
         .nav-btn.active {
-          background: #D4AF37;
-          color: #0d3320;
+          background: #2A9D8F;
+          color: white;
           font-weight: 800;
         }
         .nav-icon { font-size: 20px; flex-shrink: 0; }
@@ -280,12 +278,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           font-family: 'Baloo 2', sans-serif;
           font-size: 20px;
           font-weight: 800;
-          color: #1B4332;
+          color: #1B2A6B;
         }
+        /* Avatar uses Intara navy */
         .avatar {
           width: 40px; height: 40px;
-          background: #1B4332;
-          color: #D4AF37;
+          background: linear-gradient(135deg, #1B2A6B 0%, #2A9D8F 100%);
+          color: white;
           border-radius: 12px;
           display: flex;
           align-items: center;
@@ -312,18 +311,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <aside className="dash-sidebar">
         <div className="sidebar-header">
           <div className="sidebar-logo">
-            {/* <Image src="/logo.jpeg" alt="Logo" width={38} height={38} style={{ borderRadius: "8px" }} /> */}
-            
-            <h2>IntaraSales<span> AI</span></h2>
+            <h2>Intara Sales<span> AI</span></h2>
           </div>
-
           <div className="biz-badge">
             <p className="biz-badge-name">{business.name}</p>
             <div className="biz-type-pill">{TYPE_LABELS[business.business_type]}</div>
             <div className="status-indicator">
               <div className="dot" style={{ background: isConnected ? "#22C55E" : "#F59E0B" }} />
               <span style={{ color: isConnected ? "#22C55E" : "#F59E0B" }}>
-                {isConnected ? "WhatsApp actif" : "Déconnecté"}
+                {isConnected ? "WhatsApp Aktif" : "Terputus"}
               </span>
             </div>
           </div>
@@ -345,7 +341,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="sidebar-footer">
           <button onClick={logout} className="btn-logout">
             <span className="nav-icon">🚪</span>
-            <span>Déconnexion</span>
+            <span>Keluar</span>
           </button>
         </div>
       </aside>

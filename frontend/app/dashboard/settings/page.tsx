@@ -5,10 +5,10 @@ import { Business, BusinessType } from "@/types";
 import toast from "react-hot-toast";
 
 const TONE_OPTIONS = [
-  { id: "professional", emoji: "👔", title: "Sérieux",    desc: "Respectueux et poli" },
-  { id: "friendly",     emoji: "😊", title: "Amical",     desc: "Comme un ami" },
-  { id: "persuasive",   emoji: "💰", title: "Vendeur",    desc: "Pousse à l'achat" },
-  { id: "bambara_mixed",emoji: "🇲🇱", title: "Mali Style", desc: "Français + Bambara" },
+  { id: "professional", emoji: "👔", title: "Formal",    desc: "Sopan dan profesional" },
+  { id: "friendly",     emoji: "😊", title: "Ramah",     desc: "Seperti teman" },
+  { id: "persuasive",   emoji: "💰", title: "Penjual",    desc: "Mendorong pembelian" },
+  { id: "bambara_mixed",emoji: "🇮🇩", title: "Gaya Indo", desc: "Bahasa santai campur" },
 ];
 
 const appendText = (current: string, addition: string) => {
@@ -56,7 +56,7 @@ function Pill({ label, onClick }: { label: string; onClick: () => void }) {
   );
 }
 
-// ── WhatsApp connect section ──────────────────────────────────────────────────
+// ── Bagian koneksi WhatsApp ───────────────────────────────────────────────────
 type QrPhase = "idle" | "loading" | "qr" | "connecting" | "connected" | "error";
 
 function WhatsAppSection({ business, onReload }: { business: Business; onReload: () => void }) {
@@ -79,10 +79,10 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
     setPhase("loading"); setQrCode(null); setErrorMsg(""); closeWs();
     try {
       const res = await authApi.connectWhatsAppQr();
-      if (!res.data.ready) { setPhase("error"); setErrorMsg("Impossible de préparer l'instance WhatsApp."); return; }
+      if (!res.data.ready) { setPhase("error"); setErrorMsg("Tidak dapat menyiapkan instansi WhatsApp."); return; }
       await new Promise(r => setTimeout(r, 1200));
       const token = document.cookie.split("; ").find(r => r.startsWith("access_token="))?.split("=")[1];
-      if (!token) { setPhase("error"); setErrorMsg("Session expirée — veuillez vous reconnecter."); return; }
+      if (!token) { setPhase("error"); setErrorMsg("Sesi habis — silakan masuk kembali."); return; }
       const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
       const wsUrl = backendUrl.replace("https://", "wss://").replace("http://", "ws://");
       const ws = new WebSocket(`${wsUrl}/auth/whatsapp/qr-stream?token=${token}`);
@@ -93,36 +93,36 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
           const data = JSON.parse(event.data);
           if (data.qrcode?.base64 || data.base64) { setQrCode(data.qrcode?.base64 || data.base64); setPhase("qr"); return; }
           if (data.state === "connecting") { setPhase("connecting"); return; }
-          if (data.state === "open") { setPhase("connected"); setQrCode(null); toast.success("✅ WhatsApp connecté avec succès !"); onReload(); closeWs(); return; }
+          if (data.state === "open") { setPhase("connected"); setQrCode(null); toast.success("✅ WhatsApp berhasil terhubung!"); onReload(); closeWs(); return; }
           if (data.error) { closeWs(); setPhase("error"); setErrorMsg(data.error); }
         } catch {}
       };
-      ws.onerror = () => { closeWs(); setPhase("error"); setErrorMsg("Connexion WebSocket perdue — réessayez."); };
+      ws.onerror = () => { closeWs(); setPhase("error"); setErrorMsg("Koneksi WebSocket terputus — coba lagi."); };
       ws.onclose = (e) => { if (e.code !== 1000 && e.code !== 1001) { setPhase(p => p === "connected" ? p : "error"); } };
     } catch (err: any) {
-      setPhase("error"); setErrorMsg(err?.response?.data?.detail || "Erreur réseau — réessayez.");
-      toast.error("Impossible de lancer la connexion WhatsApp");
+      setPhase("error"); setErrorMsg(err?.response?.data?.detail || "Kesalahan jaringan — coba lagi.");
+      toast.error("Tidak dapat memulai koneksi WhatsApp");
     }
   };
 
   const handleDisconnect = async () => {
-    if (!confirm("Déconnecter votre WhatsApp ? L'assistant ne répondra plus à vos clients.")) return;
+    if (!confirm("Putuskan WhatsApp Anda? Asisten tidak akan lagi membalas pelanggan Anda.")) return;
     setDisconnecting(true);
-    try { await authApi.disconnectWhatsApp(); setPhase("idle"); setQrCode(null); toast.success("WhatsApp déconnecté."); onReload(); }
-    catch { toast.error("Erreur lors de la déconnexion."); }
+    try { await authApi.disconnectWhatsApp(); setPhase("idle"); setQrCode(null); toast.success("WhatsApp terputus."); onReload(); }
+    catch { toast.error("Gagal memutuskan koneksi."); }
     finally { setDisconnecting(false); }
   };
 
   const handleCancel = () => { closeWs(); setPhase("idle"); setQrCode(null); };
 
   const statusBadge = phase === "connected"
-    ? { bg: "#DCFCE7", color: "#166534", label: "✅ ACTIF" }
-    : { bg: "#FEE2E2", color: "#991B1B", label: "○ ARRÊTÉ" };
+    ? { bg: "#DCFCE7", color: "#166534", label: "✅ AKTIF" }
+    : { bg: "#FEE2E2", color: "#991B1B", label: "○ BERHENTI" };
 
   return (
     <Card>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-        <SectionTitle icon="📱" title="Connexion WhatsApp" />
+        <SectionTitle icon="📱" title="Koneksi WhatsApp" />
         <div style={{ background: statusBadge.bg, color: statusBadge.color, padding: "6px 16px", borderRadius: 100, fontWeight: 800, fontSize: 12 }}>
           {statusBadge.label}
         </div>
@@ -131,10 +131,10 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
       {phase === "idle" && (
         <div style={{ background: "#F9FAFB", padding: 28, borderRadius: 18, textAlign: "center" }}>
           <div style={{ fontSize: 48, marginBottom: 14 }}>📱</div>
-          <p style={{ fontWeight: 700, color: "#1B4332", marginBottom: 6 }}>Connectez votre WhatsApp pour recevoir les messages</p>
-          <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 20 }}>Une fois connecté, l'assistant répondra automatiquement à vos clients.</p>
+          <p style={{ fontWeight: 700, color: "#1B4332", marginBottom: 6 }}>Hubungkan WhatsApp Anda untuk menerima pesan</p>
+          <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 20 }}>Setelah terhubung, asisten akan otomatis membalas pelanggan Anda.</p>
           <button onClick={handleConnect} style={{ background: "#25D366", color: "white", padding: "16px 32px", borderRadius: 100, border: "none", fontWeight: 900, cursor: "pointer", fontSize: 16 }}>
-            📲 Connecter mon WhatsApp
+            📲 Hubungkan WhatsApp Saya
           </button>
         </div>
       )}
@@ -142,8 +142,8 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
       {phase === "loading" && (
         <div style={{ background: "#F9FAFB", padding: 28, borderRadius: 18, textAlign: "center" }}>
           <div style={{ fontSize: 40, marginBottom: 14 }}>⚙️</div>
-          <p style={{ fontWeight: 700, color: "#1B4332" }}>Préparation de votre instance…</p>
-          <p style={{ fontSize: 13, color: "#6B7280", marginTop: 6 }}>Cela prend quelques secondes.</p>
+          <p style={{ fontWeight: 700, color: "#1B4332" }}>Menyiapkan instansi Anda…</p>
+          <p style={{ fontSize: 13, color: "#6B7280", marginTop: 6 }}>Ini membutuhkan beberapa detik.</p>
         </div>
       )}
 
@@ -152,17 +152,17 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
           {qrCode ? (
             <>
               <img src={qrCode} alt="QR WhatsApp" style={{ width: 210, border: "8px solid white", borderRadius: 14, boxShadow: "0 4px 20px rgba(0,0,0,0.1)" }} />
-              <p style={{ marginTop: 14, fontWeight: 800, color: "#1B4332" }}>Scannez avec votre WhatsApp</p>
+              <p style={{ marginTop: 14, fontWeight: 800, color: "#1B4332" }}>Scan dengan WhatsApp Anda</p>
               <p style={{ fontSize: 13, color: "#6B7280", marginTop: 6, maxWidth: 320, margin: "8px auto 0" }}>
-                Ouvrez WhatsApp → 3 points → "Appareils connectés" → "Connecter un appareil"
+                Buka WhatsApp → 3 titik → "Perangkat Tertaut" → "Tautkan Perangkat"
               </p>
-              <button onClick={handleCancel} style={{ color: "#6B7280", background: "none", border: "none", marginTop: 14, cursor: "pointer", fontSize: 13 }}>Annuler</button>
+              <button onClick={handleCancel} style={{ color: "#6B7280", background: "none", border: "none", marginTop: 14, cursor: "pointer", fontSize: 13 }}>Batal</button>
             </>
           ) : (
             <>
               <div style={{ fontSize: 40, marginBottom: 14 }}>⏳</div>
-              <p style={{ fontWeight: 700, color: "#1B4332" }}>En attente du QR code…</p>
-              <button onClick={handleCancel} style={{ color: "#6B7280", background: "none", border: "none", marginTop: 14, cursor: "pointer", fontSize: 13 }}>Annuler</button>
+              <p style={{ fontWeight: 700, color: "#1B4332" }}>Menunggu kode QR…</p>
+              <button onClick={handleCancel} style={{ color: "#6B7280", background: "none", border: "none", marginTop: 14, cursor: "pointer", fontSize: 13 }}>Batal</button>
             </>
           )}
         </div>
@@ -171,20 +171,20 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
       {phase === "connecting" && (
         <div style={{ background: "#FFFBEB", padding: 28, borderRadius: 18, textAlign: "center", border: "1px solid #FCD34D" }}>
           <div style={{ fontSize: 40, marginBottom: 14 }}>🔄</div>
-          <p style={{ fontWeight: 700, color: "#92400E" }}>Connexion en cours…</p>
-          <p style={{ fontSize: 13, color: "#78350F", marginTop: 6 }}>Ne fermez pas cette page.</p>
+          <p style={{ fontWeight: 700, color: "#92400E" }}>Sedang menghubungkan…</p>
+          <p style={{ fontSize: 13, color: "#78350F", marginTop: 6 }}>Jangan tutup halaman ini.</p>
         </div>
       )}
 
       {phase === "connected" && (
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 20, background: "#F0FDF4", borderRadius: 14, border: "1px solid #BBF7D0", flexWrap: "wrap", gap: 12 }}>
           <div>
-            <p style={{ fontWeight: 800, color: "#065F46", marginBottom: 4 }}>✅ L'assistant répond sur votre WhatsApp</p>
+            <p style={{ fontWeight: 800, color: "#065F46", marginBottom: 4 }}>✅ Asisten membalas di WhatsApp Anda</p>
             {business.whatsapp_business_phone && <p style={{ fontSize: 13, color: "#059669" }}>📞 {business.whatsapp_business_phone}</p>}
           </div>
           <button onClick={handleDisconnect} disabled={disconnecting}
             style={{ background: "#FEE2E2", color: "#991B1B", border: "1px solid #FCA5A5", padding: "10px 20px", borderRadius: 100, fontWeight: 700, cursor: disconnecting ? "not-allowed" : "pointer", fontSize: 13, opacity: disconnecting ? 0.6 : 1 }}>
-            {disconnecting ? "Déconnexion…" : "🔌 Déconnecter"}
+            {disconnecting ? "Memutuskan…" : "🔌 Putuskan"}
           </button>
         </div>
       )}
@@ -192,10 +192,10 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
       {phase === "error" && (
         <div style={{ background: "#FEF2F2", padding: 24, borderRadius: 18, textAlign: "center", border: "1px solid #FCA5A5" }}>
           <div style={{ fontSize: 36, marginBottom: 10 }}>❌</div>
-          <p style={{ fontWeight: 700, color: "#991B1B", marginBottom: 6 }}>Connexion échouée</p>
+          <p style={{ fontWeight: 700, color: "#991B1B", marginBottom: 6 }}>Koneksi gagal</p>
           <p style={{ fontSize: 13, color: "#7F1D1D", marginBottom: 16 }}>{errorMsg}</p>
           <button onClick={handleConnect} style={{ background: "#25D366", color: "white", padding: "12px 28px", borderRadius: 100, border: "none", fontWeight: 800, cursor: "pointer" }}>
-            🔄 Réessayer
+            🔄 Coba Lagi
           </button>
         </div>
       )}
@@ -203,7 +203,7 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
   );
 }
 
-// ── Per-type config ───────────────────────────────────────────────────────────
+// ── Konfigurasi per tipe ──────────────────────────────────────────────────────
 
 interface TypeConfig {
   descLabel: string;
@@ -211,235 +211,235 @@ interface TypeConfig {
   faqPills:  { l: string; v: string }[];
   paymentPills: { l: string; v: string }[];
   showPayment: boolean;
-  catalogLabel: string; // what products/services are called
+  catalogLabel: string;
 }
 
 function getTypeConfig(type: BusinessType): TypeConfig {
   const commonFaq = [
-    { l: "⏰ Horaires",     v: "Nous sommes ouverts de 09h à 20h." },
-    { l: "📍 Localisation", v: "Nous sommes situés au Grand Marché." },
-    { l: "📞 Rappel",       v: "Vous pouvez nous appeler pour plus d'infos." },
+    { l: "⏰ Jam Operasional", v: "Kami buka pukul 09.00 hingga 20.00." },
+    { l: "📍 Lokasi",          v: "Kami berlokasi di Pasar Besar." },
+    { l: "📞 Panggilan Balik", v: "Anda bisa menghubungi kami untuk info lebih lanjut." },
   ];
   const commonPayment = [
-    { l: "🟠 Orange Money",   v: "ORANGE MONEY: (Votre numéro ici)" },
-    { l: "🟢 Moov Money",     v: "MOOV MONEY: (Votre numéro ici)" },
-    { l: "💵 Espèces",        v: "PAIEMENT EN ESPÈCES: Accepté." },
-    { l: "🏦 Virement",       v: "VIREMENT BANCAIRE: (Votre RIB ici)" },
+    { l: "🟠 OVO",           v: "OVO: (Nomor Anda di sini)" },
+    { l: "🟢 GoPay",         v: "GOPAY: (Nomor Anda di sini)" },
+    { l: "💵 Tunai",         v: "TUNAI: Diterima." },
+    { l: "🏦 Transfer Bank", v: "TRANSFER BANK: (Nomor rekening Anda di sini)" },
   ];
 
   switch (type) {
     case "products_seller":
       return {
-        descLabel: "2. Que vendez-vous ? 🛍️",
+        descLabel: "2. Apa yang Anda jual? 🛍️",
         descPills: [
-          { l: "👗 Habits/Chaussures",  v: "Je vends des vêtements et des chaussures tendance." },
-          { l: "📱 Téléphones",         v: "Je vends des téléphones et accessoires mobiles." },
-          { l: "🍱 Nourriture",         v: "Je vends des plats cuisinés et de la nourriture." },
-          { l: "💄 Beauté/Parfums",     v: "Je vends des produits cosmétiques et parfums." },
-          { l: "🪑 Meubles/Maison",     v: "Je vends des articles pour la maison et déco." },
-          { l: "🚗 Pièces Auto",        v: "Je vends des pièces et accessoires pour voitures." },
+          { l: "👗 Pakaian/Sepatu",   v: "Saya menjual pakaian dan sepatu trendi." },
+          { l: "📱 Ponsel",           v: "Saya menjual ponsel dan aksesori." },
+          { l: "🍱 Makanan",          v: "Saya menjual makanan siap saji." },
+          { l: "💄 Kecantikan",       v: "Saya menjual produk kosmetik dan parfum." },
+          { l: "🪑 Furnitur/Rumah",   v: "Saya menjual perlengkapan dan dekorasi rumah." },
+          { l: "🚗 Suku Cadang",      v: "Saya menjual suku cadang dan aksesori kendaraan." },
         ],
         faqPills: [
           ...commonFaq,
-          { l: "🚚 Livraison 1000F",  v: "La livraison coûte 1000F à Bamako." },
-          { l: "❌ Pas de crédit",    v: "Désolé, nous ne faisons pas de crédit." },
+          { l: "🚚 Ongkir Rp10.000",  v: "Ongkos kirim Rp10.000 di dalam kota." },
+          { l: "❌ Tidak Berhutang",  v: "Maaf, kami tidak melayani pembelian secara kredit." },
         ],
         paymentPills: [
           ...commonPayment,
-          { l: "🤝 Paiement livraison", v: "PAIEMENT À LA LIVRAISON: Accepté." },
+          { l: "🤝 Bayar di Tempat", v: "BAYAR DI TEMPAT: Diterima." },
         ],
         showPayment: true,
-        catalogLabel: "produits",
+        catalogLabel: "produk",
       };
 
     case "fnb":
       return {
-        descLabel: "2. Que proposez-vous à manger ? 🍽️",
+        descLabel: "2. Apa yang Anda tawarkan? 🍽️",
         descPills: [
-          { l: "🍛 Restaurant",       v: "Je suis un restaurant qui prépare des plats chauds." },
-          { l: "☕ Café/Pâtisserie",  v: "Je suis un café avec boissons et pâtisseries." },
-          { l: "🥡 À emporter",       v: "Je prépare des plats à emporter et livraisons." },
-          { l: "🎂 Traiteur",         v: "Je suis traiteur pour événements et cérémonies." },
-          { l: "🍕 Fast food",        v: "Je vends des sandwichs, pizzas et fast food." },
+          { l: "🍛 Restoran",        v: "Saya adalah restoran yang menyajikan makanan panas." },
+          { l: "☕ Kafe/Pastri",     v: "Saya adalah kafe dengan minuman dan kue." },
+          { l: "🥡 Bawa Pulang",     v: "Saya menyiapkan makanan untuk dibawa pulang dan dikirim." },
+          { l: "🎂 Katering",        v: "Saya adalah katering untuk acara dan upacara." },
+          { l: "🍕 Makanan Cepat",   v: "Saya menjual sandwich, pizza, dan makanan cepat saji." },
         ],
         faqPills: [
           ...commonFaq,
-          { l: "🚚 Livraison dispo",  v: "Livraison disponible à Bamako. Min 2000 FCFA." },
-          { l: "⏰ Horaires cuisine", v: "Cuisine ouverte de 11h à 22h." },
+          { l: "🚚 Pesan Antar",     v: "Pesan antar tersedia. Minimum Rp20.000." },
+          { l: "⏰ Jam Dapur",       v: "Dapur buka pukul 11.00 hingga 22.00." },
         ],
         paymentPills: [
           ...commonPayment,
-          { l: "🤝 Paiement livraison", v: "PAIEMENT À LA LIVRAISON: Accepté." },
+          { l: "🤝 Bayar di Tempat", v: "BAYAR DI TEMPAT: Diterima." },
         ],
         showPayment: true,
-        catalogLabel: "plats du menu",
+        catalogLabel: "menu makanan",
       };
 
     case "transport":
       return {
-        descLabel: "2. Quels trajets proposez-vous ? 🚌",
+        descLabel: "2. Rute apa yang Anda tawarkan? 🚌",
         descPills: [
-          { l: "🚌 Bus inter-villes",   v: "Compagnie de transport bus inter-villes au Mali." },
-          { l: "🚐 Minibus",            v: "Service de minibus pour voyages et transferts." },
-          { l: "🛺 Moto-taxi",          v: "Service de moto-taxi rapide en ville." },
-          { l: "✈️ Agence de voyage",   v: "Agence de voyage, billets et transferts aéroport." },
-          { l: "🚗 Location voiture",   v: "Location de véhicules avec ou sans chauffeur." },
+          { l: "🚌 Bus Antar Kota",   v: "Perusahaan transportasi bus antar kota." },
+          { l: "🚐 Minibus",          v: "Layanan minibus untuk perjalanan dan transfer." },
+          { l: "🛺 Ojek",             v: "Layanan ojek cepat dalam kota." },
+          { l: "✈️ Agen Perjalanan",  v: "Agen perjalanan, tiket, dan transfer bandara." },
+          { l: "🚗 Sewa Mobil",       v: "Sewa kendaraan dengan atau tanpa sopir." },
         ],
         faqPills: [
-          { l: "📍 Gare de départ",     v: "Départs depuis la Gare Routière de Bamako." },
-          { l: "🧳 Bagages",            v: "Bagage de cabine inclus. Soute: 500 FCFA/kg." },
-          { l: "⏰ Horaires",           v: "Départs quotidiens à 07h, 10h, 14h et 18h." },
-          { l: "📞 Réservation",        v: "Réservez par WhatsApp ou directement au guichet." },
-          { l: "🔄 Remboursement",      v: "Annulation possible 24h avant le départ." },
+          { l: "📍 Terminal",         v: "Keberangkatan dari Terminal Bus Pusat." },
+          { l: "🧳 Bagasi",           v: "Bagasi kabin termasuk. Kargo: Rp5.000/kg." },
+          { l: "⏰ Jadwal",           v: "Keberangkatan harian pukul 07.00, 10.00, 14.00, 18.00." },
+          { l: "📞 Reservasi",        v: "Pesan via WhatsApp atau langsung di loket." },
+          { l: "🔄 Pengembalian",     v: "Pembatalan bisa dilakukan 24 jam sebelum berangkat." },
         ],
         paymentPills: [
           ...commonPayment,
-          { l: "💳 Paiement au guichet", v: "PAIEMENT AU GUICHET: Accepté le jour du départ." },
+          { l: "💳 Bayar di Loket",  v: "BAYAR DI LOKET: Diterima pada hari keberangkatan." },
         ],
         showPayment: true,
-        catalogLabel: "trajets",
+        catalogLabel: "rute",
       };
 
     case "health":
       return {
-        descLabel: "2. Quels services de santé proposez-vous ? 🏥",
+        descLabel: "2. Layanan kesehatan apa yang Anda tawarkan? 🏥",
         descPills: [
-          { l: "🩺 Clinique générale",    v: "Clinique généraliste, consultations médicales." },
-          { l: "💊 Pharmacie",            v: "Pharmacie, médicaments et produits de santé." },
-          { l: "🔬 Laboratoire",          v: "Laboratoire d'analyses médicales et examens." },
-          { l: "👁️ Ophtalmologie",        v: "Cabinet ophtalmologique, lunettes et examens." },
-          { l: "🦷 Dentiste",             v: "Cabinet dentaire, soins et chirurgie dentaire." },
-          { l: "🤱 Maternité",            v: "Maternité, suivi grossesse et accouchement." },
+          { l: "🩺 Klinik Umum",      v: "Klinik umum, konsultasi medis." },
+          { l: "💊 Apotek",           v: "Apotek, obat-obatan dan produk kesehatan." },
+          { l: "🔬 Laboratorium",     v: "Laboratorium analisis medis dan pemeriksaan." },
+          { l: "👁️ Oftalmologi",      v: "Klinik mata, kacamata dan pemeriksaan." },
+          { l: "🦷 Dokter Gigi",      v: "Klinik gigi, perawatan dan bedah gigi." },
+          { l: "🤱 Kebidanan",        v: "Kebidanan, pemantauan kehamilan dan persalinan." },
         ],
         faqPills: [
           ...commonFaq,
-          { l: "🚨 Urgences",            v: "Urgences disponibles 24h/24 et 7j/7." },
-          { l: "📋 Documents",           v: "Apportez votre carnet de santé et pièce d'identité." },
-          { l: "💳 Assurance",           v: "Nous acceptons la CMSS, CANAM et principales mutuelles." },
+          { l: "🚨 UGD",              v: "UGD tersedia 24 jam sehari, 7 hari seminggu." },
+          { l: "📋 Dokumen",          v: "Bawa kartu kesehatan dan KTP Anda." },
+          { l: "💳 Asuransi",         v: "Kami menerima BPJS dan asuransi swasta utama." },
         ],
         paymentPills: [
           ...commonPayment,
-          { l: "🏥 Assurance maladie",   v: "ASSURANCE: CMSS et CANAM acceptées." },
+          { l: "🏥 BPJS",            v: "ASURANSI: BPJS Kesehatan diterima." },
         ],
         showPayment: true,
-        catalogLabel: "services médicaux",
+        catalogLabel: "layanan medis",
       };
 
     case "education":
       return {
-        descLabel: "2. Quels cours ou formations proposez-vous ? 📚",
+        descLabel: "2. Kursus atau pelatihan apa yang Anda tawarkan? 📚",
         descPills: [
-          { l: "🏫 École primaire",      v: "École primaire, classes de CI à CM2." },
-          { l: "🏛️ Lycée",              v: "Lycée d'enseignement général et technique." },
-          { l: "🎓 Université",          v: "Université, formations supérieures et licences." },
-          { l: "💻 Formation pro",       v: "Formation professionnelle: informatique, comptabilité, langues." },
-          { l: "📖 Cours particuliers",  v: "Cours particuliers à domicile, toutes matières." },
-          { l: "🌍 Langues",             v: "Cours de langues: anglais, français, arabe, bambara." },
+          { l: "🏫 Sekolah Dasar",    v: "Sekolah dasar, kelas 1 hingga 6." },
+          { l: "🏛️ SMA",             v: "SMA pendidikan umum dan kejuruan." },
+          { l: "🎓 Universitas",      v: "Universitas, program sarjana dan diploma." },
+          { l: "💻 Pelatihan Kerja",  v: "Pelatihan profesional: IT, akuntansi, bahasa." },
+          { l: "📖 Les Privat",       v: "Les privat di rumah, semua mata pelajaran." },
+          { l: "🌍 Bahasa",           v: "Kursus bahasa: Inggris, Mandarin, Arab, Jepang." },
         ],
         faqPills: [
           ...commonFaq,
-          { l: "📅 Rentrée scolaire",    v: "La rentrée scolaire est en octobre." },
-          { l: "📝 Inscription",         v: "Inscriptions ouvertes. Apportez acte de naissance et photos." },
-          { l: "🏆 Résultats",           v: "Les résultats sont affichés sur place et sur WhatsApp." },
+          { l: "📅 Tahun Ajaran",     v: "Tahun ajaran baru dimulai bulan Juli." },
+          { l: "📝 Pendaftaran",      v: "Pendaftaran dibuka. Bawa akta lahir dan foto." },
+          { l: "🏆 Hasil Ujian",      v: "Hasil ujian diumumkan di papan pengumuman dan WhatsApp." },
         ],
         paymentPills: [
           ...commonPayment,
-          { l: "📅 Paiement mensuel",    v: "PAIEMENT MENSUEL: Scolarité payable chaque mois." },
-          { l: "🎓 Bourse",              v: "Des bourses partielles sont disponibles sur demande." },
+          { l: "📅 Bayar Bulanan",    v: "PEMBAYARAN BULANAN: SPP dibayar setiap bulan." },
+          { l: "🎓 Beasiswa",         v: "Beasiswa parsial tersedia atas permintaan." },
         ],
         showPayment: true,
-        catalogLabel: "cours et formations",
+        catalogLabel: "kursus dan pelatihan",
       };
 
     case "real_estate":
       return {
-        descLabel: "2. Quels biens immobiliers proposez-vous ? 🏠",
+        descLabel: "2. Properti apa yang Anda tawarkan? 🏠",
         descPills: [
-          { l: "🏠 Location maison",     v: "Location de maisons et appartements à Bamako." },
-          { l: "🏢 Location bureau",     v: "Location de bureaux et locaux commerciaux." },
-          { l: "🌳 Vente terrain",       v: "Vente de terrains viabilisés et non viabilisés." },
-          { l: "🏗️ Vente immeuble",     v: "Vente d'immeubles, maisons et appartements." },
-          { l: "🔑 Gestion locative",    v: "Gestion locative et conciergerie immobilière." },
+          { l: "🏠 Sewa Rumah",       v: "Sewa rumah dan apartemen." },
+          { l: "🏢 Sewa Kantor",      v: "Sewa kantor dan ruang komersial." },
+          { l: "🌳 Jual Tanah",       v: "Jual tanah siap bangun dan non-kavling." },
+          { l: "🏗️ Jual Gedung",     v: "Jual gedung, rumah, dan apartemen." },
+          { l: "🔑 Manajemen Sewa",   v: "Manajemen sewa dan layanan properti." },
         ],
         faqPills: [
           ...commonFaq,
-          { l: "📄 Documents requis",    v: "Pièce d'identité, justificatif de revenus requis." },
-          { l: "🤝 Commission agence",   v: "Commission agence: 1 mois de loyer pour location." },
-          { l: "🔍 Visite gratuite",     v: "Les visites sont gratuites et sans engagement." },
+          { l: "📄 Dokumen",          v: "KTP dan slip gaji diperlukan." },
+          { l: "🤝 Komisi Agen",      v: "Komisi agen: 1 bulan sewa untuk kontrak sewa." },
+          { l: "🔍 Survei Gratis",    v: "Survei gratis tanpa kewajiban." },
         ],
         paymentPills: [
           ...commonPayment,
-          { l: "📅 Loyer mensuel",       v: "LOYER: Paiement mensuel d'avance." },
-          { l: "🔐 Caution",             v: "CAUTION: 2 mois de loyer remboursables à la sortie." },
+          { l: "📅 Sewa Bulanan",     v: "SEWA: Pembayaran bulanan di muka." },
+          { l: "🔐 Deposit",          v: "DEPOSIT: 2 bulan sewa, dikembalikan saat keluar." },
         ],
-        showPayment: false, // Real estate negotiates directly
-        catalogLabel: "biens immobiliers",
+        showPayment: false,
+        catalogLabel: "properti",
       };
 
     case "events":
       return {
-        descLabel: "2. Quelles prestations événementielles proposez-vous ? 🎉",
+        descLabel: "2. Layanan acara apa yang Anda tawarkan? 🎉",
         descPills: [
-          { l: "🎵 DJ / Sonorisation",   v: "DJ professionnel, sonorisation et éclairage événementiel." },
-          { l: "📸 Photo / Vidéo",       v: "Photographie et vidéographie pour mariages et événements." },
-          { l: "💐 Décoration",          v: "Décoration florale et thématique pour tous événements." },
-          { l: "🍽️ Traiteur événement",  v: "Traiteur pour mariages, baptêmes et cérémonies." },
-          { l: "🎪 Organisation complète",v: "Organisation complète d'événements clé en main." },
-          { l: "🎤 Animation",           v: "Animation, maître de cérémonie et présentateur." },
+          { l: "🎵 DJ / Sound System", v: "DJ profesional, sound system dan pencahayaan acara." },
+          { l: "📸 Foto / Video",      v: "Fotografi dan videografi untuk pernikahan dan acara." },
+          { l: "💐 Dekorasi",          v: "Dekorasi bunga dan tematik untuk semua acara." },
+          { l: "🍽️ Katering Acara",   v: "Katering untuk pernikahan, akikah, dan upacara." },
+          { l: "🎪 Organizer Lengkap", v: "Penyelenggaraan acara lengkap siap pakai." },
+          { l: "🎤 MC / Hiburan",     v: "Hiburan, MC, dan pembawa acara." },
         ],
         faqPills: [
           ...commonFaq,
-          { l: "📅 Réservation",         v: "Réservation minimum 2 semaines à l'avance." },
-          { l: "💰 Acompte",             v: "Acompte de 50% requis pour confirmer la réservation." },
-          { l: "🔄 Annulation",          v: "Annulation : acompte non remboursable à J-7." },
+          { l: "📅 Reservasi",        v: "Reservasi minimal 2 minggu sebelumnya." },
+          { l: "💰 DP",               v: "DP 50% diperlukan untuk mengkonfirmasi reservasi." },
+          { l: "🔄 Pembatalan",       v: "Pembatalan: DP tidak dikembalikan dalam 7 hari." },
         ],
         paymentPills: [
           ...commonPayment,
-          { l: "💰 Acompte 50%",         v: "ACOMPTE: 50% à la réservation, solde le jour J." },
+          { l: "💰 DP 50%",           v: "DP: 50% saat reservasi, pelunasan pada hari H." },
         ],
         showPayment: true,
-        catalogLabel: "prestations",
+        catalogLabel: "layanan",
       };
 
     case "service_information":
       return {
-        descLabel: "2. Quels services proposez-vous ? 🛠️",
+        descLabel: "2. Layanan apa yang Anda tawarkan? 🛠️",
         descPills: [
-          { l: "✂️ Coiffure/Beauté",    v: "Je suis coiffeur/se et propose des prestations beauté." },
-          { l: "👗 Couture/Retouches",  v: "Je fais de la couture et retouches de vêtements." },
-          { l: "🔧 Réparation",         v: "Je répare les téléphones, électroménagers et appareils." },
-          { l: "🩺 Santé/Consultation", v: "Je propose des consultations médicales ou de santé." },
-          { l: "🏋️ Sport/Coaching",    v: "Je propose des séances de sport et coaching." },
-          { l: "📚 Cours particuliers", v: "Je donne des cours particuliers à domicile." },
+          { l: "✂️ Salon/Kecantikan", v: "Saya adalah penata rambut dan menawarkan layanan kecantikan." },
+          { l: "👗 Jahit/Permak",     v: "Saya melayani jahit dan permak pakaian." },
+          { l: "🔧 Servis",           v: "Saya memperbaiki ponsel, elektronik, dan perangkat." },
+          { l: "🩺 Konsultasi",       v: "Saya menawarkan konsultasi medis atau kesehatan." },
+          { l: "🏋️ Olahraga/Coaching",v: "Saya menawarkan sesi olahraga dan pelatihan." },
+          { l: "📚 Les Privat",       v: "Saya memberikan les privat di rumah." },
         ],
         faqPills: [
           ...commonFaq,
-          { l: "📅 Rendez-vous",        v: "Sur rendez-vous uniquement. Appelez pour réserver." },
-          { l: "⏱️ Durée séance",       v: "La durée d'une séance est environ 1 heure." },
+          { l: "📅 Janji Temu",       v: "Hanya dengan janji. Hubungi kami untuk reservasi." },
+          { l: "⏱️ Durasi Sesi",      v: "Durasi sesi sekitar 1 jam." },
         ],
         paymentPills: commonPayment,
         showPayment: false,
-        catalogLabel: "services",
+        catalogLabel: "layanan",
       };
 
-    default: // custom
+    default:
       return {
-        descLabel: "2. Que fait votre organisation ?",
+        descLabel: "2. Apa yang dilakukan organisasi Anda?",
         descPills: [
-          { l: "ℹ️ Informations",  v: "Je fournis des informations sur mes services." },
-          { l: "🏢 Entreprise",    v: "Je suis une entreprise qui répond aux questions clients." },
-          { l: "📋 Association",   v: "Je suis une association qui informe le public." },
-          { l: "🏛️ Institution",  v: "Je suis une institution publique ou privée." },
+          { l: "ℹ️ Informasi",   v: "Saya memberikan informasi tentang layanan saya." },
+          { l: "🏢 Perusahaan",  v: "Saya adalah perusahaan yang menjawab pertanyaan pelanggan." },
+          { l: "📋 Organisasi",  v: "Saya adalah organisasi yang menginformasikan publik." },
+          { l: "🏛️ Institusi",  v: "Saya adalah institusi publik atau swasta." },
         ],
         faqPills: commonFaq,
         paymentPills: commonPayment,
         showPayment: false,
-        catalogLabel: "services",
+        catalogLabel: "layanan",
       };
   }
 }
 
-// ── AI settings form ──────────────────────────────────────────────────────────
+// ── Form pengaturan AI ────────────────────────────────────────────────────────
 function AiSettingsForm({
   business, aiForm, setAiForm, onSave, saving,
 }: {
@@ -459,24 +459,23 @@ function AiSettingsForm({
     resize: "vertical" as const, boxSizing: "border-box",
   };
 
-  // Type badge shown next to section title
   const TYPE_LABELS: Record<BusinessType, string> = {
-    products_seller:     "🛒 Boutique",
-    fnb:                 "🍽️ Restaurant",
-    transport:           "🚌 Transport",
-    health:              "🏥 Santé",
-    education:           "📚 Éducation",
-    real_estate:         "🏠 Immobilier",
-    events:              "🎉 Événementiel",
-    service_information: "✂️ Services",
-    custom:              "🤖 Bot info",
+    products_seller:     "🛒 Toko",
+    fnb:                 "🍽️ Restoran",
+    transport:           "🚌 Transportasi",
+    health:              "🏥 Kesehatan",
+    education:           "📚 Pendidikan",
+    real_estate:         "🏠 Properti",
+    events:              "🎉 Acara",
+    service_information: "✂️ Layanan",
+    custom:              "🤖 Bot Info",
   };
 
   return (
     <form onSubmit={onSave}>
       <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
-          <SectionTitle icon="🤖" title="Réglages de l'assistant" />
+          <SectionTitle icon="🤖" title="Pengaturan Asisten" />
           <span style={{
             background: "#F0FDF4", color: "#1B4332", border: "1px solid #BBF7D0",
             borderRadius: 100, padding: "4px 12px", fontSize: 12, fontWeight: 700,
@@ -485,10 +484,10 @@ function AiSettingsForm({
           </span>
         </div>
 
-        {/* Tone */}
+        {/* Nada bicara */}
         <div style={{ marginBottom: 32 }}>
           <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 8, fontSize: 16 }}>
-            1. Comment l'IA doit-elle parler à vos clients ?
+            1. Bagaimana AI harus berbicara kepada pelanggan Anda?
           </label>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 10 }}>
             {TONE_OPTIONS.map(tone => (
@@ -512,12 +511,12 @@ function AiSettingsForm({
           </div>
         </div>
 
-        {/* Description */}
+        {/* Deskripsi */}
         <div style={{ marginBottom: 32 }}>
           <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
             {config.descLabel}
           </label>
-          <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Cliquez pour ajouter rapidement :</p>
+          <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik untuk menambahkan dengan cepat:</p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
             {config.descPills.map(ex => (
               <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, description: appendText(aiForm.description, ex.v) })} />
@@ -527,16 +526,16 @@ function AiSettingsForm({
             style={inputStyle}
             value={aiForm.description}
             onChange={e => setAiForm({ ...aiForm, description: e.target.value })}
-            placeholder={`Décrivez ici vos ${config.catalogLabel}…`}
+            placeholder={`Deskripsikan ${config.catalogLabel} Anda di sini…`}
           />
         </div>
 
         {/* FAQ */}
         <div style={{ marginBottom: 32 }}>
           <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
-            3. Questions fréquentes de vos clients ❓
+            3. Pertanyaan umum dari pelanggan Anda ❓
           </label>
-          <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Cliquez pour ajouter des réponses types :</p>
+          <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik untuk menambahkan jawaban tipikal:</p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
             {config.faqPills.map(ex => (
               <Pill key={ex.l} label={`+ ${ex.l}`} onClick={() => setAiForm({ ...aiForm, faq: appendText(aiForm.faq, ex.v) })} />
@@ -546,17 +545,17 @@ function AiSettingsForm({
             style={inputStyle}
             value={aiForm.faq}
             onChange={e => setAiForm({ ...aiForm, faq: e.target.value })}
-            placeholder="Ex: Horaires, adresse, conditions, délais…"
+            placeholder="Contoh: Jam buka, alamat, syarat, estimasi waktu…"
           />
         </div>
 
-        {/* Payment — shown for most types */}
+        {/* Pembayaran */}
         {config.showPayment && (
           <div style={{ marginBottom: 32 }}>
             <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
-              4. Comment les clients peuvent payer ? 💰
+              4. Bagaimana pelanggan bisa membayar? 💰
             </label>
-            <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Cliquez sur vos modes de paiement :</p>
+            <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik metode pembayaran Anda:</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
               {config.paymentPills.map(ex => (
                 <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, payment_instructions: appendText(aiForm.payment_instructions, ex.v) })} />
@@ -566,7 +565,7 @@ function AiSettingsForm({
               style={{ ...inputStyle, minHeight: 130, border: "3px solid #D4AF37", background: "#FFFCF5", fontWeight: 700, fontSize: 15 }}
               value={aiForm.payment_instructions}
               onChange={e => setAiForm({ ...aiForm, payment_instructions: e.target.value })}
-              placeholder="Ex: Orange Money au 70 00 00 00"
+              placeholder="Contoh: OVO di 0812-3456-7890"
             />
           </div>
         )}
@@ -582,14 +581,14 @@ function AiSettingsForm({
             opacity: saving ? 0.7 : 1,
           }}
         >
-          {saving ? "Enregistrement…" : "💾 Sauvegarder tout"}
+          {saving ? "Menyimpan…" : "💾 Simpan Semua"}
         </button>
       </Card>
     </form>
   );
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────────
+// ── Halaman utama ─────────────────────────────────────────────────────────────
 export default function SettingsPage() {
   const [business, setBusiness] = useState<Business | null>(null);
   const [aiForm, setAiForm] = useState({
@@ -615,9 +614,9 @@ export default function SettingsPage() {
     setSaving(true);
     try {
       await authApi.updateSettings(aiForm);
-      toast.success("✅ Paramètres enregistrés !");
+      toast.success("✅ Pengaturan berhasil disimpan!");
     } catch {
-      toast.error("Erreur de sauvegarde");
+      toast.error("Gagal menyimpan");
     } finally {
       setSaving(false);
     }

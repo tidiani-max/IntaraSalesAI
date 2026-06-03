@@ -201,6 +201,35 @@ async def send_image_message(
         logger.error(f"sendImage failed: {e}")
         return None
 
+async def send_video_message(
+    phone_number_id: str,
+    access_token: str,
+    to: str,
+    video_url: str,
+    caption: str = "",
+) -> httpx.Response | None:
+    """Send a video message via Evolution API v2.3.7."""
+    if not phone_number_id:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                f"{settings.EVOLUTION_API_URL}/message/sendMedia/{phone_number_id}",
+                headers=_EVOLUTION_HEADERS,
+                json={
+                    "number":    to,
+                    "mediatype": "video",
+                    "mimetype":  "video/mp4",
+                    "media":     video_url,
+                    "caption":   caption,
+                },
+            )
+            if resp.status_code >= 400:
+                logger.error(f"sendVideo {resp.status_code}: {resp.text[:200]}")
+            return resp
+    except Exception as e:
+        logger.error(f"sendVideo failed: {e}")
+        return None
 
 class WhatsAppService:
     """

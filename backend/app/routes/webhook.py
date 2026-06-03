@@ -11,10 +11,9 @@ KEY POINTS:
     correct Business. Billions of businesses work in parallel — each has its
     own Evolution instance named "biz-<first8ofUUID>".
   - QR codes are stored in Redis keyed by instance name (TTL 5 min).
-  - Audio voice notes are decrypted via Evolution's getBase64FromMediaMessage.
+  - Text messages only — audio/voice notes are ignored.
 """
 import logging
-import base64
 import httpx
 from fastapi import APIRouter, Request, BackgroundTasks, Response
 from sqlalchemy import select
@@ -59,35 +58,6 @@ def _extract_qr(data: dict) -> str | None:
     if isinstance(qrcode, dict) and qrcode.get("base64"):
         return qrcode["base64"]
     return data.get("base64") or None
-
-
-async def _download_media_decrypted(instance_name: str, message_key: dict) -> bytes | None:
-    """
-    Download + decrypt WhatsApp audio via Evolution API.
-    Evolution's /chat/getBase64FromMediaMessage handles AES decryption transparently.
-    """
-    url = f"{EVOLUTION_BASE}/chat/getBase64FromMediaMessage/{instance_name}"
-    payload = {"message": {"key": message_key}, "convertToMp4": False}
-    try:
-        async with httpx.AsyncClient(timeout=30, headers=_headers()) as client:
-            resp = await client.post(url, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
-            b64 = data.get("base64") or data.get("data", {}).get("base64")
-            if not b64:
-                logger.error(f"Evolution media response missing base64: {data}")
-                return None
-            if "," in b64:
-                b64 = b64.split(",", 1)[1]
-            audio_bytes = base64.b64decode(b64)
-            logger.info(f"Decrypted audio via Evolution: {len(audio_bytes)} bytes")
-            return audio_bytes
-    except httpx.HTTPStatusError as e:
-        logger.error(f"Evolution getBase64FromMediaMessage failed ({e.response.status_code}): {e.response.text[:200]}")
-        return None
-    except Exception as e:
-        logger.error(f"Media decryption failed: {e}")
-        return None
 
 
 # ── JID resolution ─────────────────────────────────────────────────────────────
@@ -192,7 +162,6 @@ async def webhook_receiver(request: Request, background_tasks: BackgroundTasks):
 
         # ── Connection state update ────────────────────────────────────────
         if event in ("connection.update", "CONNECTION_UPDATE"):
-            # Nothing to do here — the WebSocket stream polls connectionState directly.
             return {"status": "ok"}
 
         # ── New message ────────────────────────────────────────────────────
@@ -212,9 +181,8 @@ async def webhook_receiver(request: Request, background_tasks: BackgroundTasks):
 
 async def process_webhook_data(body: dict):
     """
-    Routes an incoming WhatsApp message to the correct Business and
-    triggers AI reply. Each business is isolated — their settings,
-    products, tone, FAQ, and payment instructions are all per-business.
+    Routes an incoming WhatsApp text message to the correct Business and
+    triggers AI reply. Audio/voice messages are silently ignored.
     """
     async with SessionLocal() as db:
         try:
@@ -226,7 +194,6 @@ async def process_webhook_data(body: dict):
                 return
 
             # 2. Find the business by Evolution instance name
-            #    This is the multi-tenant routing: each instance = one business.
             instance_name = body.get("instance")
             if not instance_name:
                 logger.warning("Webhook body missing 'instance' field — dropped")
@@ -252,61 +219,36 @@ async def process_webhook_data(body: dict):
                 return
 
             # 4. Anti-loop: ignore messages from the business's own WhatsApp number
-            biz_local = (business.whatsapp_business_phone or "").split("@")[0].split(":")[0].lstrip("+")
+            biz_local  = (business.whatsapp_business_phone or "").split("@")[0].split(":")[0].lstrip("+")
             cust_local = customer_jid.split("@")[0].lstrip("+")
             if cust_local and biz_local and cust_local == biz_local:
                 logger.debug(f"[{business.name}] Ignoring own message from {customer_jid}")
                 return
 
-            # 5. Determine message type and extract text
-            msg_obj      = data.get("message", {})
+            # 5. Text messages only — skip audio/voice/media
             message_type = data.get("messageType", "")
-            is_vocal     = message_type == "audioMessage"
-            text         = None
-            vocal_language = "french"
-            vocal_intent   = "general"
+            if message_type == "audioMessage":
+                logger.debug(f"[{business.name}] Audio message ignored")
+                return
 
-            if is_vocal:
-                audio_bytes = await _download_media_decrypted(instance_name, key)
-                if not audio_bytes:
-                    logger.warning(f"[{business.name}] Could not decrypt audio — skipping")
-                    return
-                try:
-                    from app.services.speech_service import transcribe
-                    result         = transcribe(audio_bytes, mime_type="audio/ogg")
-                    text           = result["text"]
-                    vocal_language = result["language"]
-                    vocal_intent   = result["intent"]
-                    logger.info(f"[{business.name}] Voice transcribed: '{text[:60]}' lang={vocal_language}")
-                except (ValueError, RuntimeError) as e:
-                    logger.warning(f"[{business.name}] Transcription failed: {e} — skipping")
-                    return
-            else:
-                text = (
-                    msg_obj.get("conversation")
-                    or msg_obj.get("extendedTextMessage", {}).get("text")
-                )
+            msg_obj = data.get("message", {})
+            text = (
+                msg_obj.get("conversation")
+                or msg_obj.get("extendedTextMessage", {}).get("text")
+            )
 
             if not text:
                 return
 
             # 6. Get or create customer + conversation, then process with AI
-            #    process_text_message reads business.ai_tone, business.description,
-            #    business.faq, business.payment_instructions — all per-business.
             customer     = await get_or_create_customer(db, business.id, customer_jid, raw_jid)
             conversation = await get_or_create_conversation(db, business.id, customer.id)
             await process_text_message(
                 db, business, conversation, customer, text, key.get("id"),
-                is_vocal=is_vocal,
-                vocal_language=vocal_language,
-                vocal_intent=vocal_intent,
             )
 
             await db.commit()
-            logger.info(
-                f"[{business.name}] ✅ Processed {'vocal' if is_vocal else 'text'} "
-                f"from {customer_jid}"
-            )
+            logger.info(f"[{business.name}] ✅ Processed text from {customer_jid}")
 
         except Exception as e:
             await db.rollback()

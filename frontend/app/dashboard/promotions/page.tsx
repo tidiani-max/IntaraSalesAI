@@ -7,11 +7,11 @@ const G    = "#1B4332";
 const GOLD = "#D4AF37";
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
-  draft:     { label: "Brouillon",  color: "#6B7280", bg: "#F3F4F6" },
-  scheduled: { label: "Programmée", color: "#2563EB", bg: "#EFF6FF" },
-  sending:   { label: "En cours…",  color: "#D97706", bg: "#FFFBEB" },
-  sent:      { label: "Envoyée ✓",  color: "#059669", bg: "#F0FDF4" },
-  cancelled: { label: "Annulée",    color: "#DC2626", bg: "#FEF2F2" },
+  draft:     { label: "Draf",           color: "#6B7280", bg: "#F3F4F6" },
+  scheduled: { label: "Dijadwalkan",    color: "#2563EB", bg: "#EFF6FF" },
+  sending:   { label: "Mengirim…",      color: "#D97706", bg: "#FFFBEB" },
+  sent:      { label: "Terkirim ✓",     color: "#059669", bg: "#F0FDF4" },
+  cancelled: { label: "Dibatalkan",     color: "#DC2626", bg: "#FEF2F2" },
 };
 
 function isExpired(expires_at: string | null): boolean {
@@ -19,7 +19,85 @@ function isExpired(expires_at: string | null): boolean {
   return new Date(expires_at) < new Date();
 }
 
-// ── Sélecteur de clients ───────────────────────────────────────────────────────
+// ── Video URL helpers ─────────────────────────────────────────────────────────
+function getYouTubeId(url: string): string | null {
+  const patterns = [
+    /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/,
+    /youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/,
+  ];
+  for (const p of patterns) {
+    const m = url.match(p);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+function getVimeoId(url: string): string | null {
+  const m = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  return m ? m[1] : null;
+}
+
+type VideoType = "youtube" | "vimeo" | "direct" | "unknown";
+
+function detectVideoType(url: string): VideoType {
+  if (!url) return "unknown";
+  if (getYouTubeId(url)) return "youtube";
+  if (getVimeoId(url)) return "vimeo";
+  if (url.match(/\.(mp4|webm|ogg|mov)(\?.*)?$/i)) return "direct";
+  return "unknown";
+}
+
+function getEmbedUrl(url: string): string | null {
+  const ytId = getYouTubeId(url);
+  if (ytId) return `https://www.youtube.com/embed/${ytId}`;
+  const vmId = getVimeoId(url);
+  if (vmId) return `https://player.vimeo.com/video/${vmId}`;
+  return null;
+}
+
+// ── Video Player ──────────────────────────────────────────────────────────────
+function VideoPlayer({ url, style }: { url: string; style?: React.CSSProperties }) {
+  const type = detectVideoType(url);
+  const embedUrl = getEmbedUrl(url);
+
+  if ((type === "youtube" || type === "vimeo") && embedUrl) {
+    return (
+      <iframe
+        src={embedUrl}
+        style={{ width: "100%", borderRadius: 8, border: "none", ...style }}
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen
+      />
+    );
+  }
+
+  if (type === "direct") {
+    return (
+      <video controls style={{ width: "100%", borderRadius: 8, ...style }}>
+        <source src={url} />
+        Browser Anda tidak mendukung pemutaran video.
+      </video>
+    );
+  }
+
+  // Unknown / unsupported — show a clickable link
+  return (
+    <div style={{
+      width: "100%", borderRadius: 8, background: "#1a1a2e",
+      display: "flex", flexDirection: "column", alignItems: "center",
+      justifyContent: "center", gap: 8, padding: "20px 12px",
+      ...style,
+    }}>
+      <span style={{ fontSize: 32 }}>🎬</span>
+      <a href={url} target="_blank" rel="noopener noreferrer"
+        style={{ color: "#60A5FA", fontSize: 12, textAlign: "center", wordBreak: "break-all" }}>
+        Buka Video ↗
+      </a>
+    </div>
+  );
+}
+
+// ── Customer Picker ───────────────────────────────────────────────────────────
 function CustomerPicker({ customers, selected, onChange }: {
   customers: Customer[];
   selected: string[];
@@ -39,26 +117,28 @@ function CustomerPicker({ customers, selected, onChange }: {
     <div style={{ border: "1px solid #D1D5DB", borderRadius: 12, overflow: "hidden" }}>
       <div style={{ padding: "10px 12px", borderBottom: "1px solid #E5E7EB", display: "flex", gap: 10, alignItems: "center", background: "#F9FAFB" }}>
         <input
-          placeholder="Rechercher un client…"
+          placeholder="Cari pelanggan…"
           value={search}
           onChange={e => setSearch(e.target.value)}
           style={{ flex: 1, border: "1px solid #D1D5DB", borderRadius: 8, padding: "7px 10px", fontSize: 13, outline: "none" }}
         />
         <button type="button" onClick={toggleAll}
           style={{ fontSize: 12, fontWeight: 700, color: G, background: "none", border: "none", cursor: "pointer", whiteSpace: "nowrap" }}>
-          {selected.length === customers.length ? "Tout désélectionner" : "Tout sélectionner"}
+          {selected.length === customers.length ? "Hapus Semua" : "Pilih Semua"}
         </button>
       </div>
       <div style={{ maxHeight: 220, overflowY: "auto" }}>
         {filtered.length === 0 ? (
-          <p style={{ textAlign: "center", padding: "20px", color: "#9CA3AF", fontSize: 13, margin: 0 }}>Aucun client trouvé</p>
+          <p style={{ textAlign: "center", padding: "20px", color: "#9CA3AF", fontSize: 13, margin: 0 }}>
+            Pelanggan tidak ditemukan
+          </p>
         ) : filtered.map(c => {
           const checked = selected.includes(c.id);
           return (
             <div key={c.id} onClick={() => toggle(c.id)} style={{
               display: "flex", alignItems: "center", gap: 12, padding: "10px 14px",
               cursor: "pointer", borderBottom: "1px solid #F3F4F6",
-              background: checked ? "#F0FDF4" : "white", transition: "background 0.15s",
+              background: checked ? "#F0FDF4" : "white",
             }}>
               <div style={{
                 width: 18, height: 18, borderRadius: 5,
@@ -69,8 +149,12 @@ function CustomerPicker({ customers, selected, onChange }: {
                 {checked && <span style={{ color: "white", fontSize: 11, fontWeight: 900 }}>✓</span>}
               </div>
               <div style={{ flex: 1 }}>
-                <p style={{ margin: 0, fontWeight: 700, fontSize: 13, color: G }}>{c.display_name ?? "Client sans nom"}</p>
-                <p style={{ margin: 0, fontSize: 11, color: "#9CA3AF" }}>+{c.whatsapp_phone.split('@')[0]}</p>
+                <p style={{ margin: 0, fontWeight: 700, fontSize: 13, color: G }}>
+                  {c.display_name ?? "Pelanggan Tanpa Nama"}
+                </p>
+                <p style={{ margin: 0, fontSize: 11, color: "#9CA3AF" }}>
+                  +{c.whatsapp_phone.split("@")[0]}
+                </p>
               </div>
             </div>
           );
@@ -78,53 +162,93 @@ function CustomerPicker({ customers, selected, onChange }: {
       </div>
       <div style={{ padding: "8px 14px", background: "#F9FAFB", borderTop: "1px solid #E5E7EB" }}>
         <span style={{ fontSize: 12, color: "#6B7280", fontWeight: 700 }}>
-          {selected.length} client{selected.length > 1 ? "s" : ""} sélectionné{selected.length > 1 ? "s" : ""}
+          {selected.length} pelanggan dipilih
         </span>
       </div>
     </div>
   );
 }
 
-// ── Aperçu WhatsApp ────────────────────────────────────────────────────────────
-function MessagePreview({ message, product, discount }: {
-  message: string; product: Product | null; discount: string;
+// ── Message Preview ───────────────────────────────────────────────────────────
+function MessagePreview({ message, product, discount, imageUrl, videoUrl }: {
+  message: string;
+  product: Product | null;
+  discount: string;
+  imageUrl: string;
+  videoUrl: string;
 }) {
   const discountNum = parseFloat(discount) || 0;
+  const effectiveVideo = videoUrl.trim() || null;
+  const effectiveImage = !effectiveVideo ? (imageUrl.trim() || product?.image_url || null) : null;
+  const videoType = effectiveVideo ? detectVideoType(effectiveVideo) : null;
+
   return (
     <div style={{ background: "#ECE5DD", borderRadius: 14, padding: 16 }}>
       <p style={{ margin: "0 0 8px", fontSize: 10, fontWeight: 700, color: "#6B7280", textTransform: "uppercase" }}>
-        Aperçu WhatsApp
+        Pratinjau WhatsApp
       </p>
       <div style={{ background: "white", borderRadius: 10, padding: "12px 14px", maxWidth: 300, boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}>
-        {product?.image_url && (
-          <img src={product.image_url} alt={product.name}
+        {effectiveVideo ? (
+          <div style={{ marginBottom: 10 }}>
+            <VideoPlayer url={effectiveVideo} style={{ minHeight: 160 }} />
+            {videoType === "unknown" && (
+              <p style={{ margin: "4px 0 0", fontSize: 11, color: "#D97706" }}>
+                ⚠️ Format tidak dikenali — akan dikirim sebagai tautan
+              </p>
+            )}
+          </div>
+        ) : effectiveImage ? (
+          <img src={effectiveImage} alt="promo"
             style={{ width: "100%", borderRadius: 8, marginBottom: 10, objectFit: "cover", maxHeight: 160 }} />
-        )}
+        ) : null}
+
         <p style={{ margin: 0, fontSize: 13, color: "#111", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
-          {message || "Votre message apparaîtra ici…"}
+          {message || "Pesan Anda akan muncul di sini…"}
         </p>
+
         {product && (
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #F3F4F6" }}>
             <p style={{ margin: "0 0 2px", fontWeight: 800, fontSize: 13, color: G }}>🛍️ {product.name}</p>
             {discountNum > 0 ? (
               <p style={{ margin: 0, fontSize: 13 }}>
                 <span style={{ textDecoration: "line-through", color: "#9CA3AF" }}>
-                  {Number(product.price).toLocaleString("fr-FR")} FCFA
+                  Rp {Number(product.price).toLocaleString("id-ID")}
                 </span>
                 {" → "}
                 <span style={{ fontWeight: 800, color: "#059669" }}>
-                  {Math.max(Number(product.price) - discountNum, 0).toLocaleString("fr-FR")} FCFA
+                  Rp {Math.max(Number(product.price) - discountNum, 0).toLocaleString("id-ID")}
                 </span>
               </p>
             ) : (
-              <p style={{ margin: 0, fontSize: 13, fontWeight: 700 }}>{Number(product.price).toLocaleString("fr-FR")} FCFA</p>
+              <p style={{ margin: 0, fontSize: 13, fontWeight: 700 }}>
+                Rp {Number(product.price).toLocaleString("id-ID")}
+              </p>
             )}
           </div>
         )}
         <p style={{ margin: "8px 0 0", fontSize: 10, color: "#9CA3AF", textAlign: "right" }}>
-          {new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+          {new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
         </p>
       </div>
+    </div>
+  );
+}
+
+// ── Promotion Card Video Thumbnail ────────────────────────────────────────────
+function VideoThumbnail({ url }: { url: string }) {
+  const ytId = getYouTubeId(url);
+  if (ytId) {
+    return (
+      <img
+        src={`https://img.youtube.com/vi/${ytId}/mqdefault.jpg`}
+        alt="video thumbnail"
+        style={{ width: 72, height: 72, borderRadius: 12, objectFit: "cover", flexShrink: 0 }}
+      />
+    );
+  }
+  return (
+    <div style={{ width: 72, height: 72, borderRadius: 12, background: "#1a1a2e", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, flexShrink: 0 }}>
+      🎬
     </div>
   );
 }
@@ -137,13 +261,20 @@ export default function PromotionsPage() {
   const [loading,    setLoading]    = useState(true);
   const [showForm,   setShowForm]   = useState(false);
   const [sending,    setSending]    = useState<string | null>(null);
+
   const [form, setForm] = useState({
-    title: "", message: "", scheduled_at: "",
-    product_id: "", discount: "",
-    expires_at: "",   // ← nouveau
+    title:        "",
+    message:      "",
+    product_id:   "",
+    discount:     "",
+    image_url:    "",
+    video_url:    "",
+    scheduled_at: "",
+    expires_at:   "",
   });
   const [selectedCustomers, setSelectedCustomers] = useState<string[]>([]);
   const selectedProduct = products.find(p => p.id === form.product_id) ?? null;
+  const [mediaType, setMediaType] = useState<"none" | "image" | "video">("none");
 
   const fetchAll = useCallback(async () => {
     const [promoRes, custRes, prodRes] = await Promise.allSettled([
@@ -163,15 +294,16 @@ export default function PromotionsPage() {
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
   const resetForm = () => {
-    setForm({ title: "", message: "", scheduled_at: "", product_id: "", discount: "", expires_at: "" });
+    setForm({ title: "", message: "", product_id: "", discount: "", image_url: "", video_url: "", scheduled_at: "", expires_at: "" });
     setSelectedCustomers([]);
+    setMediaType("none");
     setShowForm(false);
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedCustomers.length === 0) {
-      alert("Veuillez sélectionner au moins un destinataire.");
+      alert("Silakan pilih minimal satu penerima.");
       return;
     }
     await promotionsApi.create({
@@ -179,9 +311,11 @@ export default function PromotionsPage() {
       message:                form.message,
       product_id:             form.product_id || null,
       discount_amount:        form.discount ? parseFloat(form.discount) : null,
+      image_url:              mediaType === "image" ? form.image_url || null : null,
+      video_url:              mediaType === "video" ? form.video_url || null : null,
       recipient_customer_ids: selectedCustomers,
       scheduled_at:           form.scheduled_at || null,
-      expires_at:             form.expires_at || null,   // ← nouveau
+      expires_at:             form.expires_at || null,
     });
     resetForm();
     fetchAll();
@@ -193,145 +327,212 @@ export default function PromotionsPage() {
       await promotionsApi.sendNow(id);
       fetchAll();
     } catch (err: any) {
-      alert(err?.response?.data?.detail || "Erreur lors de l'envoi");
+      alert(err?.response?.data?.detail || "Gagal mengirim promosi");
     } finally {
       setSending(null);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Supprimer cette promotion ?")) return;
+    if (!confirm("Hapus promosi ini?")) return;
     await promotionsApi.delete(id);
     fetchAll();
   };
 
+  const inputStyle: React.CSSProperties = {
+    width: "100%", border: "1px solid #D1D5DB", borderRadius: 10,
+    padding: "10px 14px", fontSize: 14, outline: "none", boxSizing: "border-box",
+  };
+  const labelStyle: React.CSSProperties = {
+    display: "block", fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 6,
+  };
+
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto" }}>
+    <div style={{ maxWidth: 960, margin: "0 auto" }}>
       {/* Header */}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 28, gap: 16, flexWrap: "wrap" }}>
         <div>
-          <h1 style={{ fontFamily: "'Baloo 2'", fontSize: 26, fontWeight: 800, color: G, margin: 0 }}>📢 Promotions Automatiques</h1>
-          <p style={{ color: "#9CA3AF", fontSize: 14, margin: "4px 0 0" }}>Envoyez des offres personnalisées à vos clients WhatsApp</p>
+          <h1 style={{ fontFamily: "'Baloo 2'", fontSize: 26, fontWeight: 800, color: G, margin: 0 }}>
+            📢 Promosi Otomatis
+          </h1>
+          <p style={{ color: "#9CA3AF", fontSize: 14, margin: "4px 0 0" }}>
+            Kirim penawaran personalisasi ke pelanggan WhatsApp Anda — teks, foto, atau video
+          </p>
         </div>
         <button onClick={() => setShowForm(!showForm)}
           style={{ background: G, color: "#fff", padding: "12px 22px", borderRadius: 12, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 14 }}>
-          + Nouvelle promotion
+          + Promosi Baru
         </button>
       </div>
 
-      {/* Formulaire */}
+      {/* Form */}
       {showForm && (
         <div style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 20, padding: 28, marginBottom: 24 }}>
-          <h2 style={{ fontFamily: "'Baloo 2'", fontSize: 18, fontWeight: 800, color: G, margin: "0 0 24px" }}>Créer une promotion</h2>
+          <h2 style={{ fontFamily: "'Baloo 2'", fontSize: 18, fontWeight: 800, color: G, margin: "0 0 24px" }}>
+            Buat Promosi
+          </h2>
           <form onSubmit={handleCreate}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 320px", gap: 28 }}>
 
-              {/* Gauche */}
+              {/* Left column */}
               <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
 
                 <div>
-                  <label style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 6 }}>Titre</label>
-                  <input
-                    style={{ width: "100%", border: "1px solid #D1D5DB", borderRadius: 10, padding: "10px 14px", fontSize: 14, outline: "none", boxSizing: "border-box" }}
-                    placeholder="Ex : Promo weekend -1000 FCFA"
-                    value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} required
-                  />
+                  <label style={labelStyle}>Judul</label>
+                  <input style={inputStyle}
+                    placeholder="Contoh: Promo Akhir Pekan - Diskon Rp 10.000"
+                    value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} required />
                 </div>
 
                 <div>
-                  <label style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 6 }}>Message WhatsApp</label>
-                  <textarea
-                    style={{ width: "100%", border: "1px solid #D1D5DB", borderRadius: 10, padding: "10px 14px", fontSize: 14, outline: "none", resize: "none", height: 90, boxSizing: "border-box" }}
-                    placeholder="🎉 Profitez de notre offre spéciale ce weekend !"
-                    value={form.message} onChange={e => setForm({ ...form, message: e.target.value })} required
-                  />
-                  <p style={{ margin: "4px 0 0", fontSize: 12, color: "#9CA3AF" }}>{form.message.length} caractères</p>
+                  <label style={labelStyle}>Pesan WhatsApp</label>
+                  <textarea style={{ ...inputStyle, resize: "none", height: 90 }}
+                    placeholder="🎉 Nikmati penawaran spesial kami akhir pekan ini!"
+                    value={form.message} onChange={e => setForm({ ...form, message: e.target.value })} required />
+                  <p style={{ margin: "4px 0 0", fontSize: 12, color: "#9CA3AF" }}>{form.message.length} karakter</p>
                 </div>
 
                 <div>
-                  <label style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 6 }}>
-                    Produit en promotion <span style={{ color: "#9CA3AF", fontWeight: 400 }}>(optionnel)</span>
+                  <label style={labelStyle}>
+                    Produk yang Dipromosikan <span style={{ color: "#9CA3AF", fontWeight: 400 }}>(opsional)</span>
                   </label>
-                  <select
-                    style={{ width: "100%", border: "1px solid #D1D5DB", borderRadius: 10, padding: "10px 14px", fontSize: 14, outline: "none", background: "white", boxSizing: "border-box" }}
+                  <select style={{ ...inputStyle, background: "white" }}
                     value={form.product_id} onChange={e => setForm({ ...form, product_id: e.target.value })}>
-                    <option value="">— Aucun produit —</option>
+                    <option value="">— Pilih Produk —</option>
                     {products.map(p => (
-                      <option key={p.id} value={p.id}>{p.name} — {Number(p.price).toLocaleString("fr-FR")} FCFA</option>
+                      <option key={p.id} value={p.id}>{p.name} — Rp {Number(p.price).toLocaleString("id-ID")}</option>
                     ))}
                   </select>
                 </div>
 
                 {form.product_id && (
                   <div>
-                    <label style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 6 }}>Réduction fixe (FCFA)</label>
+                    <label style={labelStyle}>Potongan Harga Tetap (Rp)</label>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <input type="number" min="0"
-                        style={{ width: 150, border: "1px solid #D1D5DB", borderRadius: 10, padding: "10px 14px", fontSize: 14, outline: "none" }}
-                        placeholder="1000" value={form.discount} onChange={e => setForm({ ...form, discount: e.target.value })}
-                      />
-                      <span style={{ fontSize: 13, color: "#6B7280" }}>FCFA de réduction</span>
+                        style={{ width: 160, border: "1px solid #D1D5DB", borderRadius: 10, padding: "10px 14px", fontSize: 14, outline: "none" }}
+                        placeholder="10000" value={form.discount} onChange={e => setForm({ ...form, discount: e.target.value })} />
+                      <span style={{ fontSize: 13, color: "#6B7280" }}>Rupiah potongan</span>
                       {form.discount && selectedProduct && (
                         <span style={{ fontSize: 13, fontWeight: 800, color: "#059669" }}>
-                          → {Math.max(Number(selectedProduct.price) - parseFloat(form.discount), 0).toLocaleString("fr-FR")} FCFA
+                          → Rp {Math.max(Number(selectedProduct.price) - parseFloat(form.discount), 0).toLocaleString("id-ID")}
                         </span>
                       )}
                     </div>
                   </div>
                 )}
 
-                {/* Dates côte à côte */}
+                {/* Media type selector */}
+                <div>
+                  <label style={labelStyle}>Media Promosi</label>
+                  <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
+                    {(["none", "image", "video"] as const).map(t => (
+                      <button key={t} type="button"
+                        onClick={() => { setMediaType(t); setForm({ ...form, image_url: "", video_url: "" }); }}
+                        style={{
+                          padding: "8px 16px", borderRadius: 10, border: "2px solid",
+                          borderColor: mediaType === t ? G : "#D1D5DB",
+                          background: mediaType === t ? G : "white",
+                          color: mediaType === t ? "white" : "#374151",
+                          fontWeight: 700, fontSize: 13, cursor: "pointer",
+                        }}>
+                        {t === "none" ? "Teks Saja" : t === "image" ? "📸 Foto" : "🎬 Video"}
+                      </button>
+                    ))}
+                  </div>
+
+                  {mediaType === "image" && (
+                    <div>
+                      <p style={{ margin: "0 0 6px", fontSize: 12, color: "#6B7280" }}>
+                        URL foto (HTTPS). Kosongkan untuk pakai foto produk otomatis.
+                      </p>
+                      <input style={inputStyle}
+                        placeholder="https://example.com/promo-foto.jpg"
+                        value={form.image_url} onChange={e => setForm({ ...form, image_url: e.target.value })} />
+                    </div>
+                  )}
+
+                  {mediaType === "video" && (
+                    <div>
+                      <p style={{ margin: "0 0 6px", fontSize: 12, color: "#6B7280" }}>
+                        URL video — YouTube, Vimeo, atau MP4 langsung (HTTPS).
+                      </p>
+                      <input style={inputStyle}
+                        placeholder="https://youtube.com/watch?v=... atau https://example.com/video.mp4"
+                        value={form.video_url} onChange={e => setForm({ ...form, video_url: e.target.value })}
+                        required={mediaType === "video"} />
+                      {form.video_url && (
+                        <p style={{ margin: "4px 0 0", fontSize: 12, color: "#6B7280" }}>
+                          Terdeteksi:{" "}
+                          <strong>
+                            {detectVideoType(form.video_url) === "youtube" ? "✅ YouTube" :
+                             detectVideoType(form.video_url) === "vimeo"   ? "✅ Vimeo" :
+                             detectVideoType(form.video_url) === "direct"  ? "✅ MP4/Video Langsung" :
+                             "⚠️ Format tidak dikenali (akan dikirim sebagai tautan)"}
+                          </strong>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Dates */}
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                   <div>
-                    <label style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 6 }}>
-                      📅 Début d'envoi <span style={{ color: "#9CA3AF", fontWeight: 400 }}>(optionnel)</span>
+                    <label style={labelStyle}>
+                      📅 Mulai Kirim <span style={{ color: "#9CA3AF", fontWeight: 400 }}>(opsional)</span>
                     </label>
-                    <input type="datetime-local"
-                      style={{ width: "100%", border: "1px solid #D1D5DB", borderRadius: 10, padding: "10px 12px", fontSize: 13, outline: "none", boxSizing: "border-box" }}
-                      value={form.scheduled_at} onChange={e => setForm({ ...form, scheduled_at: e.target.value })}
-                    />
+                    <input type="datetime-local" style={{ ...inputStyle }}
+                      value={form.scheduled_at} onChange={e => setForm({ ...form, scheduled_at: e.target.value })} />
                   </div>
                   <div>
-                    <label style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 6 }}>
-                      ⏰ Fin de promotion <span style={{ color: "#9CA3AF", fontWeight: 400 }}>(optionnel)</span>
+                    <label style={labelStyle}>
+                      ⏰ Akhir Promosi <span style={{ color: "#9CA3AF", fontWeight: 400 }}>(opsional)</span>
                     </label>
-                    <input type="datetime-local"
-                      style={{ width: "100%", border: "1px solid #D1D5DB", borderRadius: 10, padding: "10px 12px", fontSize: 13, outline: "none", boxSizing: "border-box" }}
-                      value={form.expires_at} onChange={e => setForm({ ...form, expires_at: e.target.value })}
-                    />
+                    <input type="datetime-local" style={{ ...inputStyle }}
+                      value={form.expires_at} onChange={e => setForm({ ...form, expires_at: e.target.value })} />
                     <p style={{ margin: "4px 0 0", fontSize: 11, color: "#9CA3AF" }}>
-                      Après cette date, la promo sera marquée expirée
+                      Setelah tanggal ini, promosi ditandai kedaluwarsa
                     </p>
                   </div>
                 </div>
 
+                {/* Recipients */}
                 <div>
-                  <label style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 8 }}>
-                    Destinataires <span style={{ color: "#DC2626" }}>*</span>
+                  <label style={labelStyle}>
+                    Penerima <span style={{ color: "#DC2626" }}>*</span>
                   </label>
                   {customers.length === 0 ? (
-                    <p style={{ color: "#9CA3AF", fontSize: 13 }}>Aucun client encore. Les clients apparaissent dès qu'ils vous écrivent sur WhatsApp.</p>
+                    <p style={{ color: "#9CA3AF", fontSize: 13 }}>
+                      Belum ada pelanggan. Mereka akan muncul setelah mengirim pesan ke WhatsApp Anda.
+                    </p>
                   ) : (
                     <CustomerPicker customers={customers} selected={selectedCustomers} onChange={setSelectedCustomers} />
                   )}
                 </div>
               </div>
 
-              {/* Droite : aperçu */}
+              {/* Right column: preview */}
               <div style={{ position: "sticky", top: 20, alignSelf: "start" }}>
-                <label style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 8 }}>Aperçu</label>
-                <MessagePreview message={form.message} product={selectedProduct} discount={form.discount} />
+                <label style={labelStyle}>Pratinjau</label>
+                <MessagePreview
+                  message={form.message}
+                  product={selectedProduct}
+                  discount={form.discount}
+                  imageUrl={form.image_url}
+                  videoUrl={form.video_url}
+                />
                 {selectedCustomers.length > 0 && (
                   <div style={{ marginTop: 12, background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 10, padding: "10px 14px" }}>
                     <p style={{ margin: 0, fontSize: 13, color: "#065F46", fontWeight: 700 }}>
-                      ✅ {selectedCustomers.length} client{selectedCustomers.length > 1 ? "s" : ""} sélectionné{selectedCustomers.length > 1 ? "s" : ""}
+                      ✅ {selectedCustomers.length} pelanggan dipilih
                     </p>
                   </div>
                 )}
                 {form.expires_at && (
                   <div style={{ marginTop: 10, background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 10, padding: "10px 14px" }}>
                     <p style={{ margin: 0, fontSize: 12, color: "#92400E", fontWeight: 700 }}>
-                      ⏰ Expire le {new Date(form.expires_at).toLocaleString("fr-FR")}
+                      ⏰ Berakhir pada {new Date(form.expires_at).toLocaleString("id-ID")}
                     </p>
                   </div>
                 )}
@@ -341,31 +542,33 @@ export default function PromotionsPage() {
             <div style={{ display: "flex", gap: 12, marginTop: 24, paddingTop: 20, borderTop: "1px solid #E5E7EB" }}>
               <button type="submit"
                 style={{ background: G, color: "#fff", padding: "12px 28px", borderRadius: 12, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 14 }}>
-                Créer la promotion
+                Buat Promosi
               </button>
               <button type="button" onClick={resetForm}
                 style={{ background: "#F3F4F6", color: "#374151", padding: "12px 24px", borderRadius: 12, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 14 }}>
-                Annuler
+                Batal
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Liste */}
+      {/* Promotion list */}
       {loading ? (
-        <div style={{ textAlign: "center", padding: "60px 0", color: "#9CA3AF" }}>Chargement…</div>
+        <div style={{ textAlign: "center", padding: "60px 0", color: "#9CA3AF" }}>Memuat data…</div>
       ) : promotions.length === 0 ? (
         <div style={{ textAlign: "center", padding: "60px 20px", background: "#fff", border: "2px dashed #E5E7EB", borderRadius: 20 }}>
           <div style={{ fontSize: 48, marginBottom: 12 }}>📭</div>
-          <p style={{ fontWeight: 700, color: G, fontSize: 16, margin: "0 0 4px" }}>Aucune promotion pour l'instant</p>
-          <p style={{ color: "#9CA3AF", fontSize: 14, margin: 0 }}>Créez votre première campagne WhatsApp</p>
+          <p style={{ fontWeight: 700, color: G, fontSize: 16, margin: "0 0 4px" }}>Belum ada promosi saat ini</p>
+          <p style={{ color: "#9CA3AF", fontSize: 14, margin: 0 }}>Mulai buat kampanye WhatsApp pertama Anda</p>
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {promotions.map(p => {
             const cfg = STATUS_CONFIG[p.status] ?? STATUS_CONFIG.draft;
             const expired = isExpired(p.expires_at);
+            const videoUrl = (p as any).video_url as string | null;
+            const hasVideo = !!videoUrl;
             const recipientCount = (() => {
               try { return p.recipient_customer_ids ? JSON.parse(p.recipient_customer_ids).length : 0; }
               catch { return 0; }
@@ -378,8 +581,10 @@ export default function PromotionsPage() {
                 borderRadius: 18, padding: "20px 24px", display: "flex", gap: 16,
                 opacity: expired ? 0.85 : 1,
               }}>
-                {/* Photo produit */}
-                {p.product?.image_url ? (
+                {/* Thumbnail */}
+                {hasVideo ? (
+                  <VideoThumbnail url={videoUrl!} />
+                ) : p.product?.image_url ? (
                   <img src={p.product.image_url} alt={p.product.name}
                     style={{ width: 72, height: 72, borderRadius: 12, objectFit: "cover", flexShrink: 0 }} />
                 ) : (
@@ -394,9 +599,14 @@ export default function PromotionsPage() {
                     <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 100, background: cfg.bg, color: cfg.color }}>
                       {cfg.label}
                     </span>
+                    {hasVideo && (
+                      <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 100, background: "#EFF6FF", color: "#1D4ED8" }}>
+                        🎬 {detectVideoType(videoUrl!) === "youtube" ? "YouTube" : detectVideoType(videoUrl!) === "vimeo" ? "Vimeo" : "Video"}
+                      </span>
+                    )}
                     {expired && (
                       <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 100, background: "#FEF2F2", color: "#DC2626" }}>
-                        ⏰ Expirée
+                        ⏰ Kedaluwarsa
                       </span>
                     )}
                   </div>
@@ -406,7 +616,7 @@ export default function PromotionsPage() {
                       <span style={{ fontSize: 12, fontWeight: 700, color: "#374151" }}>🛍️ {p.product.name}</span>
                       {p.discount_amount && (
                         <span style={{ fontSize: 11, fontWeight: 800, background: "#F0FDF4", color: "#059669", padding: "2px 8px", borderRadius: 100 }}>
-                          -{Number(p.discount_amount).toLocaleString("fr-FR")} FCFA
+                          -Rp {Number(p.discount_amount).toLocaleString("id-ID")}
                         </span>
                       )}
                     </div>
@@ -417,20 +627,22 @@ export default function PromotionsPage() {
                   </p>
 
                   <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: "#9CA3AF" }}>
-                    {p.scheduled_at && <span>📅 Envoi : {new Date(p.scheduled_at).toLocaleString("fr-FR")}</span>}
+                    {p.scheduled_at && (
+                      <span>📅 Dikirim: {new Date(p.scheduled_at).toLocaleString("id-ID")}</span>
+                    )}
                     {p.expires_at && (
                       <span style={{ color: expired ? "#DC2626" : "#D97706", fontWeight: expired ? 700 : 400 }}>
-                        ⏰ {expired ? "Expirée" : "Expire"} le {new Date(p.expires_at).toLocaleString("fr-FR")}
+                        ⏰ {expired ? "Kedaluwarsa" : "Berakhir"} {new Date(p.expires_at).toLocaleString("id-ID")}
                       </span>
                     )}
-                    <span>👥 {p.status === "sent" ? p.recipient_count : recipientCount} destinataire{recipientCount > 1 ? "s" : ""}</span>
+                    <span>👥 {p.status === "sent" ? p.recipient_count : recipientCount} penerima</span>
                     {p.status === "sent" && (
                       <span style={{ color: "#059669", fontWeight: 700 }}>
-                        ✅ {p.delivered_count} livrés
+                        ✅ {p.delivered_count} terkirim
                         {p.recipient_count > 0 && ` (${Math.round(p.delivered_count / p.recipient_count * 100)}%)`}
                       </span>
                     )}
-                    <span>Créée le {new Date(p.created_at).toLocaleDateString("fr-FR")}</span>
+                    <span>Dibuat {new Date(p.created_at).toLocaleDateString("id-ID")}</span>
                   </div>
                 </div>
 
@@ -439,12 +651,12 @@ export default function PromotionsPage() {
                     {!expired && (
                       <button onClick={() => handleSendNow(p.id)} disabled={sending === p.id}
                         style={{ background: GOLD, color: "#fff", padding: "9px 18px", borderRadius: 10, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 13, opacity: sending === p.id ? 0.6 : 1, whiteSpace: "nowrap" }}>
-                        {sending === p.id ? "Envoi…" : "🚀 Envoyer"}
+                        {sending === p.id ? "Mengirim…" : "🚀 Kirim Sekarang"}
                       </button>
                     )}
                     <button onClick={() => handleDelete(p.id)}
                       style={{ background: "#FEF2F2", color: "#DC2626", padding: "9px 14px", borderRadius: 10, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 13 }}>
-                      🗑 Supprimer
+                      🗑 Hapus
                     </button>
                   </div>
                 )}

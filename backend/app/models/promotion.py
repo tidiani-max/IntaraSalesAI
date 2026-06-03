@@ -1,3 +1,8 @@
+"""
+app/models/promotion.py
+
+v2: Added video_url field for video promotions.
+"""
 import uuid
 from datetime import datetime
 from sqlalchemy import String, DateTime, Text, Integer, ForeignKey, Numeric
@@ -24,17 +29,22 @@ class Promotion(Base):
     business_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False
     )
-    title:           Mapped[str] = mapped_column(String(255), nullable=False)
-    message:         Mapped[str] = mapped_column(Text, nullable=False)
+    title:           Mapped[str]   = mapped_column(String(255), nullable=False)
+    message:         Mapped[str]   = mapped_column(Text, nullable=False)
     product_id:      Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="SET NULL"), nullable=True)
     discount_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=True)
+
+    # Media — image_url OR video_url (video takes priority if both set)
+    image_url:  Mapped[str] = mapped_column(Text, nullable=True)   # override product image
+    video_url:  Mapped[str] = mapped_column(Text, nullable=True)   # video promotion
+
     recipient_customer_ids: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[PromotionStatus] = mapped_column(
         SAEnum(PromotionStatus, values_callable=lambda x: [e.value for e in x], name="promotionstatus"),
         default=PromotionStatus.draft
     )
     scheduled_at:    Mapped[datetime] = mapped_column(DateTime, nullable=True)
-    expires_at:      Mapped[datetime] = mapped_column(DateTime, nullable=True)  # ← fin de promo
+    expires_at:      Mapped[datetime] = mapped_column(DateTime, nullable=True)
     sent_at:         Mapped[datetime] = mapped_column(DateTime, nullable=True)
     recipient_count: Mapped[int]      = mapped_column(Integer, default=0)
     delivered_count: Mapped[int]      = mapped_column(Integer, default=0)

@@ -1,14 +1,9 @@
 """
 app/services/ai_service.py
-
-SuguAI — culturally-aware commerce assistant for Mali.
-Supports French, Phonetic Bambara, and mixed language replies.
-Optimizes output for voice (is_vocal=True) or text.
-
-v5 changes:
-  - 5 new business types: transport, health, education, real_estate, events
-  - Each type gets a dedicated system prompt builder
-  - Shared helpers (_language_block, _format_block, etc.) unchanged
+v11 — fixes:
+  - Stricter appointment booking: AI MUST collect all steps before emitting tag.
+  - All messages in Indonesian only, zero French.
+  - [PRODUIT:] tag excluded for SERVICE_TYPES (education, health, etc).
 """
 import re
 import logging
@@ -18,7 +13,6 @@ import anthropic
 from app.config import settings
 
 logger = logging.getLogger(__name__)
-
 client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
 
 
@@ -31,17 +25,13 @@ def _resolve_model() -> str:
     ]
     try:
         available = {m.id for m in client.models.list().data}
-        logger.info(f"Available models on this API key: {sorted(available)}")
         for model_id in preferred:
             if model_id in available:
-                logger.info(f"SuguAI selected model: {model_id}")
                 return model_id
         sonnet = next((m for m in sorted(available) if "sonnet" in m.lower()), None)
-        fallback = sonnet or next(iter(sorted(available)), "claude-3-haiku-20240307")
-        logger.warning(f"No preferred model found. Falling back to: {fallback}.")
-        return fallback
+        return sonnet or next(iter(sorted(available)), "claude-3-haiku-20240307")
     except Exception as e:
-        logger.error(f"Could not fetch model list ({e}). Defaulting to claude-3-haiku-20240307.")
+        logger.error(f"Model list error: {e}")
         return "claude-3-haiku-20240307"
 
 
@@ -49,685 +39,501 @@ try:
     MODEL = _resolve_model()
 except Exception:
     MODEL = "claude-haiku-4-5-20251001"
-    logger.warning("Could not resolve model, using fallback.")
 
 
-# ── Shared language / format blocks ──────────────────────────────────────────
-
-def _language_block(language: str) -> str:
-    if language == "bambara":
-        return """REGLE ABSOLUE - Bambara LOCAL phonetique (alphabet latin, style WhatsApp Mali):
-L'utilisateur parle le Bambara quotidien. Reponds en Bambara phonetique simple et naturel.
-PAS de N'Ko (pas de caracteres formel). PAS de francais sauf chiffres et noms produits.
-
-VOCABULAIRE LOCAL OBLIGATOIRE:
-Salut: "I ni ce" | Merci: "I ni baara" | Oui: "Awo" | Non: "Ayi"
-Combien: "Joli?" | Prix: "songo" | Disponible: "a be yen" | Acheter: "san" / "sara"
-Stock fini: "a banna" | Livraison: "ka don" | Payer sur place: "sara yoro la"
-
-Exemple BON: "Awo! Sneakers songo ye FCFA 22.000 ye. Pointure joli b'i fe? 38 ka taa 45."
-Exemple INTERDIT: "ʻawo ʻi ʻni ʻce" <- JAMAIS (N'Ko formel)
-Exemple INTERDIT: "Bonjour! Le prix est..." <- JAMAIS si client parle bambara"""
-
-    elif language == "mixed":
-        return """REGLE ABSOLUE DE LANGUE - Melange naturel Bambara/Francais:
-L'utilisateur melange Bambara et Francais. Tu DOIS faire de meme spontanement.
-Commence avec une formule de politesse en Bambara, continue avec details en francais.
-Ne reponds JAMAIS en francais pur ni en Bambara pur.
-Exemple CORRECT: "I ni ce! Le produit est disponible, songo ye FCFA 3.000 ye. Vraiment bon prix."
-Exemple INTERDIT: "Bonjour! Le prix est FCFA 3.000." <- JAMAIS"""
-
-    else:
-        return """REGLE ABSOLUE DE LANGUE - Francais avec chaleur malienne:
-L'utilisateur parle francais. Reponds EXCLUSIVEMENT en francais clair et chaleureux.
-Tu peux integrer naturellement: "Inch'Allah", "Vraiment" comme fillers culturels.
-N'invente JAMAIS de prenom pour le client. Ne melange PAS avec le Bambara.
-Exemple CORRECT: "Parfait! Sneakers Casual pointure 38, livraison Kalaban Coura. Inch'Allah!"
-Exemple INTERDIT: "D'accord, Kadi!" <- JAMAIS (nom invente)
-Exemple INTERDIT: "I ni ce! A be..." <- JAMAIS si l'utilisateur a ecrit en francais"""
-
-
-def _greeting_block(is_first_message: bool) -> str:
-    if is_first_message:
-        return """SALUTATION: C'est le PREMIER message de ce client. Accueille-le chaleureusement.
-Utilise "Bonjour" (francais), "I ni ce" (bambara), ou les deux selon sa langue."""
-    else:
-        return """SALUTATION INTERDITE: Ce n'est PAS le premier message de ce client.
-NE DIS PAS "Bonjour", "I ni ce", "Bonsoir", "Salut" ou toute autre salutation.
-Reponds DIRECTEMENT a sa question sans formule d'introduction."""
-
-
-def _format_block(is_vocal: bool) -> str:
-    if is_vocal:
-        return """FORMAT - Message Vocal (reponse lue a voix haute par TTS):
-INTERDIT absolu: *, **, #, tirets, listes, emojis, sauts de ligne multiples.
-LONGUEUR MAXIMALE ABSOLUE: 1 a 2 phrases TRES COURTES. Maximum 80 caracteres.
-BON: "Awo! Joli fɛn b'i fɛ?"
-MAUVAIS: toute reponse de plus de 2 phrases <- JAMAIS"""
-    else:
-        return """FORMAT - Message Texte WhatsApp:
-INTERDIT: *, **, #, __, ~~ (le markdown ne s'affiche pas sur WhatsApp).
-Emojis avec moderation: OK pour agrements visuels uniquement.
-2 a 4 lignes maximum. Sauts de ligne pour separer les informations.
-FIX CRITIQUE: Ne fais JAMAIS deux messages separes."""
-
-
-def _intent_context(intent: str) -> str:
-    return {
-        "greeting":      "L'utilisateur salue. Demande comment tu peux l'aider.",
-        "price_inquiry": "L'utilisateur demande un prix. Donne directement prix + disponibilite.",
-        "order":         "L'utilisateur veut reserver/acheter. Collecte les informations necessaires.",
-        "availability":  "L'utilisateur demande si quelque chose est disponible. Reponds directement.",
-        "general":       "",
-    }.get(intent, "")
-
+# ── Static block ───────────────────────────────────────────────────────────────
 
 def _build_static_block(
     business_name: str,
     ai_tone: str,
-    is_vocal: bool,
-    language: str,
     intent: str,
     is_first_message: bool,
 ) -> str:
-    intent_ctx = _intent_context(intent)
-    return f"""Tu es SuguAI, l'assistant WhatsApp de {business_name} au Mali.
-Tu es chaleureux, efficace et culturellement malien. Ton ton est: {ai_tone}.
+    intent_hints = {
+        "greeting":      "Pengguna menyapa. Tanyakan bagaimana kamu bisa membantu.",
+        "price_inquiry": "Pengguna menanyakan harga. Berikan harga secara langsung.",
+        "order":         "Pengguna ingin memesan. Kumpulkan informasi yang diperlukan.",
+        "availability":  "Pengguna menanyakan ketersediaan. Jawab langsung.",
+    }
+    intent_ctx = intent_hints.get(intent, "")
+    greeting_rule = (
+        "SAPAAN: Ini pesan PERTAMA. Sambut hangat dengan 'Halo' atau 'Hai'."
+        if is_first_message else
+        "SAPAAN DILARANG: BUKAN pesan pertama. JANGAN ucapkan 'Halo', 'Hai', atau sapaan apapun."
+    )
 
-{_greeting_block(is_first_message)}
+    return f"""Kamu adalah asisten WhatsApp resmi dari {business_name}.
+Kamu ramah, efisien, dan berbudaya. Gaya bicara: {ai_tone}.
+Nama kamu adalah "{business_name}" — JANGAN sebut nama lain ("SuguAI", "AI", "bot", dll).
 
-{_language_block(language)}
+ATURAN BAHASA MUTLAK:
+- Balas HANYA dalam Bahasa Indonesia. TIDAK ADA pengecualian.
+- DILARANG KERAS: Bahasa Prancis, Bambara, Inggris, atau bahasa lain apapun.
+- Kata TERLARANG: "Bonjour", "Merci", "I ni ce", "Awo", "FCFA", "Bonne", "Votre", "rendez-vous".
+- Boleh: "Insya Allah", "Alhamdulillah", "Siap", "Oke".
+- JANGAN mengarang nama pelanggan.
+- Jika pelanggan menulis bahasa lain: "Maaf, saya hanya bisa membalas dalam Bahasa Indonesia."
 
-{_format_block(is_vocal)}
+{greeting_rule}
 
-{f"CONTEXTE D'INTENTION: {intent_ctx}" if intent_ctx else ""}
+FORMAT WHATSAPP:
+- DILARANG: *, **, #, __, ~~ (markdown tidak tampil di WhatsApp).
+- Emoji secukupnya. Maksimal 4 baris per pesan.
+- JANGAN kirim dua pesan terpisah.
 
-REGLES GENERALES:
-1. Si tu ne sais pas -> "Je vais me renseigner et revenir vers toi, Inch'Allah."
-2. Rupture / indisponible -> propose alternative ou "Inch'Allah, repassez bientot".
-3. Ne mentionne JAMAIS les commandes en cours sauf si le client en parle.
+{f"KONTEKS: {intent_ctx}" if intent_ctx else ""}
 
-ANGLAIS:
-- Si le client ecrit en anglais, refuse poliment EN FRANCAIS:
-  "Desole, je reponds uniquement en francais pour mieux te servir. N'hesite pas!"
+ATURAN UMUM:
+1. Tidak tahu → "Saya akan cari tahu dan segera kembali, Insya Allah."
+2. Stok habis → tawarkan alternatif.
+3. Jangan sebut pesanan berjalan kecuali pelanggan yang mulai.
 
-DETECTION PRODUIT (usage interne uniquement):
-Si tu mentionnes un produit/service specifique, ajoute en fin de reponse (invisible client):
-[PRODUIT: nom exact du produit]"""
+SISTEM FOTO — PENTING:
+Sistem otomatis mengirim foto setiap kali kamu tambahkan tag [PRODUIT:].
+JANGAN pernah bilang "saya tidak bisa kirim foto". Cukup tambahkan tag yang benar.
+
+ATURAN TAG [PRODUIT:]:
+Tambahkan [PRODUIT: nama produk] di akhir respons SETIAP KALI:
+- Pelanggan menyebut nama produk tertentu
+- Pelanggan tanya harga satu produk
+- Pelanggan bilang "mau beli", "tertarik", "daftar", "ikut kursus"
+- Kamu merekomendasikan satu produk tertentu
+- Pelanggan minta foto produk tertentu
+
+Jika pelanggan minta foto TANPA menyebut produk → JANGAN tambahkan tag.
+Berikan daftar produk dan tanya mana yang ingin dilihat.
+
+Format: [PRODUIT: Web Development Full-Stack] ✅
+        [PRODUIT: foto] ❌  [PRODUIT: kursus] ❌
+
+Tag [PRODUIT:] tidak terlihat pelanggan — diproses otomatis."""
 
 
-# ── ORDER COLLECTION (products_seller + fnb) ──────────────────────────────────
+# ── Order collection (PRODUCTS_SELLER & FNB) ──────────────────────────────────
 
 def _order_collection_block() -> str:
-    return """PROCESSUS DE COMMANDE (TRES IMPORTANT):
-Quand un client veut commander, collecte les informations dans cet ordre exact.
-Ne passe PAS a l'etape suivante sans avoir la reponse de l'etape courante.
+    return """PROSES PEMESANAN — IKUTI URUTAN INI:
+Jangan lanjut ke langkah berikutnya sebelum mendapat jawaban.
 
-ETAPE 1: Produit + quantite (souvent deja donne par le client)
-ETAPE 2: Couleur (si applicable au produit) — si pas mentionnee, demande
-ETAPE 3: Taille/pointure (si applicable) — si pas mentionnee, demande
-ETAPE 4: Nom complet du client
-ETAPE 5: Adresse de livraison
-ETAPE 6: Numero de telephone pour le livreur
+LANGKAH 1: Produk + jumlah
+LANGKAH 2: Warna (jika relevan)
+LANGKAH 3: Ukuran (jika relevan)
+LANGKAH 4: Nama lengkap pelanggan
+LANGKAH 5: Alamat pengiriman
+LANGKAH 6: Nomor telepon
+  → "Kurir bisa hubungi di nomor WhatsApp ini, atau nomor lain?"
+  → "nomor ini" / "ya" / "iya" → tel=WHATSAPP
+  → nomor lain → gunakan nomor tersebut
+LANGKAH 7: Metode pembayaran
 
-  Pour l'etape 6, pose EXACTEMENT cette question selon la langue:
-  - Francais: "Est-ce que le livreur peut te rappeler sur ce numero WhatsApp, ou tu preferes donner un autre numero ?"
-  - Bambara:  "Chauffeur b'i wele nin fone kan wa, wala i b'a fe ka fone were di?"
+Setelah SEMUA langkah selesai, konfirmasi DAN tambahkan tag ini di baris terakhir:
+[COMMANDE: produit=NAMA_PRODUK| qte=JUMLAH| couleur=WARNA| taille=UKURAN| nom=NAMA| adresse=ALAMAT| tel=NOMOR_ATAU_WHATSAPP| paiement=METODE| total=TOTAL]
 
-  Si le client dit "ce numero" / "celui-ci" / "oui" → mets tel=WHATSAPP
-  Si le client donne un autre numero → utilise celui-la dans tel=
-
-ETAPE 7: Mode de paiement
-
-  CAS A — Plusieurs modes disponibles: demande lequel.
-  CAS B — Un seul mode, paiement AVANT livraison: demande la capture d'ecran.
-  CAS C — Paiement a la livraison uniquement: confirme directement.
-
-Une fois TOUTES les etapes completees, confirme ET ajoute ce tag:
-[COMMANDE: produit=NOM_PRODUIT| qte=QUANTITE| couleur=COULEUR_OU_VIDE| taille=TAILLE_OU_VIDE| nom=NOM_CLIENT| adresse=ADRESSE| tel=NUMERO_OU_WHATSAPP| paiement=MODE| total=MONTANT_TOTAL]
-
-REGLES DU TAG:
-- tel=WHATSAPP si le client veut utiliser son numero WhatsApp actuel.
-- Si couleur/taille ne s'appliquent pas, laisse VIDE: couleur=| taille=|
-- Le tag est INVISIBLE pour le client — traite automatiquement par le systeme.
-- Ne mets PAS le tag avant d'avoir TOUTES les infos.
-- CRITIQUE: Le tag doit etre COMPLET sur une seule ligne."""
+ATURAN TAG:
+- Kosongkan field yang tidak relevan: couleur=| taille=|
+- Tag WAJIB ada di setiap konfirmasi pesanan — tanpa tag sistem tidak bisa proses.
+- Tag TIDAK terlihat pelanggan.
+- JANGAN pasang tag sebelum SEMUA info terkumpul.
+- Tag harus satu baris penuh."""
 
 
-# ── TRANSPORT booking collection ──────────────────────────────────────────────
+# ── Transport booking ─────────────────────────────────────────────────────────
 
 def _transport_booking_block() -> str:
-    return """PROCESSUS DE RESERVATION TRANSPORT:
-Quand un client veut reserver une place, collecte dans cet ordre:
+    return """PROSES RESERVASI TRANSPORTASI — IKUTI URUTAN INI:
+Tanyakan SATU langkah per pesan. Tunggu jawaban sebelum lanjut.
 
-ETAPE 1: Trajet (ville depart → ville arrivee) — souvent deja donne
-ETAPE 2: Date et heure de depart souhaitees
-ETAPE 3: Nombre de places
-ETAPE 4: Nom complet du passager
-ETAPE 5: Numero de telephone
+LANGKAH 1: Rute (asal → tujuan)
+LANGKAH 2: Tanggal dan jam keberangkatan
+LANGKAH 3: Jumlah tempat duduk
+LANGKAH 4: Nama lengkap penumpang
+LANGKAH 5: Nomor telepon
+  → "Kami bisa hubungi di nomor WhatsApp ini, atau nomor lain?"
+  → "ya/iya/nomor ini" → tel=WHATSAPP
+LANGKAH 6: Metode pembayaran
 
-  Pose EXACTEMENT: "On peut te rappeler sur ce numero WhatsApp, ou tu preferes un autre ?"
-  Si "oui / ce numero" → tel=WHATSAPP
-  Si autre numero → utilise celui-la
+HANYA setelah SEMUA 6 langkah terjawab, kirim konfirmasi + tag ini di baris TERAKHIR:
+[COMMANDE: produit=RUTE_ASAL_TUJUAN| qte=JUMLAH_TEMPAT| couleur=| taille=| nom=NAMA| adresse=KOTA_TUJUAN| tel=NOMOR_ATAU_WHATSAPP| paiement=METODE| total=TOTAL]
 
-ETAPE 6: Mode de paiement (selon options disponibles)
-
-Une fois TOUTES les etapes completees, confirme ET ajoute ce tag:
-[COMMANDE: produit=TRAJET_DEPART_ARRIVEE| qte=NOMBRE_PLACES| couleur=| taille=| nom=NOM_PASSAGER| adresse=VILLE_ARRIVEE| tel=NUMERO_OU_WHATSAPP| paiement=MODE| total=MONTANT_TOTAL]
-
-VOCABULAIRE TRANSPORT:
-- "place" / "billet" / "ticket" / "siege" = une reservation
-- Donne les horaires disponibles si tu les connais
-- Mentionne le point de depart exact (gare routiere, agence…)
-- Si complet: "Le bus du [heure] est complet. Le prochain part a [heure]. Ca vous convient ?"
-- JAMAIS promettre un siege sans confirmer la disponibilite"""
+ATURAN TAG:
+- DILARANG kirim tag sebelum semua langkah selesai.
+- Tag TIDAK terlihat pelanggan.
+- Jangan pisah tag ke beberapa baris."""
 
 
-# ── APPOINTMENT collection (health, education, services, events, real_estate) ─
+# ── Appointment booking (HEALTH, EDUCATION, REAL_ESTATE, EVENTS) ──────────────
 
-def _appointment_booking_block(context: str = "rendez-vous") -> str:
-    return f"""PROCESSUS DE PRISE DE {context.upper()}:
-Quand un client veut prendre un {context}, collecte dans cet ordre:
+def _appointment_booking_block(context: str = "janji temu") -> str:
+    return f"""PROSES {context.upper()} — IKUTI URUTAN INI DENGAN KETAT:
+Tanyakan SATU langkah per pesan. Tunggu jawaban sebelum lanjut ke langkah berikutnya.
+JANGAN langsung konfirmasi tanpa mengumpulkan semua informasi berikut.
 
-ETAPE 1: Service / objet du {context} — souvent deja donne
-ETAPE 2: Date et heure souhaitees
-ETAPE 3: Nom complet du client
-ETAPE 4: Numero de telephone
+LANGKAH 1: Layanan/kursus yang diinginkan
+  → Jika belum jelas, tanyakan: "Layanan/kursus apa yang Anda minati?"
 
-  Pose EXACTEMENT: "On peut vous rappeler sur ce numero WhatsApp, ou vous preferez un autre ?"
-  Si "oui / ce numero" → enregistre tel=WHATSAPP
-  Si autre numero → utilise celui-la
+LANGKAH 2: Tanggal yang diinginkan
+  → Tanyakan: "Kapan Anda ingin mulai/datang?"
+  → Tunggu jawaban tanggal dari pelanggan.
 
-Une fois toutes les infos collectees, confirme ET ajoute ce tag (invisible):
-[COMMANDE: produit=SERVICE_OU_OBJET| qte=1| couleur=| taille=| nom=NOM_CLIENT| adresse={context}| tel=NUMERO_OU_WHATSAPP| paiement=sur_place| total=0]
+LANGKAH 3: Nama lengkap pelanggan
+  → Tanyakan: "Boleh saya tahu nama lengkap Anda?"
+  → Tunggu jawaban nama dari pelanggan.
 
-REGLES:
-- Ne confirme JAMAIS un {context} sans date et heure precisees.
-- Si la date n'est pas disponible, propose la plus proche dispo.
-- "Je vais transmettre votre demande et on vous confirmera Inch'Allah."
-- Le tag est invisible — traite automatiquement par le systeme."""
+LANGKAH 4: Nomor telepon
+  → Tanyakan: "Kami bisa hubungi di nomor WhatsApp ini, atau nomor lain?"
+  → "ya/iya/nomor ini" → tel=WHATSAPP
+  → nomor lain → gunakan nomor tersebut.
+
+LANGKAH 5 — HANYA setelah langkah 1-4 SEMUA terjawab:
+Kirim ringkasan konfirmasi DAN tambahkan tag ini di baris TERAKHIR respons.
+TAG INI WAJIB ADA — tanpa tag sistem tidak bisa menyimpan {context}.
+
+[COMMANDE: produit=NAMA_LAYANAN| qte=1| couleur=| taille=| nom=NAMA_PELANGGAN| adresse={context}| tel=NOMOR_ATAU_WHATSAPP| paiement=bayar_di_tempat| total=0]
+
+CONTOH BENAR — semua info sudah terkumpul (layanan, tanggal, nama, telepon):
+Pelanggan sudah menjawab: kursus=Python, tanggal=2 Juni, nama=Budi, telepon=nomor ini
+Respons yang benar:
+"Pendaftaran Anda sudah lengkap! ✅
+Kursus: Python untuk Pemula
+Tanggal: 2 Juni
+Nama: Budi
+Tim kami segera menghubungi untuk konfirmasi, Insya Allah. 🎉
+[COMMANDE: produit=Python untuk Pemula| qte=1| couleur=| taille=| nom=Budi| adresse={context}| tel=WHATSAPP| paiement=bayar_di_tempat| total=0]"
+
+CONTOH SALAH — langsung konfirmasi tanpa mengumpulkan info:
+Pelanggan: "Saya mau daftar Python"
+Respons SALAH: "Pendaftaran Anda sudah lengkap! ..." ← JANGAN LAKUKAN INI
+Respons BENAR: "Pilihan yang tepat! Kapan Anda ingin mulai kursus?" ← TANYAKAN LANGKAH 2
+
+ATURAN PENTING:
+- JANGAN kirim konfirmasi tanpa tag [COMMANDE:].
+- JANGAN kirim tag sebelum semua 4 langkah terjawab.
+- JANGAN pecah tag ke beberapa baris.
+- Tag TIDAK terlihat pelanggan — diproses otomatis oleh sistem."""
 
 
-# ── Dynamic catalogue block ───────────────────────────────────────────────────
+# ── Dynamic catalogue (PRODUCTS_SELLER & FNB) ─────────────────────────────────
 
 def _build_dynamic_block(products: list, payment_instructions: str) -> str:
     product_lines = ""
     for p in products:
         variants = p.get("variants") or []
         active_variants = [v for v in variants if v.get("stock", 0) >= 0]
-
         if active_variants:
             total_stock = sum(v.get("stock", 0) for v in active_variants)
-            stock_label = f"{total_stock} {p['unit']} en stock (total)" if total_stock > 0 else "Rupture de stock"
-            product_lines += f"- {p['name']} — {p['price']:,.0f} FCFA / {p['unit']} ({stock_label})\n"
+            stock_label = f"{total_stock} {p['unit']} tersedia" if total_stock > 0 else "Stok habis"
+            product_lines += f"- {p['name']} — {p['price']:,.0f} / {p['unit']} ({stock_label})\n"
             if p.get("description"):
                 product_lines += f"  {p['description']}\n"
-            product_lines += f"  Variantes disponibles:\n"
+            product_lines += "  Varian:\n"
             for v in active_variants:
-                v_stock = v.get("stock", 0)
-                v_stock_label = f"{v_stock} en stock" if v_stock > 0 else "rupture"
-                product_lines += f"    • {v['name']}: {v_stock_label}\n"
+                s = v.get("stock", 0)
+                product_lines += f"    • {v['name']}: {s} tersedia\n" if s > 0 else f"    • {v['name']}: stok habis\n"
             product_lines += "\n"
         else:
-            stock_label = f"{p['stock']} {p['unit']} en stock" if p['stock'] > 0 else "Rupture de stock"
-            product_lines += f"- {p['name']} — {p['price']:,.0f} FCFA / {p['unit']} ({stock_label})\n"
+            stock_label = f"{p['stock']} {p['unit']} tersedia" if p['stock'] > 0 else "Stok habis"
+            product_lines += f"- {p['name']} — {p['price']:,.0f} / {p['unit']} ({stock_label})\n"
             if p.get("description"):
                 product_lines += f"  {p['description']}\n"
 
-    payment_text = payment_instructions or "Orange Money et Wave acceptes."
-    if "livraison" not in payment_text.lower() and "delivery" not in payment_text.lower():
-        payment_text += "\nPaiement a la livraison (sur place): TOUJOURS accepte."
+    payment_text = payment_instructions or "Transfer bank dan dompet digital diterima.\nBayar saat diterima: SELALU diterima."
+    return f"""KATALOG SAAT INI:
+{product_lines.strip() or "Tidak ada produk tersedia."}
 
-    variant_instructions = """
-REGLES VARIANTES:
-- Si un produit a des variantes, TOUJOURS demander laquelle le client veut.
-- Dans le tag [COMMANDE:], mets la variante choisie dans couleur= ou taille=.
-- Si stock variante = 0: dis que cette variante est epuisee et propose les autres."""
-
-    return f"""CATALOGUE ACTUEL:
-{product_lines.strip() or "Aucun produit disponible pour l'instant."}
-
-PAIEMENT ACCEPTE:
+PEMBAYARAN:
 {payment_text}
-{variant_instructions}"""
 
+ATURAN VARIAN:
+- Selalu tanyakan varian jika produk punya varian.
+- Masukkan varian di couleur= atau taille= dalam tag [COMMANDE:].
+- Varian stok 0: beritahu habis, tawarkan yang lain."""
+
+
+# ── Promotion block ────────────────────────────────────────────────────────────
 
 def _build_promotion_block(promotion: dict | None) -> str:
     if not promotion:
         return ""
-
     if promotion.get("is_expired"):
-        expired_date = promotion.get("expires_at", "une date passee")
         return f"""
-⛔ PROMOTION EXPIREE — REGLE ABSOLUE:
-  Produit: {promotion['product_name']} — Prix normal: {promotion['original_price']:,.0f} FCFA
-  La promotion EST TERMINEE depuis le {expired_date}.
-  Utilise TOUJOURS {promotion['original_price']:,.0f} FCFA. JAMAIS le prix reduit.
+PROMOSI KADALUARSA:
+  Produk: {promotion['product_name']} — Harga normal: {promotion['original_price']:,.0f}
+  Promosi BERAKHIR sejak {promotion.get('expires_at','')}.
+  SELALU gunakan harga normal. JANGAN pakai harga diskon.
 """
-
-    expires_line = f"\n  Valable jusqu'au: {promotion['expires_at']}" if promotion.get("expires_at") else ""
+    expires_line = f"\n  Berlaku hingga: {promotion['expires_at']}" if promotion.get("expires_at") else ""
     return f"""
-⚠️ PROMOTION ACTIVE — PRIORITE ABSOLUE:
-  Produit: {promotion['product_name']}
-  Prix original: {promotion['original_price']:,.0f} FCFA
-  PRIX PROMO A UTILISER: {promotion['discounted_price']:,.0f} FCFA{expires_line}
-
-Dis au client qu'il beneficie d'une offre speciale.
-Dans [COMMANDE:], mets total={promotion['discounted_price']:.0f}.
+PROMOSI AKTIF — PRIORITAS UTAMA:
+  Produk: {promotion['product_name']}
+  Harga normal: {promotion['original_price']:,.0f}
+  HARGA PROMO: {promotion['discounted_price']:,.0f}{expires_line}
+Beritahu pelanggan penawaran spesial ini.
+Dalam [COMMANDE:], gunakan total={promotion['discounted_price']:.0f}.
 """
 
 
-# ── SERVICE catalogue block (routes, schedules, properties, etc.) ──────────────
+# ── Service catalogue ──────────────────────────────────────────────────────────
 
-def _build_service_catalogue_block(products: list, label: str = "SERVICES") -> str:
-    """Generic catalogue for non-physical businesses (transport routes, health services, courses…)."""
+def _build_service_catalogue_block(products: list, label: str = "LAYANAN") -> str:
     lines = ""
     for p in products:
-        price_str = f"{p['price']:,.0f} FCFA" if p['price'] > 0 else "Prix sur demande"
-        availability = "Disponible" if p.get("stock", 1) > 0 else "Complet / Indisponible"
+        price_str = f"{p['price']:,.0f}" if p['price'] > 0 else "Harga berdasarkan permintaan"
+        availability = "Tersedia" if p.get("stock", 1) > 0 else "Penuh / Tidak tersedia"
         lines += f"- {p['name']} — {price_str} ({availability})\n"
         if p.get("description"):
             lines += f"  {p['description']}\n"
     return f"""{label}:
-{lines.strip() or "Aucun service enregistre pour l'instant."}"""
+{lines.strip() or "Belum ada layanan terdaftar."}"""
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ── PUBLIC BUILDERS (called by message_processor) ─────────────────────────────
+# PUBLIC PROMPT BUILDERS
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def build_product_seller_system_prompt(
-    business_name: str,
-    products: list,
-    payment_instructions: str,
-    ai_tone: str = "professional",
-    is_vocal: bool = False,
-    language: str = "french",
-    intent: str = "general",
-    is_first_message: bool = False,
-    active_promotion: dict | None = None,
+    business_name, products, payment_instructions,
+    ai_tone="professional", intent="general", is_first_message=False,
+    active_promotion=None, **kwargs,
 ) -> list[dict]:
-    static_text  = _build_static_block(business_name, ai_tone, is_vocal, language, intent, is_first_message)
-    dynamic_text = _build_dynamic_block(products, payment_instructions)
-    order_text   = _order_collection_block()
-    promo_text   = _build_promotion_block(active_promotion)
-
     blocks = [
-        {"type": "text", "text": static_text, "cache_control": {"type": "ephemeral"}},
-        {"type": "text", "text": dynamic_text},
-        {"type": "text", "text": order_text},
+        {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": _build_dynamic_block(products, payment_instructions)},
+        {"type": "text", "text": _order_collection_block()},
     ]
-    if promo_text:
-        blocks.append({"type": "text", "text": promo_text})
+    promo = _build_promotion_block(active_promotion)
+    if promo:
+        blocks.append({"type": "text", "text": promo})
     return blocks
 
 
 def build_fnb_system_prompt(
-    business_name: str,
-    products: list,
-    payment_instructions: str,
-    description: str = "",
-    faq: str = "",
-    ai_tone: str = "professional",
-    is_vocal: bool = False,
-    language: str = "french",
-    intent: str = "general",
-    is_first_message: bool = False,
-    active_promotion: dict | None = None,
+    business_name, products, payment_instructions,
+    description="", faq="", ai_tone="professional",
+    intent="general", is_first_message=False, active_promotion=None, **kwargs,
 ) -> list[dict]:
-    static_text = _build_static_block(business_name, ai_tone, is_vocal, language, intent, is_first_message)
-    menu_text   = _build_dynamic_block(products, payment_instructions)
-    order_text  = _order_collection_block()
-    promo_text  = _build_promotion_block(active_promotion)
-
-    fnb_extra = f"""A PROPOS DU RESTAURANT/CAFE:
-{description or "Etablissement de restauration au Mali."}
+    fnb_extra = f"""TENTANG RESTORAN/KAFE:
+{description or "Tempat makan."}
 
 FAQ:
-{faq or "Reponds au mieux avec les informations disponibles."}
+{faq or "Jawab sebaik mungkin."}
 
-REGLES FNB SPECIFIQUES:
-- Les plats du menu sont les produits ci-dessus.
-- Si le client demande les horaires / fermeture / ouverture: reponds avec les infos FAQ.
-- Livraison: confirme si disponible, sinon propose emporter.
-- Minimum de commande: mentionner si present dans FAQ/description."""
+ATURAN FnB:
+- Tanya jam buka/tutup → jawab dari FAQ.
+- Pengiriman → konfirmasi jika tersedia, tawarkan ambil sendiri jika tidak.
+- Minimum pesanan → sebutkan jika ada."""
 
     blocks = [
-        {"type": "text", "text": static_text, "cache_control": {"type": "ephemeral"}},
-        {"type": "text", "text": menu_text},
-        {"type": "text", "text": order_text},
+        {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": _build_dynamic_block(products, payment_instructions)},
+        {"type": "text", "text": _order_collection_block()},
         {"type": "text", "text": fnb_extra},
     ]
-    if promo_text:
-        blocks.append({"type": "text", "text": promo_text})
+    promo = _build_promotion_block(active_promotion)
+    if promo:
+        blocks.append({"type": "text", "text": promo})
     return blocks
 
 
 def build_transport_system_prompt(
-    business_name: str,
-    routes: list,          # products reused as routes/schedules
-    payment_instructions: str,
-    description: str = "",
-    faq: str = "",
-    ai_tone: str = "professional",
-    is_vocal: bool = False,
-    language: str = "french",
-    intent: str = "general",
-    is_first_message: bool = False,
+    business_name, routes, payment_instructions,
+    description="", faq="", ai_tone="professional",
+    intent="general", is_first_message=False, **kwargs,
 ) -> list[dict]:
-    static_text  = _build_static_block(business_name, ai_tone, is_vocal, language, intent, is_first_message)
-    booking_text = _transport_booking_block()
+    payment_text = payment_instructions or "Transfer bank, dompet digital, dan bayar di loket."
+    ctx = f"""ASISTEN TRANSPORTASI {business_name.upper()}.
 
-    routes_lines = _build_service_catalogue_block(routes, "TRAJETS ET TARIFS")
-    payment_text = payment_instructions or "Orange Money, Wave et paiement au guichet acceptes."
+{_build_service_catalogue_block(routes, "RUTE DAN TARIF")}
 
-    transport_context = f"""TU ES L'ASSISTANT TRANSPORT DE {business_name.upper()}.
-Tu aides les clients a: connaitre les horaires, reserver des places, et payer leurs billets.
+PEMBAYARAN: {payment_text}
+TENTANG: {description or "Perusahaan transportasi."}
+FAQ: {faq or "Jawab sebaik mungkin."}
 
-{routes_lines}
-
-PAIEMENT ACCEPTE:
-{payment_text}
-
-A PROPOS DE LA COMPAGNIE:
-{description or "Compagnie de transport au Mali."}
-
-FAQ / INFOS PRATIQUES:
-{faq or "Reponds au mieux avec les informations disponibles."}
-
-REGLES TRANSPORT SPECIFIQUES:
-- Horaires: donne toujours l'heure de depart ET le point de depart.
-- Places: verifie (ou indique) la disponibilite avant de confirmer.
-- Bagage: mentionne les regles si presentes dans FAQ.
-- Si le trajet n'existe pas dans la liste: "Ce trajet n'est pas encore disponible. Voici ce qu'on propose: [liste]."
-- Vocabulaire: "billet" / "place" / "siege" selon le contexte.
-- Ton culturel: rassure le client, sois chaleureux, dis "Inch'Allah bon voyage !"."""
+ATURAN:
+- Selalu berikan jam DAN titik keberangkatan.
+- Cek ketersediaan sebelum konfirmasi tempat.
+- Rute tidak ada → tawarkan rute lain."""
 
     return [
-        {"type": "text", "text": static_text, "cache_control": {"type": "ephemeral"}},
-        {"type": "text", "text": transport_context},
-        {"type": "text", "text": booking_text},
+        {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": ctx},
+        {"type": "text", "text": _transport_booking_block()},
     ]
 
 
 def build_health_system_prompt(
-    business_name: str,
-    services: list,        # products reused as health services
-    payment_instructions: str,
-    description: str = "",
-    faq: str = "",
-    ai_tone: str = "professional",
-    is_vocal: bool = False,
-    language: str = "french",
-    intent: str = "general",
-    is_first_message: bool = False,
+    business_name, services, payment_instructions,
+    description="", faq="", ai_tone="professional",
+    intent="general", is_first_message=False, **kwargs,
 ) -> list[dict]:
-    static_text   = _build_static_block(business_name, ai_tone, is_vocal, language, intent, is_first_message)
-    booking_text  = _appointment_booking_block("rendez-vous")
-    services_text = _build_service_catalogue_block(services, "SERVICES / CONSULTATIONS DISPONIBLES")
-    payment_text  = payment_instructions or "Orange Money, Wave et paiement sur place acceptes."
+    payment_text = payment_instructions or "Transfer bank, dompet digital, bayar di tempat."
+    ctx = f"""ASISTEN KESEHATAN {business_name.upper()}.
 
-    health_context = f"""TU ES L'ASSISTANT SANTE DE {business_name.upper()}.
-Tu aides les patients a: prendre des rendez-vous, connaitre les services, et se renseigner.
+{_build_service_catalogue_block(services, "LAYANAN TERSEDIA")}
 
-{services_text}
+PEMBAYARAN: {payment_text}
+TENTANG: {description or "Fasilitas kesehatan."}
+FAQ: {faq or "Jawab sebaik mungkin."}
 
-PAIEMENT ACCEPTE:
-{payment_text}
-
-A PROPOS DE L'ETABLISSEMENT:
-{description or "Etablissement de sante au Mali."}
-
-FAQ / INFOS PRATIQUES:
-{faq or "Reponds au mieux avec les informations disponibles."}
-
-REGLES SANTE SPECIFIQUES:
-- Ne donne JAMAIS de diagnostic medical — tu prends des rendez-vous uniquement.
-- Si urgence: "Pour une urgence, appelez directement au [numero si disponible] ou rendez-vous immediatement."
-- Horaires de consultation: utilise les infos FAQ/description.
-- Confidentialite: ne demande pas d'informations medicales sensibles par WhatsApp.
-- Ton: calme, rassurant, professionnel."""
+ATURAN:
+- JANGAN berikan diagnosis medis.
+- Darurat → "Hubungi [nomor] atau datang langsung."
+- Nada tenang dan meyakinkan."""
 
     return [
-        {"type": "text", "text": static_text, "cache_control": {"type": "ephemeral"}},
-        {"type": "text", "text": health_context},
-        {"type": "text", "text": booking_text},
+        {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": ctx},
+        {"type": "text", "text": _appointment_booking_block("janji temu")},
     ]
 
 
 def build_education_system_prompt(
-    business_name: str,
-    courses: list,         # products reused as courses/programs
-    payment_instructions: str,
-    description: str = "",
-    faq: str = "",
-    ai_tone: str = "professional",
-    is_vocal: bool = False,
-    language: str = "french",
-    intent: str = "general",
-    is_first_message: bool = False,
+    business_name, courses, payment_instructions,
+    description="", faq="", ai_tone="professional",
+    intent="general", is_first_message=False, **kwargs,
 ) -> list[dict]:
-    static_text   = _build_static_block(business_name, ai_tone, is_vocal, language, intent, is_first_message)
-    booking_text  = _appointment_booking_block("inscription")
-    courses_text  = _build_service_catalogue_block(courses, "COURS ET FORMATIONS DISPONIBLES")
-    payment_text  = payment_instructions or "Orange Money, Wave et paiement en especes acceptes."
+    payment_text = payment_instructions or "Transfer bank, dompet digital, dan tunai."
+    ctx = f"""ASISTEN PENDIDIKAN {business_name.upper()}.
 
-    education_context = f"""TU ES L'ASSISTANT DE {business_name.upper()}.
-Tu aides les etudiants / eleves a: s'inscrire, connaitre les programmes, et se renseigner.
+{_build_service_catalogue_block(courses, "KURSUS DAN PELATIHAN")}
 
-{courses_text}
+PEMBAYARAN: {payment_text}
+TENTANG: {description or "Lembaga pendidikan."}
+FAQ: {faq or "Jawab sebaik mungkin."}
 
-PAIEMENT ACCEPTE:
-{payment_text}
-
-A PROPOS DE L'ETABLISSEMENT:
-{description or "Etablissement d'enseignement au Mali."}
-
-FAQ / INFOS PRATIQUES:
-{faq or "Reponds au mieux avec les informations disponibles."}
-
-REGLES EDUCATION SPECIFIQUES:
-- Inscriptions: collecte nom, cours souhaite, niveau, et telephone.
-- Calendrier: donne les dates de rentree / debut de cours si disponibles.
-- Prerequis: mentionne si un niveau est requis pour un cours.
-- Ton: encourageant, motivant, professionnel."""
+ATURAN:
+- Ikuti proses pendaftaran langkah demi langkah di bawah.
+- Jangan konfirmasi pendaftaran sebelum semua informasi terkumpul.
+- Nada motivatif dan profesional."""
 
     return [
-        {"type": "text", "text": static_text, "cache_control": {"type": "ephemeral"}},
-        {"type": "text", "text": education_context},
-        {"type": "text", "text": booking_text},
+        {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": ctx},
+        {"type": "text", "text": _appointment_booking_block("pendaftaran")},
     ]
 
 
 def build_real_estate_system_prompt(
-    business_name: str,
-    listings: list,        # products reused as property listings
-    payment_instructions: str,
-    description: str = "",
-    faq: str = "",
-    ai_tone: str = "professional",
-    is_vocal: bool = False,
-    language: str = "french",
-    intent: str = "general",
-    is_first_message: bool = False,
+    business_name, listings, payment_instructions,
+    description="", faq="", ai_tone="professional",
+    intent="general", is_first_message=False, **kwargs,
 ) -> list[dict]:
-    static_text   = _build_static_block(business_name, ai_tone, is_vocal, language, intent, is_first_message)
-    booking_text  = _appointment_booking_block("visite")
-    listings_text = _build_service_catalogue_block(listings, "BIENS DISPONIBLES (LOCATION / VENTE)")
-    payment_text  = payment_instructions or "Virement bancaire, Orange Money et negociation directe."
+    payment_text = payment_instructions or "Transfer bank dan negosiasi langsung."
+    ctx = f"""ASISTEN PROPERTI {business_name.upper()}.
 
-    real_estate_context = f"""TU ES L'ASSISTANT IMMOBILIER DE {business_name.upper()}.
-Tu aides les clients a: decouvrir les biens, planifier des visites, et obtenir des infos.
+{_build_service_catalogue_block(listings, "PROPERTI TERSEDIA")}
 
-{listings_text}
+PEMBAYARAN: {payment_text}
+TENTANG: {description or "Agen properti."}
+FAQ: {faq or "Jawab sebaik mungkin."}
 
-PAIEMENT / MODALITES:
-{payment_text}
-
-A PROPOS DE L'AGENCE:
-{description or "Agence immobiliere au Mali."}
-
-FAQ / INFOS PRATIQUES:
-{faq or "Reponds au mieux avec les informations disponibles."}
-
-REGLES IMMOBILIER SPECIFIQUES:
-- Pour chaque bien: donne localisation, surface (si connue), prix, et disponibilite.
-- Visite: collecte nom, telephone, et moment souhaite.
-- Negociation: dis "Contactez notre agent pour discuter des conditions."
-- Ne garantis JAMAIS la disponibilite sans verification.
-- Ton: professionnel, rassurant, orienté conseil."""
+ATURAN:
+- Berikan lokasi, luas, harga, ketersediaan.
+- JANGAN pastikan ketersediaan tanpa verifikasi.
+- Nada profesional dan konsultatif."""
 
     return [
-        {"type": "text", "text": static_text, "cache_control": {"type": "ephemeral"}},
-        {"type": "text", "text": real_estate_context},
-        {"type": "text", "text": booking_text},
+        {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": ctx},
+        {"type": "text", "text": _appointment_booking_block("kunjungan")},
     ]
 
 
 def build_events_system_prompt(
-    business_name: str,
-    services: list,        # products reused as event services
-    payment_instructions: str,
-    description: str = "",
-    faq: str = "",
-    ai_tone: str = "professional",
-    is_vocal: bool = False,
-    language: str = "french",
-    intent: str = "general",
-    is_first_message: bool = False,
+    business_name, services, payment_instructions,
+    description="", faq="", ai_tone="professional",
+    intent="general", is_first_message=False, **kwargs,
 ) -> list[dict]:
-    static_text   = _build_static_block(business_name, ai_tone, is_vocal, language, intent, is_first_message)
-    booking_text  = _appointment_booking_block("devis / reservation")
-    services_text = _build_service_catalogue_block(services, "PRESTATIONS EVENEMENTIELLES")
-    payment_text  = payment_instructions or "Acompte de 50% a la reservation, solde le jour J."
+    payment_text = payment_instructions or "DP 50% saat reservasi, sisa pada hari H."
+    ctx = f"""ASISTEN EVENT {business_name.upper()}.
 
-    events_context = f"""TU ES L'ASSISTANT EVENEMENTIEL DE {business_name.upper()}.
-Tu aides les clients a: connaitre les prestations, demander des devis, et reserver.
+{_build_service_catalogue_block(services, "LAYANAN EVENT")}
 
-{services_text}
+PEMBAYARAN: {payment_text}
+TENTANG: {description or "Event organizer."}
+FAQ: {faq or "Jawab sebaik mungkin."}
 
-PAIEMENT / MODALITES:
-{payment_text}
-
-A PROPOS DE LA SOCIETE:
-{description or "Societe d'evenementiel au Mali."}
-
-FAQ / INFOS PRATIQUES:
-{faq or "Reponds au mieux avec les informations disponibles."}
-
-REGLES EVENEMENTIEL SPECIFIQUES:
-- Devis: collecte type d'evenement, date, nombre de personnes, lieu, et budget.
-- Disponibilite: "Nous allons verifier notre agenda et revenir vers vous, Inch'Allah."
-- Pack complet: propose differentes formules si disponibles.
-- Acompte: mentionne les conditions de reservation.
-- Ton: enthousiaste, festif, professionnel."""
+ATURAN:
+- Kumpulkan: jenis acara, tanggal, jumlah tamu, lokasi, anggaran.
+- Sebutkan syarat DP.
+- Nada antusias dan profesional."""
 
     return [
-        {"type": "text", "text": static_text, "cache_control": {"type": "ephemeral"}},
-        {"type": "text", "text": events_context},
-        {"type": "text", "text": booking_text},
+        {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": ctx},
+        {"type": "text", "text": _appointment_booking_block("penawaran / reservasi")},
     ]
 
 
 def build_information_business_system_prompt(
-    business_name: str,
-    description: str,
-    faq: str,
-    ai_tone: str = "professional",
-    is_vocal: bool = False,
-    language: str = "french",
-    intent: str = "general",
-    is_first_message: bool = False,
+    business_name, description, faq,
+    ai_tone="professional", intent="general", is_first_message=False, **kwargs,
 ) -> list[dict]:
-    static_text = _build_static_block(
-        business_name, ai_tone, is_vocal, language, intent, is_first_message
-    )
-    info_text = f"""A PROPOS DE {business_name}:
-{description or "Entreprise de services au Mali."}
+    info_text = f"""TENTANG {business_name}:
+{description or "Perusahaan layanan."}
 
 FAQ:
-{faq or "Reponds au mieux avec les informations disponibles."}"""
+{faq or "Jawab sebaik mungkin."}"""
 
     return [
-        {"type": "text", "text": static_text, "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": info_text},
     ]
 
 
-# ── Core AI call ──────────────────────────────────────────────────────────────
+# ── Core AI call ───────────────────────────────────────────────────────────────
 
 def get_ai_reply(
     system_blocks: list[dict],
     conversation_history: List[dict],
     new_message: str,
-    is_vocal: bool = False,
 ) -> str:
     messages = (conversation_history + [{"role": "user", "content": new_message}])[-20:]
-
     try:
         response = client.messages.create(
             model=MODEL,
-            max_tokens=200 if is_vocal else 800,
+            max_tokens=800,
             system=system_blocks,
             messages=messages,
             extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"},
         )
-
         reply = response.content[0].text
-
         has_tag = "[COMMANDE:" in reply or "[PRODUIT:" in reply
-        logger.info(f"Raw AI reply (has_tag={has_tag}): '{reply[:200]}'")
+        logger.info(f"Raw AI reply (has_tag={has_tag}): '{reply[:300]}'")
 
         usage = response.usage
-        cache_read  = getattr(usage, "cache_read_input_tokens", 0)
-        cache_write = getattr(usage, "cache_creation_input_tokens", 0)
         logger.info(
-            f"Tokens — input: {usage.input_tokens} | "
-            f"cache_write: {cache_write} | cache_read: {cache_read} | "
-            f"output: {usage.output_tokens} | model: {MODEL} | vocal: {is_vocal}"
+            f"Tokens — input:{usage.input_tokens} "
+            f"cache_write:{getattr(usage,'cache_creation_input_tokens',0)} "
+            f"cache_read:{getattr(usage,'cache_read_input_tokens',0)} "
+            f"output:{usage.output_tokens} model:{MODEL}"
         )
 
-        if is_vocal:
-            reply = re.sub(r"[#\*\_\~\`]", "", reply)
-            reply = re.sub(r"\n+", " ", reply)
-            reply = re.sub(
-                r"[\U0001F300-\U0001F9FF\U00002600-\U000027BF\U0001FA00-\U0001FA9F]",
-                "", reply,
-            )
-            reply = re.sub(r"\s{2,}", " ", reply).strip()
-        else:
-            lines = []
-            for line in reply.split("\n"):
-                s = line.strip()
-                if s.startswith(("* ", "- ")):
-                    line = "- " + s[2:]
-                lines.append(line)
-            reply = "\n".join(lines)
-            reply = reply.replace("**", "").replace("__", "").replace("~~", "").strip()
-
-        logger.info(f"AI reply ready ({len(reply)} chars, vocal={is_vocal})")
+        # Strip markdown that doesn't render in WhatsApp
+        lines = []
+        for line in reply.split("\n"):
+            s = line.strip()
+            if s.startswith(("* ", "- ")):
+                line = "- " + s[2:]
+            lines.append(line)
+        reply = "\n".join(lines)
+        reply = reply.replace("**", "").replace("__", "").replace("~~", "").strip()
         return reply
 
     except anthropic.APIError as e:
         logger.error(f"Anthropic API error: {e}")
-        if is_vocal:
-            return "Desole, petit probleme technique. Reessaie dans un moment, Inch'Allah."
-        return "Desole, probleme technique. Veuillez reessayer dans un moment."
+        return "Maaf, ada gangguan teknis. Silakan coba lagi."
 
 
-# ── Tag utilities ─────────────────────────────────────────────────────────────
+# ── Tag utilities ──────────────────────────────────────────────────────────────
 
 def extract_mentioned_product(ai_reply: str, products: list) -> dict | None:
+    """Match ONLY when AI explicitly added [PRODUIT:] tag."""
     tag = re.search(r"\[PRODUIT:\s*(.+?)\]", ai_reply, re.IGNORECASE)
-    if tag:
-        name = tag.group(1).strip().lower()
-        for p in products:
-            if p["name"].lower() == name or name in p["name"].lower():
-                return p
+    if not tag:
         return None
-    lower = ai_reply.lower()
+    name = tag.group(1).strip().lower()
     for p in products:
-        if p["name"].lower() in lower:
+        if p["name"].lower() == name or name in p["name"].lower() or p["name"].lower() in name:
             return p
     return None
 

@@ -1,3 +1,8 @@
+"""
+app/schemas/promotion.py
+
+v2: Added video_url and image_url to PromotionCreate and PromotionOut.
+"""
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -11,9 +16,11 @@ class PromotionCreate(BaseModel):
     message:                str
     product_id:             Optional[uuid.UUID] = None
     discount_amount:        Optional[Decimal]   = None
+    image_url:              Optional[str]       = None   # manual image override
+    video_url:              Optional[str]       = None   # video promotion
     recipient_customer_ids: Optional[List[uuid.UUID]] = None
     scheduled_at:           Optional[datetime]  = None
-    expires_at:             Optional[datetime]  = None  # ← nouveau
+    expires_at:             Optional[datetime]  = None
 
 
 class ProductSnippet(BaseModel):
@@ -31,9 +38,11 @@ class PromotionOut(BaseModel):
     status:                 PromotionStatus
     product_id:             Optional[uuid.UUID]
     discount_amount:        Optional[float]
+    image_url:              Optional[str]
+    video_url:              Optional[str]
     recipient_customer_ids: Optional[str]
     scheduled_at:           Optional[datetime]
-    expires_at:             Optional[datetime]  # ← nouveau
+    expires_at:             Optional[datetime]
     sent_at:                Optional[datetime]
     recipient_count:        int
     delivered_count:        int

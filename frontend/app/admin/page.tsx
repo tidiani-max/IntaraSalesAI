@@ -19,38 +19,38 @@ const C = {
 
 const TYPE_LABELS: Record<string, string> = {
   products_seller:     "🛒 Retail",
-  service_information: "💼 Services",
+  service_information: "💼 Layanan",
   fnb:                 "🍽️ F&B",
-  custom:              "🤖 Custom Bot",
+  custom:              "🤖 Bot Kustom",
 };
 
-// ─── Ban Risk Engine ──────────────────────────────────────────────────────────
+// ─── Mesin Risiko Ban ─────────────────────────────────────────────────────────
 function calcBanRisk(b: any): { score: number; level: "low" | "medium" | "high" | "critical"; reasons: string[] } {
   let score = 0;
   const reasons: string[] = [];
 
   if (!b.whatsapp_connected && b.is_active) {
-    score += 25; reasons.push("WhatsApp disconnected while active");
+    score += 25; reasons.push("WhatsApp terputus saat masih aktif");
   }
   if (b.messages_count > 5000) {
-    score += 30; reasons.push(`High message volume (${b.messages_count?.toLocaleString()})`);
+    score += 30; reasons.push(`Volume pesan sangat tinggi (${b.messages_count?.toLocaleString()})`);
   } else if (b.messages_count > 2000) {
-    score += 15; reasons.push(`Elevated message volume`);
+    score += 15; reasons.push("Volume pesan meningkat");
   }
   if (b.orders_count > 500) {
-    score += 10; reasons.push("High order throughput");
+    score += 10; reasons.push("Throughput pesanan tinggi");
   }
   const daysSinceCreation = (Date.now() - new Date(b.created_at).getTime()) / 86400000;
   if (daysSinceCreation < 7) {
-    score += 20; reasons.push("Account less than 7 days old");
+    score += 20; reasons.push("Akun kurang dari 7 hari");
   } else if (daysSinceCreation < 30) {
-    score += 10; reasons.push("Account less than 30 days old");
+    score += 10; reasons.push("Akun kurang dari 30 hari");
   }
   if (!b.is_active) {
-    score += 15; reasons.push("Account suspended");
+    score += 15; reasons.push("Akun disuspend");
   }
   if (b.business_type === "custom") {
-    score += 5; reasons.push("Custom bot — unverified flows");
+    score += 5; reasons.push("Bot kustom — alur belum terverifikasi");
   }
 
   score = Math.min(score, 100);
@@ -61,7 +61,7 @@ function calcBanRisk(b: any): { score: number; level: "low" | "medium" | "high" 
 const RISK_COLOR = { low: "#00FF94", medium: "#FFB800", high: "#FF8C00", critical: "#FF4444" };
 const RISK_BG    = { low: "#00FF9412", medium: "#FFB80012", high: "#FF8C0012", critical: "#FF444412" };
 
-// ─── Components ───────────────────────────────────────────────────────────────
+// ─── Komponen ─────────────────────────────────────────────────────────────────
 function Pill({ children, color = C.accent, bg }: any) {
   return (
     <span style={{
@@ -117,7 +117,7 @@ function RiskBar({ score, level }: { score: number; level: string }) {
   );
 }
 
-// ─── Main ─────────────────────────────────────────────────────────────────────
+// ─── Utama ────────────────────────────────────────────────────────────────────
 export default function AdminPage() {
   const [authed,      setAuthed]      = useState(false);
   const [key,         setKey]         = useState("");
@@ -152,8 +152,8 @@ export default function AdminPage() {
       setOtpStatus(o.data);
       setAuthed(true);
     } catch (err: any) {
-      if (err?.response?.status === 403) alert("❌ Wrong admin key");
-      else alert("Server connection error");
+      if (err?.response?.status === 403) alert("❌ Kunci admin salah");
+      else alert("Gagal terhubung ke server");
     } finally {
       setLoading(false);
     }
@@ -181,11 +181,11 @@ export default function AdminPage() {
       const res = await api.get("/admin/otp-instance/qr", { headers: { "x-admin-key": key } });
       const b64 = res.data?.base64 || res.data?.qrcode?.base64 || null;
       if (b64) setQrCode(b64.startsWith("data:") ? b64 : `data:image/png;base64,${b64}`);
-      else alert("QR not available. Check the instance exists.");
+      else alert("QR tidak tersedia. Periksa apakah instance sudah dibuat.");
     } finally { setQrLoading(false); }
   };
 
-  // ── Derived data ────────────────────────────────────────────────────────────
+  // ── Data turunan ─────────────────────────────────────────────────────────────
   const filtered = businesses.filter(b =>
     b.name.toLowerCase().includes(search.toLowerCase()) ||
     b.phone_number?.includes(search)
@@ -204,7 +204,7 @@ export default function AdminPage() {
   const criticalRisk = businesses.filter(b => calcBanRisk(b).level === "critical");
   const highRisk     = businesses.filter(b => calcBanRisk(b).level === "high");
 
-  // ── Login ───────────────────────────────────────────────────────────────────
+  // ── Login ────────────────────────────────────────────────────────────────────
   if (!authed) {
     return (
       <div style={{
@@ -212,7 +212,6 @@ export default function AdminPage() {
         display: "flex", alignItems: "center", justifyContent: "center",
         fontFamily: "'Space Mono', monospace",
       }}>
-        {/* grid bg */}
         <div style={{
           position: "fixed", inset: 0, opacity: 0.03,
           backgroundImage: "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
@@ -230,11 +229,11 @@ export default function AdminPage() {
               fontSize: 28, margin: "0 auto 16px",
             }}>🛡</div>
             <h1 style={{ fontFamily: "'Space Mono'", fontSize: 20, fontWeight: 700, color: C.text, margin: 0 }}>SUGUAI ADMIN</h1>
-            <p style={{ color: C.muted, fontSize: 12, margin: "6px 0 0", letterSpacing: "0.1em" }}>SECURE CONTROL PANEL</p>
+            <p style={{ color: C.muted, fontSize: 12, margin: "6px 0 0", letterSpacing: "0.1em" }}>PANEL KONTROL AMAN</p>
           </div>
           <form onSubmit={handleLogin}>
             <input
-              type="password" placeholder="Enter admin key"
+              type="password" placeholder="Masukkan kunci admin"
               value={key} onChange={e => setKey(e.target.value)}
               style={{
                 width: "100%", background: C.bg, border: `1px solid ${C.border}`,
@@ -250,7 +249,7 @@ export default function AdminPage() {
               fontSize: 13, fontWeight: 700, cursor: "pointer",
               fontFamily: "'Space Mono'", letterSpacing: "0.08em",
             }}>
-              {loading ? "AUTHENTICATING…" : "ACCESS PANEL →"}
+              {loading ? "MENGAUTENTIKASI…" : "MASUK KE PANEL →"}
             </button>
           </form>
         </div>
@@ -262,7 +261,6 @@ export default function AdminPage() {
   return (
     <div style={{ minHeight: "100vh", background: C.bg, fontFamily: "'Space Mono', monospace", color: C.text }}>
 
-      {/* grid overlay */}
       <div style={{
         position: "fixed", inset: 0, opacity: 0.025, pointerEvents: "none",
         backgroundImage: "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
@@ -281,15 +279,14 @@ export default function AdminPage() {
           <div>
             <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: C.accent, letterSpacing: "0.1em" }}>SUGUAI ADMIN</p>
             <p style={{ margin: 0, fontSize: 10, color: C.muted, letterSpacing: "0.08em" }}>
-              {now.toLocaleTimeString("en-GB")} · {businesses.length} tenants
+              {now.toLocaleTimeString("id-ID")} · {businesses.length} tenant
             </p>
           </div>
         </div>
 
-        {/* alert pills */}
         <div style={{ display: "flex", gap: 8 }}>
           {criticalRisk.length > 0 && (
-            <Pill color={C.red}>🚨 {criticalRisk.length} CRITICAL RISK</Pill>
+            <Pill color={C.red}>🚨 {criticalRisk.length} RISIKO KRITIS</Pill>
           )}
           {!otpStatus?.connected && (
             <Pill color={C.gold}>⚠ OTP OFFLINE</Pill>
@@ -301,58 +298,56 @@ export default function AdminPage() {
             background: C.accent + "18", color: C.accent,
             border: `1px solid ${C.accent}30`, borderRadius: 8,
             padding: "6px 14px", cursor: "pointer", fontSize: 11, fontWeight: 700,
-          }}>↺ REFRESH</button>
+          }}>↺ PERBARUI</button>
           <button onClick={() => { setAuthed(false); setKey(""); }} style={{
             background: C.red + "18", color: C.red,
             border: `1px solid ${C.red}30`, borderRadius: 8,
             padding: "6px 14px", cursor: "pointer", fontSize: 11, fontWeight: 700,
-          }}>✕ LOGOUT</button>
+          }}>✕ KELUAR</button>
         </div>
       </div>
 
       <div style={{ maxWidth: 1280, margin: "0 auto", padding: "28px 28px", position: "relative", zIndex: 1 }}>
 
-        {/* ── Tabs ── */}
+        {/* ── Tab ── */}
         <div style={{
           display: "inline-flex", background: C.panel, border: `1px solid ${C.border}`,
           borderRadius: 14, padding: 5, gap: 3, marginBottom: 28,
         }}>
           {([
-            { k: "overview",    label: "◈ Overview" },
-            { k: "businesses",  label: "▦ Businesses" },
-            { k: "financials",  label: "◎ Financials" },
-            { k: "risk",        label: "⬡ Risk Monitor" },
-            { k: "technical",   label: "⌬ Technical" },
+            { k: "overview",    label: "◈ Ikhtisar" },
+            { k: "businesses",  label: "▦ Bisnis" },
+            { k: "financials",  label: "◎ Keuangan" },
+            { k: "risk",        label: "⬡ Monitor Risiko" },
+            { k: "technical",   label: "⌬ Teknis" },
           ] as const).map(t => (
             <TabBtn key={t.k} active={tab === t.k} onClick={() => setTab(t.k)}>{t.label}</TabBtn>
           ))}
         </div>
 
-        {/* ══════════ OVERVIEW TAB ══════════ */}
+        {/* ══════════ TAB IKHTISAR ══════════ */}
         {tab === "overview" && stats && (
           <div>
-            {/* top metrics */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 14 }}>
-              <MetricCard icon="🏪" label="Total Tenants"    value={stats.total_businesses}  accent={C.accent} />
-              <MetricCard icon="✅" label="WA Connected"     value={`${connectedPct}%`}       accent="#00CC77"
-                sub={`${stats.active_businesses} of ${stats.total_businesses}`} />
-              <MetricCard icon="⛔" label="Suspended"        value={stats.suspended_businesses} accent={C.red} />
-              <MetricCard icon="👥" label="Total Customers"  value={stats.total_customers.toLocaleString()} accent={C.purple} />
+              <MetricCard icon="🏪" label="Total Tenant"      value={stats.total_businesses}  accent={C.accent} />
+              <MetricCard icon="✅" label="WA Terhubung"       value={`${connectedPct}%`}       accent="#00CC77"
+                sub={`${stats.active_businesses} dari ${stats.total_businesses}`} />
+              <MetricCard icon="⛔" label="Disuspend"          value={stats.suspended_businesses} accent={C.red} />
+              <MetricCard icon="👥" label="Total Pelanggan"    value={stats.total_customers.toLocaleString()} accent={C.purple} />
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 28 }}>
-              <MetricCard icon="🛒" label="Total Orders"     value={stats.total_orders.toLocaleString()} accent={C.blue} />
-              <MetricCard icon="💰" label="Platform Revenue" value={`${(totalRevenue / 1000).toFixed(1)}K`}
-                sub="FCFA total across all businesses" accent={C.gold} />
-              <MetricCard icon="💬" label="Messages Sent"    value={stats.total_messages.toLocaleString()} accent="#EC4899" />
-              <MetricCard icon="🎯" label="Promotions"       value={stats.total_promotions} accent="#F97316" />
+              <MetricCard icon="🛒" label="Total Pesanan"      value={stats.total_orders.toLocaleString()} accent={C.blue} />
+              <MetricCard icon="💰" label="Pendapatan Platform" value={`${(totalRevenue / 1000).toFixed(1)}K`}
+                sub="Total Rupiah seluruh bisnis" accent={C.gold} />
+              <MetricCard icon="💬" label="Pesan Terkirim"     value={stats.total_messages.toLocaleString()} accent="#EC4899" />
+              <MetricCard icon="🎯" label="Promosi"            value={stats.total_promotions} accent="#F97316" />
             </div>
 
-            {/* quick summary table */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-              {/* top earners */}
+              {/* Top earners */}
               <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 16, padding: 22 }}>
                 <p style={{ margin: "0 0 16px", fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                  💰 Top Earners
+                  💰 Pendapatan Tertinggi
                 </p>
                 {[...businesses].sort((a, b) => b.revenue - a.revenue).slice(0, 5).map((b, i) => (
                   <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
@@ -367,25 +362,26 @@ export default function AdminPage() {
                       <p style={{ margin: 0, fontSize: 10, color: C.muted }}>{TYPE_LABELS[b.business_type] ?? b.business_type}</p>
                     </div>
                     <span style={{ fontSize: 12, fontWeight: 700, color: C.gold }}>
-                      {b.revenue.toLocaleString()} <span style={{ fontSize: 9, color: C.muted }}>FCFA</span>
+                      {b.revenue.toLocaleString()} <span style={{ fontSize: 9, color: C.muted }}>Rp</span>
                     </span>
                   </div>
                 ))}
               </div>
 
-              {/* risk summary */}
+              {/* Distribusi risiko */}
               <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 16, padding: 22 }}>
                 <p style={{ margin: "0 0 16px", fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                  ⬡ Risk Distribution
+                  ⬡ Distribusi Risiko
                 </p>
                 {(["critical", "high", "medium", "low"] as const).map(level => {
                   const count = businesses.filter(b => calcBanRisk(b).level === level).length;
                   const color = RISK_COLOR[level];
+                  const LEVEL_ID = { critical: "Kritis", high: "Tinggi", medium: "Sedang", low: "Rendah" };
                   return (
                     <div key={level} style={{ marginBottom: 14 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
-                        <span style={{ fontSize: 11, fontWeight: 700, color, textTransform: "uppercase" }}>{level}</span>
-                        <span style={{ fontSize: 11, color: C.muted }}>{count} businesses</span>
+                        <span style={{ fontSize: 11, fontWeight: 700, color, textTransform: "uppercase" }}>{LEVEL_ID[level]}</span>
+                        <span style={{ fontSize: 11, color: C.muted }}>{count} bisnis</span>
                       </div>
                       <div style={{ height: 4, background: C.border, borderRadius: 99 }}>
                         <div style={{
@@ -400,7 +396,7 @@ export default function AdminPage() {
                 {criticalRisk.length > 0 && (
                   <div style={{ marginTop: 16, padding: "12px 14px", background: C.red + "12", border: `1px solid ${C.red}30`, borderRadius: 10 }}>
                     <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: C.red }}>
-                      🚨 {criticalRisk.length} business{criticalRisk.length > 1 ? "es" : ""} at CRITICAL ban risk
+                      🚨 {criticalRisk.length} bisnis dalam risiko ban KRITIS
                     </p>
                     <p style={{ margin: "4px 0 0", fontSize: 10, color: C.muted }}>
                       {criticalRisk.map(b => b.name).join(", ")}
@@ -412,12 +408,12 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* ══════════ BUSINESSES TAB ══════════ */}
+        {/* ══════════ TAB BISNIS ══════════ */}
         {tab === "businesses" && (
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18, flexWrap: "wrap" }}>
               <input
-                placeholder="Search by name or phone…"
+                placeholder="Cari nama atau nomor telepon…"
                 value={search} onChange={e => setSearch(e.target.value)}
                 style={{
                   flex: 1, minWidth: 200, background: C.panel, border: `1px solid ${C.border}`,
@@ -426,16 +422,20 @@ export default function AdminPage() {
                 }}
               />
               <div style={{ display: "flex", gap: 6 }}>
-                {(["revenue", "messages", "created"] as const).map(s => (
-                  <button key={s} onClick={() => setSortBy(s)} style={{
+                {([
+                  { k: "revenue",  label: "pendapatan" },
+                  { k: "messages", label: "pesan" },
+                  { k: "created",  label: "terbaru" },
+                ] as const).map(s => (
+                  <button key={s.k} onClick={() => setSortBy(s.k)} style={{
                     padding: "8px 14px", borderRadius: 8, border: "none", cursor: "pointer",
                     fontSize: 11, fontWeight: 700,
-                    background: sortBy === s ? C.accent : C.panel,
-                    color: sortBy === s ? C.bg : C.muted,
-                  }}>{s === "created" ? "newest" : s}</button>
+                    background: sortBy === s.k ? C.accent : C.panel,
+                    color: sortBy === s.k ? C.bg : C.muted,
+                  }}>{s.label}</button>
                 ))}
               </div>
-              <span style={{ fontSize: 11, color: C.muted }}>{sorted.length} results</span>
+              <span style={{ fontSize: 11, color: C.muted }}>{sorted.length} hasil</span>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -450,12 +450,10 @@ export default function AdminPage() {
                     borderRadius: 14, overflow: "hidden",
                     transition: "border-color 0.2s",
                   }}>
-                    {/* main row */}
                     <div
                       style={{ padding: "14px 18px", display: "flex", alignItems: "center", gap: 14, cursor: "pointer" }}
                       onClick={() => setExpandedId(expanded ? null : b.id)}
                     >
-                      {/* avatar */}
                       <div style={{
                         width: 40, height: 40, borderRadius: 12,
                         background: RISK_BG[risk.level], border: `1px solid ${RISK_COLOR[risk.level]}30`,
@@ -468,20 +466,20 @@ export default function AdminPage() {
                         <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap", marginBottom: 4 }}>
                           <span style={{ fontWeight: 700, fontSize: 13, color: C.text }}>{b.name}</span>
                           <Pill color={b.whatsapp_connected ? "#00CC77" : C.gold}>
-                            {b.whatsapp_connected ? "✅ WA Live" : "⚠ WA Off"}
+                            {b.whatsapp_connected ? "✅ WA Aktif" : "⚠ WA Mati"}
                           </Pill>
-                          {!b.is_active && <Pill color={C.red}>⛔ Suspended</Pill>}
+                          {!b.is_active && <Pill color={C.red}>⛔ Disuspend</Pill>}
                           <Pill color={C.muted}>{TYPE_LABELS[b.business_type] ?? b.business_type}</Pill>
                           <Pill color={RISK_COLOR[risk.level]}>
-                            {risk.level.toUpperCase()} RISK · {risk.score}
+                            RISIKO {risk.level.toUpperCase()} · {risk.score}
                           </Pill>
                         </div>
                         <div style={{ display: "flex", gap: 16, fontSize: 11, color: C.muted, flexWrap: "wrap" }}>
                           <span>📱 {b.phone_number || "—"}</span>
-                          <span>👥 {b.customers_count} customers</span>
-                          <span>🛒 {b.orders_count} orders</span>
-                          <span>💰 {b.revenue.toLocaleString()} FCFA</span>
-                          <span>📅 {daysSince}d ago</span>
+                          <span>👥 {b.customers_count} pelanggan</span>
+                          <span>🛒 {b.orders_count} pesanan</span>
+                          <span>💰 {b.revenue.toLocaleString()} Rp</span>
+                          <span>📅 {daysSince} hari lalu</span>
                         </div>
                       </div>
 
@@ -494,24 +492,24 @@ export default function AdminPage() {
                             background: b.is_active ? C.red + "18" : "#00CC7718",
                             color: b.is_active ? C.red : "#00CC77",
                           }}>
-                          {b.is_active ? "⛔ Suspend" : "✅ Reactivate"}
+                          {b.is_active ? "⛔ Suspend" : "✅ Aktifkan"}
                         </button>
                         <span style={{ fontSize: 18, color: C.muted, userSelect: "none" }}>{expanded ? "▲" : "▼"}</span>
                       </div>
                     </div>
 
-                    {/* expanded detail */}
+                    {/* Detail yang diperluas */}
                     {expanded && (
                       <div style={{ borderTop: `1px solid ${C.border}`, padding: "16px 18px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
-                        {/* Identity */}
+                        {/* Identitas */}
                         <div>
-                          <p style={{ margin: "0 0 10px", fontSize: 10, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em" }}>Identity</p>
+                          <p style={{ margin: "0 0 10px", fontSize: 10, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em" }}>Identitas</p>
                           {[
-                            ["ID",         b.id?.substring(0, 8) + "…"],
-                            ["Type",       TYPE_LABELS[b.business_type] ?? b.business_type],
-                            ["Status",     b.is_active ? "Active" : "Suspended"],
-                            ["Created",    new Date(b.created_at).toLocaleDateString("en-GB")],
-                            ["Age",        `${daysSince} days`],
+                            ["ID",          b.id?.substring(0, 8) + "…"],
+                            ["Tipe",        TYPE_LABELS[b.business_type] ?? b.business_type],
+                            ["Status",      b.is_active ? "Aktif" : "Disuspend"],
+                            ["Dibuat",      new Date(b.created_at).toLocaleDateString("id-ID")],
+                            ["Umur",        `${daysSince} hari`],
                           ].map(([k, v]) => (
                             <div key={k} style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
                               <span style={{ fontSize: 11, color: C.muted }}>{k}</span>
@@ -520,13 +518,13 @@ export default function AdminPage() {
                           ))}
                         </div>
 
-                        {/* Technical */}
+                        {/* Teknis */}
                         <div>
-                          <p style={{ margin: "0 0 10px", fontSize: 10, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em" }}>WhatsApp / Technical</p>
+                          <p style={{ margin: "0 0 10px", fontSize: 10, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em" }}>WhatsApp / Teknis</p>
                           {[
-                            ["WA Connected",  b.whatsapp_connected ? "Yes" : "No"],
+                            ["WA Terhubung",  b.whatsapp_connected ? "Ya" : "Tidak"],
                             ["Instance ID",   b.evolution_instance_id?.substring(0, 16) + "…" || "—"],
-                            ["Phone",         b.phone_number || "—"],
+                            ["Telepon",       b.phone_number || "—"],
                           ].map(([k, v]) => (
                             <div key={k} style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
                               <span style={{ fontSize: 11, color: C.muted }}>{k}</span>
@@ -535,10 +533,10 @@ export default function AdminPage() {
                           ))}
                         </div>
 
-                        {/* Ban Risk */}
+                        {/* Analisis Risiko Ban */}
                         <div>
                           <p style={{ margin: "0 0 10px", fontSize: 10, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em" }}>
-                            Ban Risk Analysis
+                            Analisis Risiko Ban
                           </p>
                           <RiskBar score={risk.score} level={risk.level} />
                           <div style={{ marginTop: 10 }}>
@@ -549,7 +547,7 @@ export default function AdminPage() {
                               </div>
                             ))}
                             {risk.reasons.length === 0 && (
-                              <p style={{ fontSize: 10, color: "#00CC77", margin: 0 }}>✅ No risk factors detected</p>
+                              <p style={{ fontSize: 10, color: "#00CC77", margin: 0 }}>✅ Tidak ada faktor risiko terdeteksi</p>
                             )}
                           </div>
                         </div>
@@ -562,35 +560,35 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* ══════════ FINANCIALS TAB ══════════ */}
+        {/* ══════════ TAB KEUANGAN ══════════ */}
         {tab === "financials" && (
           <div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 24 }}>
-              <MetricCard icon="💰" label="Total Platform GMV" value={`${(totalRevenue / 1000).toFixed(1)}K FCFA`} accent={C.gold} />
-              <MetricCard icon="📈" label="Avg Revenue / Biz"  value={`${Math.round(avgRevenue).toLocaleString()}`}
-                sub="FCFA per business" accent={C.accent} />
-              <MetricCard icon="🏆" label="Top Earner"
+              <MetricCard icon="💰" label="Total GMV Platform"    value={`${(totalRevenue / 1000).toFixed(1)}K Rp`} accent={C.gold} />
+              <MetricCard icon="📈" label="Rata-rata / Bisnis"    value={`${Math.round(avgRevenue).toLocaleString()}`}
+                sub="Rupiah per bisnis" accent={C.accent} />
+              <MetricCard icon="🏆" label="Pendapatan Tertinggi"
                 value={topEarner?.revenue ? `${(topEarner.revenue / 1000).toFixed(1)}K` : "—"}
                 sub={topEarner?.name ?? "—"} accent={C.gold} />
-              <MetricCard icon="🛒" label="Total Orders"       value={stats?.total_orders?.toLocaleString() ?? "—"} accent={C.blue} />
+              <MetricCard icon="🛒" label="Total Pesanan"          value={stats?.total_orders?.toLocaleString() ?? "—"} accent={C.blue} />
             </div>
 
-            {/* Revenue table */}
+            {/* Tabel pendapatan */}
             <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 16, overflow: "hidden" }}>
               <div style={{ padding: "16px 20px", borderBottom: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                  Revenue Breakdown — All Businesses
+                  Rincian Pendapatan — Semua Bisnis
                 </p>
-                <span style={{ fontSize: 11, color: C.muted }}>Sorted by revenue</span>
+                <span style={{ fontSize: 11, color: C.muted }}>Diurutkan berdasarkan pendapatan</span>
               </div>
 
-              {/* header */}
+              {/* header tabel */}
               <div style={{
                 display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr 1fr 100px",
                 padding: "10px 20px", fontSize: 10, fontWeight: 700, color: C.muted,
                 textTransform: "uppercase", letterSpacing: "0.08em", borderBottom: `1px solid ${C.border}`,
               }}>
-                <span>Business</span><span>Revenue</span><span>Orders</span><span>Customers</span><span>Avg Order</span><span>Share</span>
+                <span>Bisnis</span><span>Pendapatan</span><span>Pesanan</span><span>Pelanggan</span><span>Rata-rata</span><span>Porsi</span>
               </div>
 
               {[...businesses].sort((a, b) => b.revenue - a.revenue).map((b, i) => {
@@ -629,7 +627,7 @@ export default function AdminPage() {
                 );
               })}
 
-              {/* totals */}
+              {/* total */}
               <div style={{
                 display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr 1fr 100px",
                 padding: "13px 20px", fontSize: 12, alignItems: "center",
@@ -646,17 +644,17 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* ══════════ RISK MONITOR TAB ══════════ */}
+        {/* ══════════ TAB MONITOR RISIKO ══════════ */}
         {tab === "risk" && (
           <div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 24 }}>
-              <MetricCard icon="🚨" label="Critical Risk" value={criticalRisk.length}       accent={C.red} />
-              <MetricCard icon="⚠️" label="High Risk"     value={highRisk.length}           accent="#FF8C00" />
-              <MetricCard icon="⬡"  label="Medium Risk"   value={businesses.filter(b => calcBanRisk(b).level === "medium").length} accent={C.gold} />
-              <MetricCard icon="✅" label="Low Risk"       value={businesses.filter(b => calcBanRisk(b).level === "low").length}    accent={C.accent} />
+              <MetricCard icon="🚨" label="Risiko Kritis" value={criticalRisk.length}       accent={C.red} />
+              <MetricCard icon="⚠️" label="Risiko Tinggi" value={highRisk.length}           accent="#FF8C00" />
+              <MetricCard icon="⬡"  label="Risiko Sedang" value={businesses.filter(b => calcBanRisk(b).level === "medium").length} accent={C.gold} />
+              <MetricCard icon="✅" label="Risiko Rendah"  value={businesses.filter(b => calcBanRisk(b).level === "low").length}    accent={C.accent} />
             </div>
 
-            {/* risk info card */}
+            {/* Kartu info risiko */}
             <div style={{
               background: C.red + "0A", border: `1px solid ${C.red}25`,
               borderRadius: 14, padding: "16px 20px", marginBottom: 20,
@@ -664,19 +662,20 @@ export default function AdminPage() {
             }}>
               <span style={{ fontSize: 20 }}>ℹ</span>
               <div>
-                <p style={{ margin: "0 0 4px", fontWeight: 700, fontSize: 12, color: C.red }}>WhatsApp Ban Risk Factors</p>
+                <p style={{ margin: "0 0 4px", fontWeight: 700, fontSize: 12, color: C.red }}>Faktor Risiko Ban WhatsApp</p>
                 <p style={{ margin: 0, fontSize: 11, color: C.muted, lineHeight: 1.8 }}>
-                  Risk is calculated from: high message volume (2K+ = elevated, 5K+ = high), new accounts (&lt;7d = +20pts, &lt;30d = +10pts),
-                  disconnected but active instance (+25pts), suspended status (+15pts), custom bot type (+5pts). Max score 100.
+                  Risiko dihitung dari: volume pesan tinggi (2K+ = meningkat, 5K+ = tinggi), akun baru (&lt;7 hari = +20 poin, &lt;30 hari = +10 poin),
+                  instance aktif tapi terputus (+25 poin), status disuspend (+15 poin), tipe bot kustom (+5 poin). Skor maksimal 100.
                 </p>
               </div>
             </div>
 
-            {/* risk list — sorted by score */}
+            {/* Daftar risiko — diurutkan berdasarkan skor */}
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {[...businesses].sort((a, b) => calcBanRisk(b).score - calcBanRisk(a).score).map(b => {
                 const risk = calcBanRisk(b);
                 const color = RISK_COLOR[risk.level];
+                const LEVEL_ID: Record<string, string> = { critical: "KRITIS", high: "TINGGI", medium: "SEDANG", low: "RENDAH" };
                 return (
                   <div key={b.id} style={{
                     background: C.panel, border: `1px solid ${color}25`,
@@ -691,13 +690,13 @@ export default function AdminPage() {
                       }}>{b.name.charAt(0)}</div>
                       <div>
                         <p style={{ margin: 0, fontWeight: 700, fontSize: 13, color: C.text }}>{b.name}</p>
-                        <p style={{ margin: 0, fontSize: 10, color: C.muted }}>{b.phone_number || "No phone"}</p>
+                        <p style={{ margin: 0, fontSize: 10, color: C.muted }}>{b.phone_number || "Tidak ada telepon"}</p>
                       </div>
                     </div>
 
                     <div>
                       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
-                        <Pill color={color}>{risk.level.toUpperCase()}</Pill>
+                        <Pill color={color}>{LEVEL_ID[risk.level] ?? risk.level.toUpperCase()}</Pill>
                         <span style={{ fontSize: 14, fontWeight: 800, color }}>{risk.score}<span style={{ fontSize: 10, color: C.muted }}>/100</span></span>
                       </div>
                       <RiskBar score={risk.score} level={risk.level} />
@@ -705,7 +704,7 @@ export default function AdminPage() {
 
                     <div>
                       {risk.reasons.length === 0
-                        ? <span style={{ fontSize: 11, color: C.accent }}>✅ No risk factors</span>
+                        ? <span style={{ fontSize: 11, color: C.accent }}>✅ Tidak ada faktor risiko</span>
                         : risk.reasons.map((r, i) => (
                           <div key={i} style={{ display: "flex", gap: 6, marginBottom: 3, alignItems: "flex-start" }}>
                             <span style={{ color, fontSize: 9, marginTop: 2 }}>●</span>
@@ -721,14 +720,14 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* ══════════ TECHNICAL TAB ══════════ */}
+        {/* ══════════ TAB TEKNIS ══════════ */}
         {tab === "technical" && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
 
-            {/* OTP Instance */}
+            {/* Instance OTP */}
             <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 16, padding: 24, gridColumn: "span 2" }}>
               <p style={{ margin: "0 0 16px", fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                📱 OTP WhatsApp Instance
+                📱 Instance OTP WhatsApp
               </p>
               <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -738,9 +737,9 @@ export default function AdminPage() {
                     boxShadow: otpStatus?.connected ? `0 0 8px ${C.accent}` : "none",
                   }} />
                   <span style={{ fontWeight: 700, fontSize: 13, color: C.text }}>
-                    {otpStatus?.connected ? "Connected & Ready"
-                     : otpStatus?.configured ? "Configured — Disconnected"
-                     : "Not Configured"}
+                    {otpStatus?.connected ? "Terhubung & Siap"
+                     : otpStatus?.configured ? "Dikonfigurasi — Terputus"
+                     : "Belum Dikonfigurasi"}
                   </span>
                 </div>
                 {otpStatus?.instance && (
@@ -748,7 +747,7 @@ export default function AdminPage() {
                 )}
                 {otpStatus?.state && (
                   <Pill color={otpStatus.state === "open" ? C.accent : C.gold}>
-                    Evolution state: {otpStatus.state}
+                    Status Evolution: {otpStatus.state}
                   </Pill>
                 )}
               </div>
@@ -760,7 +759,7 @@ export default function AdminPage() {
                     padding: "10px 18px", cursor: "pointer", fontWeight: 700, fontSize: 11,
                     fontFamily: "'Space Mono'",
                   }}>
-                    {loading ? "CREATING…" : "+ CREATE INSTANCE"}
+                    {loading ? "MEMBUAT…" : "+ BUAT INSTANCE"}
                   </button>
                 )}
                 <button onClick={handleGetQr} disabled={qrLoading} style={{
@@ -768,13 +767,13 @@ export default function AdminPage() {
                   borderRadius: 10, padding: "10px 18px", cursor: "pointer", fontWeight: 700, fontSize: 11,
                   fontFamily: "'Space Mono'",
                 }}>
-                  {qrLoading ? "LOADING…" : "📷 SHOW QR CODE"}
+                  {qrLoading ? "MEMUAT…" : "📷 TAMPILKAN KODE QR"}
                 </button>
                 <button onClick={() => fetchAll(key)} style={{
                   background: C.panel, color: C.muted, border: `1px solid ${C.border}`,
                   borderRadius: 10, padding: "10px 18px", cursor: "pointer", fontWeight: 700, fontSize: 11,
                   fontFamily: "'Space Mono'",
-                }}>↺ REFRESH</button>
+                }}>↺ PERBARUI</button>
               </div>
 
               {qrCode && (
@@ -783,17 +782,17 @@ export default function AdminPage() {
                     <img src={qrCode} alt="QR" style={{ width: 200, height: 200, display: "block" }} />
                   </div>
                   <div style={{ flex: 1 }}>
-                    <p style={{ fontWeight: 700, color: C.accent, margin: "0 0 8px", fontSize: 13 }}>📷 Scan with WhatsApp</p>
+                    <p style={{ fontWeight: 700, color: C.accent, margin: "0 0 8px", fontSize: 13 }}>📷 Scan dengan WhatsApp</p>
                     <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: C.muted, lineHeight: 2 }}>
-                      <li>Open WhatsApp on your phone</li>
-                      <li>Tap ⋮ → Linked Devices</li>
-                      <li>Tap "Link a Device"</li>
-                      <li>Scan this QR code</li>
+                      <li>Buka WhatsApp di ponsel Anda</li>
+                      <li>Ketuk ⋮ → Perangkat Tertaut</li>
+                      <li>Ketuk "Tautkan Perangkat"</li>
+                      <li>Scan kode QR ini</li>
                     </ol>
                     <button onClick={() => setQrCode(null)} style={{
                       marginTop: 12, background: C.border, color: C.muted, border: "none",
                       borderRadius: 8, padding: "7px 14px", cursor: "pointer", fontSize: 11,
-                    }}>✕ Close QR</button>
+                    }}>✕ Tutup QR</button>
                   </div>
                 </div>
               )}
@@ -805,15 +804,15 @@ export default function AdminPage() {
               )}
             </div>
 
-            {/* WhatsApp Connection Summary */}
+            {/* Ringkasan koneksi WA tenant */}
             <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 16, padding: 24 }}>
               <p style={{ margin: "0 0 16px", fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                📶 Tenant WA Connection Summary
+                📶 Ringkasan Koneksi WA Tenant
               </p>
               {[
-                { label: "Connected",    count: businesses.filter(b => b.whatsapp_connected).length,  color: C.accent },
-                { label: "Disconnected", count: businesses.filter(b => !b.whatsapp_connected && b.is_active).length, color: C.gold },
-                { label: "Suspended",    count: businesses.filter(b => !b.is_active).length,          color: C.red },
+                { label: "Terhubung",  count: businesses.filter(b => b.whatsapp_connected).length,  color: C.accent },
+                { label: "Terputus",   count: businesses.filter(b => !b.whatsapp_connected && b.is_active).length, color: C.gold },
+                { label: "Disuspend",  count: businesses.filter(b => !b.is_active).length,          color: C.red },
               ].map(row => (
                 <div key={row.label} style={{ marginBottom: 16 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
@@ -830,21 +829,21 @@ export default function AdminPage() {
               ))}
               <div style={{ marginTop: 10, padding: "10px 14px", background: C.accent + "08", border: `1px solid ${C.accent}20`, borderRadius: 10 }}>
                 <p style={{ margin: 0, fontSize: 12, color: C.accent, fontWeight: 700 }}>
-                  {connectedPct}% tenant connectivity rate
+                  {connectedPct}% tingkat konektivitas tenant
                 </p>
               </div>
             </div>
 
-            {/* Setup guide */}
+            {/* Panduan setup */}
             <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 16, padding: 24 }}>
               <p style={{ margin: "0 0 16px", fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                📋 OTP Instance Setup Guide
+                📋 Panduan Setup Instance OTP
               </p>
               {[
-                { n: "01", label: "Add env var", detail: "OTP_EVOLUTION_INSTANCE=suguai-otp in .env" },
-                { n: "02", label: "Create instance", detail: "Click CREATE INSTANCE above" },
-                { n: "03", label: "Scan QR", detail: "Click SHOW QR CODE → scan with WhatsApp" },
-                { n: "04", label: "Verify", detail: "Status shows Connected & Ready with green light" },
+                { n: "01", label: "Tambah env var",     detail: "OTP_EVOLUTION_INSTANCE=suguai-otp di file .env" },
+                { n: "02", label: "Buat instance",      detail: "Klik BUAT INSTANCE di atas" },
+                { n: "03", label: "Scan QR",            detail: "Klik TAMPILKAN KODE QR → scan dengan WhatsApp" },
+                { n: "04", label: "Verifikasi",         detail: "Status menampilkan Terhubung & Siap dengan lampu hijau" },
               ].map(step => (
                 <div key={step.n} style={{ display: "flex", gap: 12, marginBottom: 14 }}>
                   <span style={{ fontWeight: 800, color: C.accent, fontSize: 12, minWidth: 24 }}>{step.n}</span>

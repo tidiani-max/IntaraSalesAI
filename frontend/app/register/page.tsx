@@ -5,110 +5,34 @@ import toast from "react-hot-toast";
 import { authApi } from "@/lib/api";
 import Cookies from "js-cookie";
 import Link from "next/link";
-import Image from "next/image";
+
+// Intara colors: Navy #1B2A6B | Teal #2A9D8F
 
 type Step = "form" | "otp" | "creating";
 
-/* ── Country list ─────────────────────────────────────────────────────────── */
 const COUNTRIES = [
-  { code: "ML", dial: "223", flag: "🇲🇱", name: "Mali" },
-  { code: "SN", dial: "221", flag: "🇸🇳", name: "Sénégal" },
-  { code: "CI", dial: "225", flag: "🇨🇮", name: "Côte d'Ivoire" },
-  { code: "GN", dial: "224", flag: "🇬🇳", name: "Guinée" },
-  { code: "BF", dial: "226", flag: "🇧🇫", name: "Burkina Faso" },
-  { code: "NE", dial: "227", flag: "🇳🇪", name: "Niger" },
-  { code: "MR", dial: "222", flag: "🇲🇷", name: "Mauritanie" },
-  { code: "TG", dial: "228", flag: "🇹🇬", name: "Togo" },
-  { code: "BJ", dial: "229", flag: "🇧🇯", name: "Bénin" },
-  { code: "GH", dial: "233", flag: "🇬🇭", name: "Ghana" },
-  { code: "NG", dial: "234", flag: "🇳🇬", name: "Nigeria" },
-  { code: "CM", dial: "237", flag: "🇨🇲", name: "Cameroun" },
-  { code: "FR", dial: "33",  flag: "🇫🇷", name: "France" },
+  { code: "ID", dial: "62",  flag: "🇮🇩", name: "Indonesia" },
+  { code: "MY", dial: "60",  flag: "🇲🇾", name: "Malaysia" },
+  { code: "SG", dial: "65",  flag: "🇸🇬", name: "Singapura" },
+  { code: "PH", dial: "63",  flag: "🇵🇭", name: "Filipina" },
+  { code: "TH", dial: "66",  flag: "🇹🇭", name: "Thailand" },
+  { code: "VN", dial: "84",  flag: "🇻🇳", name: "Vietnam" },
+  { code: "AU", dial: "61",  flag: "🇦🇺", name: "Australia" },
+  { code: "US", dial: "1",   flag: "🇺🇸", name: "Amerika Serikat" },
+  { code: "GB", dial: "44",  flag: "🇬🇧", name: "Inggris" },
+  { code: "NL", dial: "31",  flag: "🇳🇱", name: "Belanda" },
 ];
 
-/* ── 9 business types ─────────────────────────────────────────────────────── */
 const BUSINESS_TYPES = [
-  {
-    value: "products_seller",
-    icon: "🛒",
-    label: "Je vends des produits",
-    sub: "Habits, téléphones, nourriture, beauté…",
-    color: "#1B4332",
-    bg: "#F0FDF4",
-    border: "#BBF7D0",
-  },
-  {
-    value: "fnb",
-    icon: "🍽️",
-    label: "Restaurant / Café",
-    sub: "Plats à manger, boissons, traiteur…",
-    color: "#9A3412",
-    bg: "#FFF7ED",
-    border: "#FED7AA",
-  },
-  {
-    value: "transport",
-    icon: "🚌",
-    label: "Transport / Voyages",
-    sub: "Bus, minibus, taxi, billets ville à ville…",
-    color: "#1E3A5F",
-    bg: "#EFF6FF",
-    border: "#BFDBFE",
-  },
-  {
-    value: "health",
-    icon: "🏥",
-    label: "Santé / Clinique",
-    sub: "Médecin, pharmacie, laboratoire, clinique…",
-    color: "#065F46",
-    bg: "#ECFDF5",
-    border: "#6EE7B7",
-  },
-  {
-    value: "education",
-    icon: "📚",
-    label: "École / Formation",
-    sub: "Cours, école, université, formation pro…",
-    color: "#1E40AF",
-    bg: "#EFF6FF",
-    border: "#BFDBFE",
-  },
-  {
-    value: "real_estate",
-    icon: "🏠",
-    label: "Immobilier",
-    sub: "Location, vente maison, terrain, agence…",
-    color: "#92400E",
-    bg: "#FFFBEB",
-    border: "#FDE68A",
-  },
-  {
-    value: "events",
-    icon: "🎉",
-    label: "Événementiel",
-    sub: "DJ, photographe, décoration, mariage…",
-    color: "#6B21A8",
-    bg: "#FAF5FF",
-    border: "#E9D5FF",
-  },
-  {
-    value: "service_information",
-    icon: "✂️",
-    label: "Services à la personne",
-    sub: "Coiffure, couture, réparation, coaching…",
-    color: "#1E40AF",
-    bg: "#EFF6FF",
-    border: "#BFDBFE",
-  },
-  {
-    value: "custom",
-    icon: "🤖",
-    label: "Autre / Bot d'information",
-    sub: "Je veux juste un assistant pour répondre aux questions",
-    color: "#374151",
-    bg: "#F9FAFB",
-    border: "#E5E7EB",
-  },
+  { value: "products_seller",     icon: "🛒", label: "Jual Produk",           sub: "Pakaian, HP, makanan, kecantikan…",     color: "#1B2A6B", bg: "#EEF2FF", border: "#C7D2FE" },
+  { value: "fnb",                 icon: "🍽️", label: "Restoran / Kafe",       sub: "Makanan, minuman, katering…",            color: "#9A3412", bg: "#FFF7ED", border: "#FED7AA" },
+  { value: "transport",           icon: "🚌", label: "Transportasi",           sub: "Bus, travel, taksi, rental…",           color: "#1E3A5F", bg: "#EFF6FF", border: "#BFDBFE" },
+  { value: "health",              icon: "🏥", label: "Kesehatan / Klinik",     sub: "Dokter, apotek, laboratorium…",          color: "#065F46", bg: "#ECFDF5", border: "#6EE7B7" },
+  { value: "education",           icon: "📚", label: "Pendidikan / Kursus",   sub: "Les, sekolah, pelatihan…",               color: "#1E40AF", bg: "#EFF6FF", border: "#BFDBFE" },
+  { value: "real_estate",         icon: "🏠", label: "Properti",              sub: "Sewa/jual rumah, kos, ruko…",            color: "#92400E", bg: "#FFFBEB", border: "#FDE68A" },
+  { value: "events",              icon: "🎉", label: "Event / Organizer",     sub: "DJ, foto, dekorasi, wedding…",           color: "#6B21A8", bg: "#FAF5FF", border: "#E9D5FF" },
+  { value: "service_information", icon: "✂️", label: "Jasa / Layanan",        sub: "Salon, jahit, servis, coaching…",        color: "#1B2A6B", bg: "#EEF2FF", border: "#C7D2FE" },
+  { value: "custom",              icon: "🤖", label: "Lainnya / Bot Info",    sub: "Saya hanya perlu bot penjawab pertanyaan", color: "#374151", bg: "#F9FAFB", border: "#E5E7EB" },
 ];
 
 export default function RegisterPage() {
@@ -117,13 +41,11 @@ export default function RegisterPage() {
   const [country, setCountry]       = useState(COUNTRIES[0]);
   const [showDial, setShowDial]     = useState(false);
   const [localPhone, setLocalPhone] = useState("");
-  const [form, setForm] = useState({
-    name: "", password: "", business_type: "products_seller",
-  });
-  const [otp, setOtp]           = useState(["","","","","",""]);
-  const [loading, setLoading]   = useState(false);
+  const [form, setForm] = useState({ name: "", password: "", business_type: "products_seller" });
+  const [otp, setOtp]               = useState(["","","","","",""]);
+  const [loading, setLoading]       = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [showPass, setShowPass] = useState(false);
+  const [showPass, setShowPass]     = useState(false);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
@@ -141,38 +63,35 @@ export default function RegisterPage() {
       await authApi.sendOtp(phone);
       setStep("otp");
       setResendCooldown(60);
-      toast.success("Code envoyé sur WhatsApp ! 📲");
+      toast.success("Kode dikirim via WhatsApp! 📲");
       setTimeout(() => otpRefs.current[0]?.focus(), 300);
     } catch (err: any) {
       const status = err.response?.status;
       const detail = err.response?.data?.detail || "";
       if (status === 400 && detail.includes("déjà enregistré")) {
-        toast.error("❌ Ce numéro est déjà inscrit. Connectez-vous à la place.");
+        toast.error("❌ Nomor ini sudah terdaftar. Silakan masuk.");
         setTimeout(() => router.push("/login"), 2000);
       } else if (status === 503) {
-        toast.error("📵 Ce numéro n'existe pas sur WhatsApp ou n'est pas joignable. Vérifiez le numéro.", { duration: 5000 });
+        toast.error("📵 Nomor ini tidak ada di WhatsApp atau tidak dapat dijangkau.", { duration: 5000 });
       } else if (status === 429) {
-        toast.error("⏰ Trop de tentatives. Attendez quelques minutes.");
+        toast.error("⏰ Terlalu banyak percobaan. Tunggu beberapa menit.");
       } else {
-        toast.error(detail || "Erreur. Vérifiez votre numéro et réessayez.");
+        toast.error(detail || "Terjadi kesalahan. Periksa nomor Anda dan coba lagi.");
       }
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
 
   const handleOtpChange = (i: number, val: string) => {
     if (!/^\d*$/.test(val)) return;
     const next = [...otp]; next[i] = val.slice(-1); setOtp(next);
     if (val && i < 5) otpRefs.current[i + 1]?.focus();
-    if (val && i === 5 && next.every(d => d) && !loading)
-      handleVerifyOtp(next.join(""));
+    if (val && i === 5 && next.every(d => d) && !loading) handleVerifyOtp(next.join(""));
   };
 
   const handleVerifyOtp = async (code?: string) => {
     if (loading) return;
     const finalCode = code || otp.join("");
-    if (finalCode.length < 6) { toast.error("Entrez les 6 chiffres."); return; }
+    if (finalCode.length < 6) { toast.error("Masukkan 6 digit kode."); return; }
     setLoading(true);
     try {
       const phone = `${country.dial}${localPhone.replace(/\D/g, "")}`;
@@ -181,36 +100,29 @@ export default function RegisterPage() {
       const res = await authApi.register({ ...form, phone_number: phone });
       if (res.data?.access_token) {
         Cookies.set("access_token", res.data.access_token, { expires: 7 });
-        toast.success("Bienvenue chez SuguAI ! 🎉");
+        toast.success("Selamat datang di Intara Sales AI! 🎉");
         router.push("/dashboard");
       }
     } catch (err: any) {
       const status = err.response?.status;
       const detail = err.response?.data?.detail || "";
       if (status === 400 && detail.includes("invalide")) {
-        toast.error("❌ Code incorrect. Vérifiez et réessayez.");
-        setOtp(["","","","","",""]);
-        setTimeout(() => otpRefs.current[0]?.focus(), 100);
+        toast.error("❌ Kode salah. Periksa dan coba lagi.");
+        setOtp(["","","","","",""]); setTimeout(() => otpRefs.current[0]?.focus(), 100);
       } else if (status === 400 && detail.includes("expiré")) {
-        toast.error("⏰ Code expiré. Demandez un nouveau code.");
-        setStep("otp");
-        setOtp(["","","","","",""]);
+        toast.error("⏰ Kode kedaluwarsa. Minta kode baru.");
+        setStep("otp"); setOtp(["","","","","",""]);
       } else if (status === 403) {
-        toast.error("⚠️ Numéro non vérifié. Recommencez depuis le début.");
-        setStep("form");
-      } else {
-        toast.error(detail || "Erreur de vérification.");
-      }
+        toast.error("⚠️ Nomor belum diverifikasi. Mulai dari awal."); setStep("form");
+      } else { toast.error(detail || "Gagal verifikasi."); }
       setStep("otp");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
 
   const STEPS = [
-    { n: 1, icon: "📝", label: "Vos infos" },
-    { n: 2, icon: "📱", label: "Vérification" },
-    { n: 3, icon: "🚀", label: "C'est parti !" },
+    { n: 1, icon: "📝", label: "Data Anda" },
+    { n: 2, icon: "📱", label: "Verifikasi" },
+    { n: 3, icon: "🚀", label: "Siap!" },
   ];
   const currentStep = step === "form" ? 1 : step === "otp" ? 2 : 3;
   const selectedType = BUSINESS_TYPES.find(t => t.value === form.business_type);
@@ -224,13 +136,13 @@ export default function RegisterPage() {
 
         .reg-root {
           min-height: 100vh;
-          background: linear-gradient(135deg, #0d3320 0%, #1B4332 50%, #2d6a4f 100%);
+          background: linear-gradient(135deg, #111C4E 0%, #1B2A6B 50%, #243580 100%);
           display: flex; align-items: center; justify-content: center;
           padding: 24px 16px; position: relative; overflow: hidden;
         }
         .reg-root::before, .reg-root::after {
           content: ""; position: absolute; border-radius: 50%;
-          background: rgba(212,175,55,0.07); pointer-events: none;
+          background: rgba(42,157,143,0.07); pointer-events: none;
         }
         .reg-root::before { width: 600px; height: 600px; top: -200px; right: -150px; }
         .reg-root::after  { width: 400px; height: 400px; bottom: -150px; left: -100px; }
@@ -246,47 +158,46 @@ export default function RegisterPage() {
         .reg-layout { display: grid; grid-template-columns: 260px 1fr; min-height: 600px; }
 
         .reg-left {
-          background: linear-gradient(180deg, #1B4332 0%, #0d3320 100%);
+          background: linear-gradient(180deg, #1B2A6B 0%, #111C4E 100%);
           padding: 40px 28px; display: flex; flex-direction: column; justify-content: space-between;
         }
         .reg-step-item {
           display: flex; align-items: center; gap: 12px;
           padding: 12px 14px; border-radius: 14px; transition: background .25s;
         }
-        .reg-step-item.active { background: rgba(212,175,55,.18); }
-        .reg-step-item.done   { background: rgba(212,175,55,.08); }
+        .reg-step-item.active { background: rgba(42,157,143,.18); }
+        .reg-step-item.done   { background: rgba(42,157,143,.08); }
         .reg-step-bubble {
           width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
           display: flex; align-items: center; justify-content: center; font-size: 17px;
           background: rgba(255,255,255,.08); border: 2px solid transparent; transition: all .25s;
         }
-        .reg-step-item.active .reg-step-bubble { background: #D4AF37; border-color: #D4AF37; }
-        .reg-step-item.done   .reg-step-bubble { background: rgba(212,175,55,.3); border-color: rgba(212,175,55,.5); }
+        .reg-step-item.active .reg-step-bubble { background: #2A9D8F; border-color: #2A9D8F; }
+        .reg-step-item.done   .reg-step-bubble { background: rgba(42,157,143,.3); border-color: rgba(42,157,143,.5); }
         .reg-step-label h4 { font-size: 13px; font-weight: 700; color: #fff; }
         .reg-step-label p  { font-size: 11px; color: rgba(255,255,255,.45); margin-top:1px; }
 
         .reg-right { padding: 36px 44px; display: flex; flex-direction: column; justify-content: center; overflow-y: auto; }
-        .reg-title { font-family:'Baloo 2',sans-serif; font-size:26px; font-weight:800; color:#1B4332; margin-bottom:4px; }
+        .reg-title { font-family:'Baloo 2',sans-serif; font-size:26px; font-weight:800; color:#1B2A6B; margin-bottom:4px; }
         .reg-sub   { font-size:14px; color:#6B7280; margin-bottom:24px; }
 
         .reg-input {
           width:100%; padding:13px 16px; background:#F9FAFB;
-          border:2px solid #E5E7EB; border-radius:12px; color:#1B4332;
+          border:2px solid #E5E7EB; border-radius:12px; color:#1B2A6B;
           font-family:'Nunito',sans-serif; font-size:15px; font-weight:600;
           outline:none; transition:border-color .2s, box-shadow .2s;
         }
-        .reg-input:focus { border-color:#D4AF37; box-shadow:0 0 0 4px rgba(212,175,55,.12); }
-        .reg-input.filled { border-color:#2d6a4f; }
+        .reg-input:focus { border-color:#2A9D8F; box-shadow:0 0 0 4px rgba(42,157,143,.12); }
+        .reg-input.filled { border-color:#1B2A6B; }
         .reg-label { display:flex; align-items:center; gap:6px; font-size:13px; font-weight:700; color:#374151; margin-bottom:7px; }
 
-        /* 3-column grid for 9 types */
         .biz-cards { display:grid; grid-template-columns:1fr 1fr 1fr; gap:9px; }
         .biz-card {
           border:2px solid #E5E7EB; border-radius:14px; padding:13px 10px;
           cursor:pointer; transition:all .2s; text-align:center; background:#F9FAFB;
         }
         .biz-card .biz-icon { font-size:28px; margin-bottom:6px; display:block; }
-        .biz-card h4 { font-size:12px; font-weight:800; color:#1B4332; margin-bottom:3px; line-height:1.3; }
+        .biz-card h4 { font-size:12px; font-weight:800; color:#1B2A6B; margin-bottom:3px; line-height:1.3; }
         .biz-card p  { font-size:10px; color:#6B7280; line-height:1.3; }
         .biz-card.selected { transform:scale(1.03); }
 
@@ -295,10 +206,10 @@ export default function RegisterPage() {
           display:flex; align-items:center; gap:8px; padding:12px 14px;
           background:#F9FAFB; border:2px solid #E5E7EB; border-radius:12px;
           cursor:pointer; white-space:nowrap;
-          font-family:'Nunito',sans-serif; font-size:14px; font-weight:700; color:#1B4332;
+          font-family:'Nunito',sans-serif; font-size:14px; font-weight:700; color:#1B2A6B;
           transition:border-color .2s; flex-shrink:0;
         }
-        .reg-dial-btn:hover { border-color:#D4AF37; }
+        .reg-dial-btn:hover { border-color:#2A9D8F; }
         .reg-dial-dropdown {
           position:absolute; z-index:50; top:calc(100% + 6px); left:0;
           width:250px; background:#fff; border:2px solid #E5E7EB; border-radius:14px;
@@ -308,18 +219,18 @@ export default function RegisterPage() {
         @keyframes dropDown { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
         .reg-dial-option {
           display:flex; align-items:center; gap:10px; padding:10px 14px;
-          cursor:pointer; transition:background .15s; font-size:13px; font-weight:600; color:#1B4332;
+          cursor:pointer; transition:background .15s; font-size:13px; font-weight:600; color:#1B2A6B;
         }
-        .reg-dial-option:hover { background:#F0FDF4; }
+        .reg-dial-option:hover { background:#EEF2FF; }
         .reg-dial-option small { color:#6B7280; font-size:12px; margin-left:auto; }
 
         .reg-btn {
           width:100%; padding:15px; margin-top:18px;
-          background:linear-gradient(135deg,#D4AF37,#b8952a);
+          background:linear-gradient(135deg,#1B2A6B,#2A9D8F);
           border:none; border-radius:14px; color:#fff;
           font-family:'Baloo 2',sans-serif; font-size:17px; font-weight:800;
           cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
-          box-shadow:0 6px 20px rgba(212,175,55,.4); transition:all .15s;
+          box-shadow:0 6px 20px rgba(27,42,107,.35); transition:all .15s;
         }
         .reg-btn:hover:not(:disabled) { transform:translateY(-2px); }
         .reg-btn:disabled { opacity:.7; cursor:not-allowed; }
@@ -327,41 +238,41 @@ export default function RegisterPage() {
         .reg-otp-row { display:flex; gap:10px; justify-content:center; margin:24px 0; }
         .reg-otp-box {
           width:50px; height:58px; background:#F9FAFB; border:2.5px solid #E5E7EB;
-          border-radius:14px; color:#1B4332; font-size:24px; font-weight:800;
+          border-radius:14px; color:#1B2A6B; font-size:24px; font-weight:800;
           text-align:center; outline:none; font-family:'Baloo 2',sans-serif;
           transition:border-color .2s, box-shadow .2s;
         }
-        .reg-otp-box:focus { border-color:#D4AF37; box-shadow:0 0 0 4px rgba(212,175,55,.15); }
-        .reg-otp-box.filled { border-color:#1B4332; }
+        .reg-otp-box:focus { border-color:#2A9D8F; box-shadow:0 0 0 4px rgba(42,157,143,.15); }
+        .reg-otp-box.filled { border-color:#1B2A6B; }
         .reg-otp-btn {
-          width:100%; padding:16px; background:linear-gradient(135deg,#1B4332,#2d6a4f);
+          width:100%; padding:16px; background:linear-gradient(135deg,#1B2A6B,#2A9D8F);
           border:none; border-radius:14px; color:#fff;
           font-family:'Baloo 2',sans-serif; font-size:17px; font-weight:800;
           cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
-          box-shadow:0 6px 20px rgba(27,67,50,.3); transition:all .15s;
+          box-shadow:0 6px 20px rgba(27,42,107,.3); transition:all .15s;
         }
         .reg-otp-btn:hover:not(:disabled) { transform:translateY(-2px); }
         .reg-otp-btn:disabled { opacity:.7; cursor:not-allowed; }
 
         .reg-tip {
-          background:#F0FDF4; border:1px solid #BBF7D0; border-radius:12px;
+          background:#EEF2FF; border:1px solid #C7D2FE; border-radius:12px;
           padding:12px 14px; display:flex; gap:10px; align-items:flex-start; margin-top:14px;
         }
-        .reg-tip p { font-size:13px; color:#166534; font-weight:600; }
+        .reg-tip p { font-size:13px; color:#1B2A6B; font-weight:600; }
 
         .reg-creating { text-align:center; padding:60px 20px; }
         .reg-creating .big-emoji { font-size:64px; margin-bottom:20px; animation:bounce 1s infinite; }
         @keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-12px)} }
-        .reg-creating h3 { font-family:'Baloo 2',sans-serif; font-size:22px; font-weight:800; color:#1B4332; }
+        .reg-creating h3 { font-family:'Baloo 2',sans-serif; font-size:22px; font-weight:800; color:#1B2A6B; }
 
         .reg-pass-wrap { position:relative; }
         .reg-pass-toggle { position:absolute; right:14px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:18px; }
 
         .reg-login { text-align:center; margin-top:16px; font-size:13px; color:#6B7280; }
-        .reg-login a { color:#1B4332; font-weight:700; }
+        .reg-login a { color:#1B2A6B; font-weight:700; }
 
         .reg-feature { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
-        .reg-feature-icon { width:30px; height:30px; border-radius:8px; background:rgba(212,175,55,.15); display:flex; align-items:center; justify-content:center; font-size:14px; flex-shrink:0; }
+        .reg-feature-icon { width:30px; height:30px; border-radius:8px; background:rgba(42,157,143,.15); display:flex; align-items:center; justify-content:center; font-size:14px; flex-shrink:0; }
         .reg-feature p { font-size:12px; color:rgba(255,255,255,.65); font-weight:600; }
 
         @media (max-width:700px) {
@@ -370,23 +281,20 @@ export default function RegisterPage() {
           .reg-right { padding:28px 20px; }
           .biz-cards { grid-template-columns:1fr 1fr; }
         }
-        @media (max-width:440px) {
-          .biz-cards { grid-template-columns:1fr 1fr; }
-        }
       `}</style>
 
       <div className="reg-root">
         <div className="reg-card">
           <div className="reg-layout">
 
-            {/* ── LEFT ── */}
+            {/* LEFT */}
             <div className="reg-left">
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 32 }}>
-                  <Image src="/logo.jpeg" alt="SuguAI" width={48} height={48} style={{ borderRadius: 12 }} />
+                  <div style={{ width: 48, height: 48, borderRadius: 12, background: "linear-gradient(135deg, #1B2A6B, #2A9D8F)", display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontWeight: 900, fontSize: 20 }}>I</div>
                   <div>
-                    <h2 style={{ fontFamily: "'Baloo 2'", fontSize: 20, fontWeight: 800, color: "#D4AF37", margin: 0 }}>SuguAI</h2>
-                    <p style={{ fontSize: 11, color: "rgba(255,255,255,.5)" }}>Votre assistant WhatsApp</p>
+                    <h2 style={{ fontFamily: "'Baloo 2'", fontSize: 18, fontWeight: 800, color: "#2A9D8F", margin: 0 }}>Intara Sales AI</h2>
+                    <p style={{ fontSize: 11, color: "rgba(255,255,255,.5)" }}>Asisten WhatsApp Anda</p>
                   </div>
                 </div>
 
@@ -395,8 +303,8 @@ export default function RegisterPage() {
                     <div key={s.n} className={`reg-step-item ${currentStep === s.n ? "active" : currentStep > s.n ? "done" : ""}`}>
                       <div className="reg-step-bubble">{currentStep > s.n ? "✓" : s.icon}</div>
                       <div className="reg-step-label">
-                        <h4>Étape {s.n} — {s.label}</h4>
-                        <p>{s.n === 1 ? "Remplissez vos infos" : s.n === 2 ? "Code sur WhatsApp" : "Votre compte est prêt"}</p>
+                        <h4>Langkah {s.n} — {s.label}</h4>
+                        <p>{s.n === 1 ? "Isi data Anda" : s.n === 2 ? "Kode via WhatsApp" : "Akun Anda siap"}</p>
                       </div>
                     </div>
                   ))}
@@ -405,9 +313,9 @@ export default function RegisterPage() {
 
               <div style={{ borderTop: "1px solid rgba(255,255,255,.1)", paddingTop: 20, marginTop: 28 }}>
                 {[
-                  { icon: "🔒", text: "Données protégées" },
-                  { icon: "📲", text: "Fonctionne sur WhatsApp" },
-                  { icon: "🆓", text: "100% Gratuit" },
+                  { icon: "🔒", text: "Data terlindungi" },
+                  { icon: "📲", text: "Berjalan di WhatsApp" },
+                  { icon: "🆓", text: "100% Gratis" },
                 ].map((f, i) => (
                   <div className="reg-feature" key={i}>
                     <div className="reg-feature-icon">{f.icon}</div>
@@ -417,74 +325,49 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* ── RIGHT ── */}
+            {/* RIGHT */}
             <div className="reg-right">
 
               {/* STEP 1 */}
               {step === "form" && (
                 <>
-                  <div className="reg-title">Créer votre compte</div>
-                  <p className="reg-sub">C'est rapide  1 minute maximum !</p>
+                  <div className="reg-title">Buat akun Anda</div>
+                  <p className="reg-sub">Cepat — hanya butuh 1 menit!</p>
 
                   <form onSubmit={handleSendOtp}>
-
-                    {/* Name + password */}
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 18 }}>
                       <div>
-                        <label className="reg-label">Nom de votre Entreprise</label>
-                        <input
-                          required
-                          className={`reg-input${form.name ? " filled" : ""}`}
-                          placeholder="Ex:Entreprise Aminata"
-                          value={form.name}
-                          onChange={e => setForm({ ...form, name: e.target.value })}
-                        />
+                        <label className="reg-label">Nama Bisnis Anda</label>
+                        <input required className={`reg-input${form.name ? " filled" : ""}`} placeholder="Contoh: Toko Baju Anisa" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
                       </div>
                       <div>
-                        <label className="reg-label">Mot de passe secret</label>
+                        <label className="reg-label">Kata Sandi</label>
                         <div className="reg-pass-wrap">
-                          <input
-                            required type={showPass ? "text" : "password"}
-                            className={`reg-input${form.password ? " filled" : ""}`}
-                            placeholder="Minimum 6 caractères"
-                            value={form.password}
-                            onChange={e => setForm({ ...form, password: e.target.value })}
-                            minLength={6}
-                          />
-                          <button type="button" className="reg-pass-toggle" onClick={() => setShowPass(p => !p)}>
-                            {showPass ? "🙈" : "👁️"}
-                          </button>
+                          <input required type={showPass ? "text" : "password"} className={`reg-input${form.password ? " filled" : ""}`} placeholder="Minimal 6 karakter" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} minLength={6} />
+                          <button type="button" className="reg-pass-toggle" onClick={() => setShowPass(p => !p)}>{showPass ? "🙈" : "👁️"}</button>
                         </div>
                       </div>
                     </div>
 
-                    {/* Business type — 9 cards, 3 columns */}
+                    {/* Business type */}
                     <div style={{ marginBottom: 18 }}>
                       <label className="reg-label" style={{ marginBottom: 10 }}>
-                        Qu'est-ce que vous faites ?
-                        <span style={{ fontSize: 12, color: "#9CA3AF", fontWeight: 400 }}> (choisissez une option)</span>
+                        Jenis bisnis Anda?
+                        <span style={{ fontSize: 12, color: "#9CA3AF", fontWeight: 400 }}> (pilih satu)</span>
                       </label>
                       <div className="biz-cards">
                         {BUSINESS_TYPES.map(bt => (
                           <div
                             key={bt.value}
                             className={`biz-card${form.business_type === bt.value ? " selected" : ""}`}
-                            style={{
-                              borderColor: form.business_type === bt.value ? bt.color : "#E5E7EB",
-                              background:  form.business_type === bt.value ? bt.bg : "#F9FAFB",
-                              boxShadow:   form.business_type === bt.value ? `0 0 0 3px ${bt.color}22` : "none",
-                            }}
+                            style={{ borderColor: form.business_type === bt.value ? bt.color : "#E5E7EB", background: form.business_type === bt.value ? bt.bg : "#F9FAFB", boxShadow: form.business_type === bt.value ? `0 0 0 3px ${bt.color}22` : "none" }}
                             onClick={() => setForm({ ...form, business_type: bt.value })}
                           >
                             {form.business_type === bt.value && (
-                              <div style={{
-                                display: "inline-block", width: 16, height: 16, borderRadius: "50%",
-                                background: bt.color, color: "#fff", fontSize: 9,
-                                lineHeight: "16px", textAlign: "center", marginBottom: 3,
-                              }}>✓</div>
+                              <div style={{ display: "inline-block", width: 16, height: 16, borderRadius: "50%", background: bt.color, color: "#fff", fontSize: 9, lineHeight: "16px", textAlign: "center", marginBottom: 3 }}>✓</div>
                             )}
                             <span className="biz-icon">{bt.icon}</span>
-                            <h4 style={{ color: form.business_type === bt.value ? bt.color : "#1B4332" }}>{bt.label}</h4>
+                            <h4 style={{ color: form.business_type === bt.value ? bt.color : "#1B2A6B" }}>{bt.label}</h4>
                             <p>{bt.sub}</p>
                           </div>
                         ))}
@@ -493,7 +376,7 @@ export default function RegisterPage() {
 
                     {/* Phone */}
                     <div style={{ marginBottom: 6 }}>
-                      <label className="reg-label">Numéro WhatsApp</label>
+                      <label className="reg-label">Nomor WhatsApp</label>
                       <div className="reg-phone-row" style={{ position: "relative" }}>
                         <div style={{ position: "relative" }}>
                           <button type="button" className="reg-dial-btn" onClick={() => setShowDial(p => !p)}>
@@ -505,99 +388,67 @@ export default function RegisterPage() {
                             <div className="reg-dial-dropdown">
                               {COUNTRIES.map(c => (
                                 <div key={c.code} className="reg-dial-option" onClick={() => { setCountry(c); setShowDial(false); }}>
-                                  <span style={{ fontSize: 20 }}>{c.flag}</span>
-                                  {c.name}
-                                  <small>+{c.dial}</small>
+                                  <span style={{ fontSize: 20 }}>{c.flag}</span>{c.name}<small>+{c.dial}</small>
                                 </div>
                               ))}
                             </div>
                           )}
                         </div>
-                        <input
-                          required type="tel"
-                          className={`reg-input${localPhone ? " filled" : ""}`}
-                          placeholder="Ex: 70 12 34 56"
-                          value={localPhone}
-                          onChange={e => setLocalPhone(e.target.value)}
-                          style={{ flex: 1 }}
-                        />
+                        <input required type="tel" className={`reg-input${localPhone ? " filled" : ""}`} placeholder="Contoh: 81234567890" value={localPhone} onChange={e => setLocalPhone(e.target.value)} style={{ flex: 1 }} />
                       </div>
                     </div>
 
                     <div className="reg-tip">
                       <span>💬</span>
-                      <p>Entrez votre numéro WhatsApp. Vous recevrez un code de confirmation par message.</p>
+                      <p>Masukkan nomor WhatsApp Anda. Anda akan menerima kode konfirmasi via pesan.</p>
                     </div>
 
-                    <button
-                      type="submit" className="reg-btn"
-                      disabled={loading || !localPhone || !form.name || !form.password}
-                    >
-                      {loading ? "⏳ Envoi du code…" : <> Recevoir mon code WhatsApp <span>→</span></>}
+                    <button type="submit" className="reg-btn" disabled={loading || !localPhone || !form.name || !form.password}>
+                      {loading ? "⏳ Mengirim kode…" : <> Terima kode WhatsApp saya <span>→</span></>}
                     </button>
                   </form>
 
-                  <div className="reg-login">
-                    Déjà un compte ? <Link href="/login">Se connecter ici</Link>
-                  </div>
+                  <div className="reg-login">Sudah punya akun? <Link href="/login">Masuk di sini</Link></div>
                 </>
               )}
 
               {/* STEP 2 — OTP */}
               {step === "otp" && (
                 <>
-                  <div className="reg-title">📲 Code de confirmation</div>
-                  <p className="reg-sub">
-                    Regardez WhatsApp sur le <strong>{country.flag} +{country.dial} {localPhone}</strong>
-                  </p>
-
+                  <div className="reg-title">📲 Kode Konfirmasi</div>
+                  <p className="reg-sub">Cek WhatsApp di <strong>{country.flag} +{country.dial} {localPhone}</strong></p>
                   <div className="reg-tip" style={{ marginBottom: 8 }}>
                     <span>👀</span>
-                    <p>Ouvrez WhatsApp et cherchez un message de SuguAI avec votre code à 6 chiffres.</p>
+                    <p>Buka WhatsApp dan cari pesan dari Intara Sales AI dengan kode 6 digit.</p>
                   </div>
-
                   <div className="reg-otp-row">
                     {otp.map((d, i) => (
-                      <input
-                        key={i}
-                        ref={el => { otpRefs.current[i] = el; }}
-                        type="text" inputMode="numeric" maxLength={1} value={d}
+                      <input key={i} ref={el => { otpRefs.current[i] = el; }} type="text" inputMode="numeric" maxLength={1} value={d}
                         className={`reg-otp-box${d ? " filled" : ""}`}
                         onChange={e => handleOtpChange(i, e.target.value)}
                         onKeyDown={e => { if (e.key === "Backspace" && !d && i > 0) otpRefs.current[i - 1]?.focus(); }}
                       />
                     ))}
                   </div>
-
-                  <button
-                    className="reg-otp-btn"
-                    disabled={loading || otp.some(d => !d)}
-                    onClick={() => handleVerifyOtp()}
-                  >
-                    {loading ? "⏳ Vérification…" : "✅ Confirmer le code"}
+                  <button className="reg-otp-btn" disabled={loading || otp.some(d => !d)} onClick={() => handleVerifyOtp()}>
+                    {loading ? "⏳ Memverifikasi…" : "✅ Konfirmasi Kode"}
                   </button>
-
                   <div style={{ textAlign: "center", marginTop: 16, fontSize: 13, color: "#6B7280" }}>
                     {resendCooldown > 0
-                      ? `⏰ Renvoyer dans ${resendCooldown}s`
-                      : <><span>Pas reçu ? </span>
-                          <button onClick={handleSendOtp as any} style={{ background: "none", border: "none", cursor: "pointer", color: "#1B4332", fontWeight: 700, fontSize: 13, textDecoration: "underline" }}>
-                            Renvoyer le code
-                          </button>
+                      ? `⏰ Kirim ulang dalam ${resendCooldown}d`
+                      : <><span>Tidak menerima? </span>
+                          <button onClick={handleSendOtp as any} style={{ background: "none", border: "none", cursor: "pointer", color: "#1B2A6B", fontWeight: 700, fontSize: 13, textDecoration: "underline" }}>Kirim ulang kode</button>
                         </>
                     }
                   </div>
-
                   <div className="reg-tip" style={{ marginTop: 14 }}>
                     <span>🔢</span>
-                    <p>Tapez les 6 chiffres un par un. Le code est valable 5 minutes.</p>
+                    <p>Ketik 6 digit satu per satu. Kode berlaku 5 menit.</p>
                   </div>
-
                   <div style={{ textAlign: "center", marginTop: 14 }}>
-                    <button
-                      style={{ background: "none", border: "none", cursor: "pointer", color: "#6B7280", fontSize: 13 }}
-                      onClick={() => setStep("form")}
-                    >← Corriger mon numéro</button>
+                    <button style={{ background: "none", border: "none", cursor: "pointer", color: "#6B7280", fontSize: 13 }} onClick={() => setStep("form")}>
+                      ← Perbaiki nomor saya
+                    </button>
                   </div>
                 </>
               )}
@@ -606,11 +457,10 @@ export default function RegisterPage() {
               {step === "creating" && (
                 <div className="reg-creating">
                   <div className="big-emoji">{selectedType?.icon || "🚀"}</div>
-                  <h3>On prépare votre compte…</h3>
-                  <p style={{ color: "#6B7280", marginTop: 8 }}>Quelques secondes et vous êtes prêt !</p>
+                  <h3>Sedang menyiapkan akun Anda…</h3>
+                  <p style={{ color: "#6B7280", marginTop: 8 }}>Beberapa detik lagi Anda siap!</p>
                 </div>
               )}
-
             </div>
           </div>
         </div>

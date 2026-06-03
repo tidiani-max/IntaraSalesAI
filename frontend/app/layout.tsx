@@ -3,40 +3,39 @@ import "./globals.css";
 import { Toaster } from "react-hot-toast";
 
 export const metadata: Metadata = {
-  title: "SuguAI — Automatisation WhatsApp par IA",
-  description: "Maximisez vos Ventes & Améliorez votre Service client au Mali avec l'IA SuguAI",
+  title: "Intara Sales AI — Otomatisasi WhatsApp dengan AI",
+  description: "Tingkatkan Penjualan & Layanan Pelanggan Bisnis Anda dengan Intara Sales AI",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr">
+    <html lang="id">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {/* Updated to match your new premium design fonts */}
         <link
           href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Baloo+2:wght@400;600;700;800&display=swap"
           rel="stylesheet"
         />
         <style>{`
           *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-          
+
           :root {
             --bg:            #FFFFFF;
             --surface-light: #F9FAFB;
-            --primary-green: #1B4332; 
-            --dark-green:    #0d3320;
-            --sugu-gold:     #D4AF37; 
-            --sugu-gold-dark: #b8952a;
-            
-            --text-main:    #1B4332;
+            --primary-navy:  #1B2A6B;
+            --dark-navy:     #111C4E;
+            --teal:          #2A9D8F;
+            --teal-light:    #3AB5A6;
+            --teal-pale:     #E0F5F3;
+
+            --text-main:    #1B2A6B;
             --text-muted:   #6B7280;
             --border-light: #E5E7EB;
-            
-            /* Font variables updated for the new look */
+
             --font-head:    'Baloo 2', sans-serif;
             --font-body:    'Nunito', sans-serif;
-            
+
             --radius-md:    12px;
             --radius-lg:    18px;
             --radius-xl:    24px;
@@ -53,14 +52,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             overflow-x: hidden;
           }
 
-          h1, h2, h3, h4, .brand-font {
-            font-family: var(--font-head);
-          }
+          h1, h2, h3, h4, .brand-font { font-family: var(--font-head); }
 
-          /* --- REMOVE NEXT.JS INDICATOR --- */
-          nextjs-portal, 
-          [data-nextjs-static-indicator], 
-          #nxt-static-indicator, 
+          nextjs-portal,
+          [data-nextjs-static-indicator],
+          #nxt-static-indicator,
           .__next-static-indicator-wrapper {
             display: none !important;
             visibility: hidden !important;
@@ -69,23 +65,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
           ::-webkit-scrollbar { width: 8px; }
           ::-webkit-scrollbar-track { background: var(--bg); }
-          ::-webkit-scrollbar-thumb { 
-            background: #D1D5DB; 
-            border-radius: 10px; 
+          ::-webkit-scrollbar-thumb {
+            background: #D1D5DB;
+            border-radius: 10px;
             border: 2px solid var(--bg);
           }
-          ::-webkit-scrollbar-thumb:hover { background: var(--sugu-gold); }
+          ::-webkit-scrollbar-thumb:hover { background: var(--teal); }
 
-          ::selection { background: rgba(212, 175, 55, 0.2); color: var(--primary-green); }
+          ::selection { background: rgba(42,157,143,0.2); color: var(--primary-navy); }
 
-          button, input, select, textarea {
-            font-family: var(--font-body);
-          }
+          button, input, select, textarea { font-family: var(--font-body); }
 
-          /* Global Animation for page transitions */
           @keyframes slideUp {
             from { opacity: 0; transform: translateY(15px); }
-            to { opacity: 1; transform: translateY(0); }
+            to   { opacity: 1; transform: translateY(0); }
           }
         `}</style>
       </head>
@@ -104,28 +97,26 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             `,
           }}
         />
-        
         {children}
-        
         <Toaster
           position="top-right"
           toastOptions={{
             style: {
               background: '#FFFFFF',
-              color: 'var(--primary-green)',
-              border: '2px solid var(--border-light)',
+              color: '#1B2A6B',
+              border: '2px solid #E5E7EB',
               fontFamily: 'var(--font-body)',
               fontWeight: '700',
               fontSize: '14px',
               borderRadius: '18px',
-              boxShadow: '0 15px 30px -5px rgba(0, 0, 0, 0.1)',
+              boxShadow: '0 15px 30px -5px rgba(0,0,0,0.1)',
               padding: '16px 20px',
             },
-            success: { 
-              iconTheme: { primary: '#22C55E', secondary: '#FFFFFF' },
-              style: { border: '2px solid #DCFCE7' }
+            success: {
+              iconTheme: { primary: '#2A9D8F', secondary: '#FFFFFF' },
+              style: { border: '2px solid #E0F5F3' }
             },
-            error: { 
+            error: {
               iconTheme: { primary: '#EF4444', secondary: '#FFFFFF' },
               style: { border: '2px solid #FEE2E2' }
             },
