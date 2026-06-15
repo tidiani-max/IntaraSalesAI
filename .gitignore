@@ -44,3 +44,7 @@ dump.rdb
 *.ntvs*
 *.njsproj
 *.sln
+backend/venv/
+.env
+frontend/node_modules/
+frontend/.next/
