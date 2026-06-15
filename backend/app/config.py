@@ -1,12 +1,13 @@
 """
+──────────────────────────────────────────────────────────────────────────────
 app/config.py
-──────────────
+──────────────────────────────────────────────────────────────────────────────
 Application settings loaded from environment variables / .env file.
 
-CHANGES:
-  - REDIS_URL added (required for OTP, QR store, rate limiting).
-  - MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, MIDTRANS_IS_PRODUCTION added.
-  - Non-critical vars given empty string defaults so app boots even if unset.
+MIGRATION NOTE: Changed from Midtrans to Payment Bridge
+  - MIDTRANS_* → PAYMENT_BRIDGE_*
+  - Authentication changed from Server Key to Product Code + API Key
+  - Webhook signature verification changed to X-Bridge-Signature
 """
 from pydantic_settings import BaseSettings
 from functools import lru_cache
@@ -91,11 +92,13 @@ class Settings(BaseSettings):
     OTP_EVOLUTION_INSTANCE: str = ""
 
     # ===============================
-    # MIDTRANS
+    # PAYMENT BRIDGE (Replaces Midtrans)
     # ===============================
-    MIDTRANS_SERVER_KEY: str = ""       # e.g. SB-Mid-server-xxxx  (sandbox)
-    MIDTRANS_CLIENT_KEY: str = ""       # e.g. SB-Mid-client-xxxx  (sandbox)
-    MIDTRANS_IS_PRODUCTION: bool = False  # False = sandbox, True = production
+    PAYMENT_BRIDGE_API_URL: str = "https://paymentbridge.intaraai.com"
+    PAYMENT_BRIDGE_PRODUCT_CODE: str = ""      # Provided by Payment Bridge
+    PAYMENT_BRIDGE_API_KEY: str = ""           # Provided by Payment Bridge
+    PAYMENT_BRIDGE_WEBHOOK_SECRET: bytes = b""  # Webhook signature verification key
+    PAYMENT_BRIDGE_GATEWAY_ID: str = ""        # Your gateway ID from Payment Bridge
 
     # ===============================
     # SUBSCRIPTION
@@ -114,6 +117,12 @@ class Settings(BaseSettings):
         env_file = ".env"
         case_sensitive = True
         extra = "ignore"
+
+    def __init__(self, **data):
+        super().__init__(**data)
+        # Convert PAYMENT_BRIDGE_WEBHOOK_SECRET to bytes if it's a string
+        if isinstance(self.PAYMENT_BRIDGE_WEBHOOK_SECRET, str):
+            self.PAYMENT_BRIDGE_WEBHOOK_SECRET = self.PAYMENT_BRIDGE_WEBHOOK_SECRET.encode()
 
 
 @lru_cache()

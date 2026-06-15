@@ -6,9 +6,10 @@ Changes:
   - customer_language default corrected to "indonesian"
   - Added subscription fields: trial_ends_at, subscription_status,
     subscription_expires_at, midtrans_order_id
+  - Subscription/audit timestamps are now timezone-aware (UTC)
 """
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import String, DateTime, Text, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
@@ -94,14 +95,22 @@ class Business(Base):
     reminder_24h_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     reminder_1h_enabled:  Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
-    trial_ends_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
-    subscription_expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    # NOTE: timezone=True so these compare correctly against
+    # datetime.now(timezone.utc) used throughout subscription.py
+    trial_ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    subscription_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
     # Last Midtrans order_id so we can track payment status
     midtrans_order_id: Mapped[str] = mapped_column(String(255), nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
 # ── Relationships ─────────────────────────────────────────────────────────
     products:       Mapped[list["Product"]]          = relationship("Product",          back_populates="business", cascade="all, delete-orphan")
     customers:      Mapped[list["Customer"]]         = relationship("Customer",         back_populates="business", cascade="all, delete-orphan")

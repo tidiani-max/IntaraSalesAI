@@ -70,7 +70,6 @@ function logoKey(id: string | null) { return id ? `intara_logo_${id}` : "intara_
 === FILE: ./frontend/app/dashboard/promotions/page.tsx ===
 const G    = "#1B4332";
 const GOLD = "#D4AF37";
-const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
 function isExpired(expires_at: string | null): boolean {
 function getYouTubeId(url: string): string | null {
 function getVimeoId(url: string): string | null {
@@ -80,6 +79,7 @@ function getEmbedUrl(url: string): string | null {
 function VideoPlayer({ url, style }: { url: string; style?: React.CSSProperties }) {
 function CustomerPicker({ customers, selected, onChange }: {
 function MessagePreview({ message, product, discount, imageUrl, videoUrl }: {
+function VideoThumbnail({ url }: { url: string }) {
 
 === FILE: ./frontend/app/dashboard/conversations/page.tsx ===
 const STATE_LABEL: Record<string, string> = {
@@ -105,12 +105,12 @@ const C = {
 interface OrderVocab {
 function getVocab(type: BusinessType | null): OrderVocab {
 function isPaid(order: Order): boolean {
-const FULFILLMENT_STATUS: Record<string, { label: string; color: string; bg: string; border: string }> = {
-const FULFILLMENT_OPTIONS = ["processing","shipped","delivered","cancelled"] as const;
 function formatPhone(raw: string | null | undefined): string {
 function timeAgo(date: string): string {
 const STATUS_PRINT: Record<string,string> = {
 function buildReceiptHtml(order: Order, business: Business, vocab: OrderVocab, logoDataUrl?: string): string {
+function openReceipt(order: Order, business: Business, vocab: OrderVocab, logoDataUrl?: string) {
+function LogoUploader({ current, onLogo }: { current?: string; onLogo: (url: string) => void }) {
 
 === FILE: ./frontend/app/dashboard/account/page.tsx ===
 const BUSINESS_TYPE_LABELS: Record<string, string> = {
@@ -212,6 +212,18 @@ export default nextConfig;
 === FILE: ./backend/migrations/env.py ===
 def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
+
+=== FILE: ./backend/migrations/versions/f9d34519bbc6_alter_business_timestamps_timezone.py ===
+def upgrade():
+def downgrade():
+
+=== FILE: ./backend/migrations/versions/a1b2c3d4e5f6_sync_schema_with_models.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
+=== FILE: ./backend/migrations/versions/b2c3d4e5f6a7_sync_remaining_schema.py ===
+def upgrade() -> None:
+def downgrade() -> None:
 
 === FILE: ./backend/migrations/versions/6839fd1cbf7c_initial_schema.py ===
 def upgrade() -> None:
@@ -348,15 +360,16 @@ class SendOTPRequest(BaseModel):
 class VerifyOTPRequest(BaseModel):
 
 === FILE: ./backend/app/routes/subscription.py ===
-def _midtrans_auth() -> str:
+def _payment_bridge_headers() -> dict:
 def _make_order_id(business_id) -> str:
-def _signature_key(order_id: str, status_code: str, gross_amount: str) -> str:
+def _verify_bridge_signature(payload: bytes, signature_header: str) -> bool:
 class CreateTransactionResponse(BaseModel):
 
 === FILE: ./backend/app/routes/webhook.py ===
 def _headers() -> dict:
 def normalize_jid(raw: str) -> str:
 def _extract_qr(data: dict) -> str | None:
+def _is_filler(text: str) -> bool:
 
 === FILE: ./backend/app/routes/onboarding.py ===
 
@@ -448,6 +461,10 @@ def _parse_scheduled_at(tanggal_str: str | None) -> datetime | None:
 def _update_collected_data(existing_raw: str | None, updates: dict) -> str:
 def _build_photo_caption(product: dict) -> str:
 def _build_no_photo_message(product: dict) -> str:
+def _is_greeting(t: str) -> bool:
+def _personalized_greeting(business: Business, conversation: Conversation, cd: dict) -> str:
+def _format_price_line(p: dict, promo: dict | None) -> str:
+def _find_product_in_text(query: str, products: list) -> dict | None:
 
 === FILE: ./backend/app/services/ocr_service.py ===
 def extract_text_from_image(image_bytes: bytes) -> str:

@@ -5,31 +5,9 @@ import { authApi, subscriptionApi } from "@/lib/api";
 import { Business, BusinessType, SubscriptionInfo } from "@/types";
 import toast from "react-hot-toast";
 
-declare global {
-  interface Window {
-    snap?: {
-      pay: (token: string, options: {
-        onSuccess: (result: any) => void;
-        onPending: (result: any) => void;
-        onError:   (result: any) => void;
-        onClose:   () => void;
-      }) => void;
-    };
-  }
-}
 
-// ── Midtrans Snap loader ───────────────────────────────────────────────────────
-function loadSnapScript(clientKey: string) {
-  if (document.getElementById("midtrans-snap-script")) return;
-  const s  = document.createElement("script");
-  s.id     = "midtrans-snap-script";
-  s.src = process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION === "true"
-  ? "https://app.midtrans.com/snap/snap.js"
-  : "https://app.sandbox.midtrans.com/snap/snap.js";
-  s.setAttribute("data-client-key", clientKey);
-  s.async  = true;
-  document.body.appendChild(s);
-}
+
+
 
 // ── Shared UI helpers ─────────────────────────────────────────────────────────
 const TONE_OPTIONS = [
@@ -140,30 +118,22 @@ function SubscriptionCard() {
     }
   }, [load, searchParams]);
 
-  const handlePay = async () => {
-    setPaying(true);
-    try {
-      const r = await subscriptionApi.createTransaction();
-      const { snap_token, client_key } = r.data;
-      loadSnapScript(client_key);
-      await new Promise(res => setTimeout(res, 800));
-      if (!window.snap) {
-        toast.error("Midtrans Snap belum siap. Refresh dan coba lagi.");
-        setPaying(false);
-        return;
-      }
-      window.snap.pay(snap_token, {
-        onSuccess: () => { toast.success("✅ Pembayaran berhasil!"); load(); },
-        onPending: () => { toast("⏳ Pembayaran menunggu konfirmasi."); load(); },
-        onError:   () => { toast.error("❌ Pembayaran gagal. Coba lagi."); },
-        onClose:   () => {},
-      });
-    } catch (e: any) {
-      toast.error(e?.response?.data?.detail || "Gagal membuat transaksi.");
-    } finally {
-      setPaying(false);
+   const handlePay = async () => {
+  setPaying(true);
+  try {
+    const r = await subscriptionApi.createTransaction();
+    const { payment_url } = r.data;
+    if (!payment_url) {
+      toast.error("Tidak mendapat URL pembayaran. Coba lagi.");
+      return;
     }
-  };
+    window.location.href = payment_url;
+  } catch (e: any) {
+    toast.error(e?.response?.data?.detail || "Gagal membuat transaksi.");
+  } finally {
+    setPaying(false);
+  }
+};
 
   if (!info) return null;
 
@@ -287,7 +257,7 @@ function SubscriptionCard() {
       )}
 
       <p style={{ fontSize: 12, color: "#6B7280", textAlign: "center", marginTop: 12 }}>
-        Pembayaran aman via Midtrans • Transfer Bank, GoPay, OVO, Kartu Kredit, dll.
+        Pembayaran aman via Payment Bridge • Transfer Bank, GoPay, OVO, Kartu Kredit, dll.
       </p>
     </Card>
   );
