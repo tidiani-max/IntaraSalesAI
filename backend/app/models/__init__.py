@@ -7,6 +7,8 @@ from app.models.conversation import Conversation
 from app.models.message import Message
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.promotion import Promotion
+from app.models.customer_document import CustomerDocument, DocumentType
+from app.models.password_reset import PasswordReset
 
 __all__ = [
     "Business", "BusinessType", "BusinessStatus",
@@ -16,6 +18,7 @@ __all__ = [
     "Conversation",
     "Message",
     "Appointment", "AppointmentStatus",
-    "Promotion", 
-
+    "Promotion",
+    "CustomerDocument", "DocumentType",
+    "PasswordReset",
 ]
