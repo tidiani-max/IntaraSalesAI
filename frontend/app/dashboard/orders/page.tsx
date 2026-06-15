@@ -88,15 +88,6 @@ function isPaid(order: Order): boolean {
   return order.status === "paid" || !!order.payment_verified_at || ["processing","shipped","delivered"].includes(order.status);
 }
 
-const FULFILLMENT_STATUS: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  pending_payment: { label: "⏳ Menunggu",    color: "#92400E", bg: "#FFFBEB", border: "#FDE68A" },
-  paid:            { label: "⏳ Menunggu",    color: "#92400E", bg: "#FFFBEB", border: "#FDE68A" },
-  processing:      { label: "🔧 Diproses",    color: "#1E40AF", bg: "#EFF6FF", border: "#BFDBFE" },
-  shipped:         { label: "🚚 Dikirim",     color: "#6D28D9", bg: "#F5F3FF", border: "#C4B5FD" },
-  delivered:       { label: "📦 Terkirim",    color: "#065F46", bg: "#ECFDF5", border: "#6EE7B7" },
-  cancelled:       { label: "❌ Dibatalkan",  color: "#991B1B", bg: "#FEF2F2", border: "#FECACA" },
-};
-const FULFILLMENT_OPTIONS = ["processing","shipped","delivered","cancelled"] as const;
 
 function formatPhone(raw: string | null | undefined): string {
   if (!raw) return "—";
