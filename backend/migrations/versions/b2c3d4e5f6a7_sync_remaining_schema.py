@@ -18,12 +18,16 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     conn = op.get_bind()
 
-    # ── Add missing enum values ───────────────────────────────────────────
+    existing_types = {row[0] for row in conn.execute(sa.text(
+        "SELECT typname FROM pg_type WHERE typcategory='E'"
+    ))}
+
+    # ── Create missing enum types first ───────────────────────────────────
+    if 'subscriptionstatus' not in existing_types:
+        conn.execute(sa.text("CREATE TYPE subscriptionstatus AS ENUM ('trial','active','expired','suspended')"))
+
+    # ── Add missing enum values to existing types ─────────────────────────
     conn.execute(sa.text("ALTER TYPE businesstype ADD VALUE IF NOT EXISTS 'travel_packages'"))
-    conn.execute(sa.text("ALTER TYPE subscriptionstatus ADD VALUE IF NOT EXISTS 'trial'"))
-    conn.execute(sa.text("ALTER TYPE subscriptionstatus ADD VALUE IF NOT EXISTS 'active'"))
-    conn.execute(sa.text("ALTER TYPE subscriptionstatus ADD VALUE IF NOT EXISTS 'expired'"))
-    conn.execute(sa.text("ALTER TYPE subscriptionstatus ADD VALUE IF NOT EXISTS 'suspended'"))
     conn.execute(sa.text("ALTER TYPE conversationstate ADD VALUE IF NOT EXISTS 'consultation'"))
     conn.execute(sa.text("ALTER TYPE conversationstate ADD VALUE IF NOT EXISTS 'package_selected'"))
     conn.execute(sa.text("ALTER TYPE conversationstate ADD VALUE IF NOT EXISTS 'registrant_info'"))
@@ -33,32 +37,25 @@ def upgrade() -> None:
     conn.execute(sa.text("ALTER TYPE conversationstate ADD VALUE IF NOT EXISTS 'human_verification'"))
     conn.execute(sa.text("ALTER TYPE orderstatus ADD VALUE IF NOT EXISTS 'dp_paid'"))
 
-    # ── Create missing subscriptionstatus enum if not exists ─────────────
-    existing_types = {row[0] for row in conn.execute(sa.text(
-        "SELECT typname FROM pg_type WHERE typcategory='E'"
-    ))}
-    if 'subscriptionstatus' not in existing_types:
-        conn.execute(sa.text("CREATE TYPE subscriptionstatus AS ENUM ('trial','active','expired','suspended')"))
-
-    # ── businesses: fix subscription_status column type ──────────────────
-    # We added it as VARCHAR earlier, need to check and fix
+    # ── businesses: fix subscription_status column type ───────────────────
     biz_cols = {row[0]: row[1] for row in conn.execute(sa.text(
         "SELECT column_name, data_type FROM information_schema.columns WHERE table_name='businesses'"
     ))}
     if biz_cols.get('subscription_status') == 'character varying':
         conn.execute(sa.text("ALTER TABLE businesses ALTER COLUMN subscription_status DROP DEFAULT"))
+        conn.execute(sa.text("UPDATE businesses SET subscription_status = 'trial' WHERE subscription_status IS NULL OR subscription_status = ''"))
         conn.execute(sa.text("ALTER TABLE businesses ALTER COLUMN subscription_status TYPE subscriptionstatus USING subscription_status::subscriptionstatus"))
         conn.execute(sa.text("ALTER TABLE businesses ALTER COLUMN subscription_status SET NOT NULL"))
         conn.execute(sa.text("ALTER TABLE businesses ALTER COLUMN subscription_status SET DEFAULT 'trial'::subscriptionstatus"))
 
-    # ── conversations: add missing columns ───────────────────────────────
+    # ── conversations: add missing columns ────────────────────────────────
     conv_cols = {row[0] for row in conn.execute(sa.text(
         "SELECT column_name FROM information_schema.columns WHERE table_name='conversations'"
     ))}
     if 'collected_data' not in conv_cols:
         conn.execute(sa.text("ALTER TABLE conversations ADD COLUMN collected_data TEXT"))
 
-    # ── products: add missing columns ────────────────────────────────────
+    # ── products: add missing columns ─────────────────────────────────────
     prod_cols = {row[0] for row in conn.execute(sa.text(
         "SELECT column_name FROM information_schema.columns WHERE table_name='products'"
     ))}
@@ -82,7 +79,7 @@ def upgrade() -> None:
         if col not in prod_cols:
             conn.execute(sa.text(f"ALTER TABLE products ADD COLUMN {col} {coltype}"))
 
-    # ── promotions: add missing columns ──────────────────────────────────
+    # ── promotions: add missing columns ───────────────────────────────────
     promo_cols = {row[0] for row in conn.execute(sa.text(
         "SELECT column_name FROM information_schema.columns WHERE table_name='promotions'"
     ))}
@@ -99,7 +96,6 @@ def upgrade() -> None:
         'customer_name': 'VARCHAR(255)',
         'customer_phone': 'VARCHAR(50)',
         'delivery_address': 'TEXT',
-        'customer_language': "VARCHAR(20) DEFAULT 'indonesian'",
         'dp_amount': 'NUMERIC(12,2)',
         'dp_paid_at': 'TIMESTAMP',
         'dp_screenshot_url': 'TEXT',
@@ -109,6 +105,8 @@ def upgrade() -> None:
     for col, coltype in missing_order_cols.items():
         if col not in order_cols:
             conn.execute(sa.text(f"ALTER TABLE orders ADD COLUMN {col} {coltype}"))
+    if 'customer_language' not in order_cols:
+        conn.execute(sa.text("ALTER TABLE orders ADD COLUMN customer_language VARCHAR(20) DEFAULT 'indonesian'"))
 
 
 def downgrade() -> None:
