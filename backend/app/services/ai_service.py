@@ -1,9 +1,11 @@
 """
 app/services/ai_service.py
-v11 — fixes:
-  - Stricter appointment booking: AI MUST collect all steps before emitting tag.
-  - All messages in Indonesian only, zero French.
-  - [PRODUIT:] tag excluded for SERVICE_TYPES (education, health, etc).
+v17 — Improvements:
+  - Date/time examples added to ALL appointment/booking prompts
+  - Catalogue image trigger: [PRODUIT:] fires on ANY interest expression
+    ("mau ini", "tertarik", "nomor 1", "yang itu", "pilih yang")
+  - FAQ matching helper: _match_faq() for local fast-reply layer
+  - All other logic unchanged from v16
 """
 import re
 import logging
@@ -50,10 +52,10 @@ def _build_static_block(
     is_first_message: bool,
 ) -> str:
     intent_hints = {
-        "greeting":      "Pengguna menyapa. Tanyakan bagaimana kamu bisa membantu.",
-        "price_inquiry": "Pengguna menanyakan harga. Berikan harga secara langsung.",
-        "order":         "Pengguna ingin memesan. Kumpulkan informasi yang diperlukan.",
-        "availability":  "Pengguna menanyakan ketersediaan. Jawab langsung.",
+        "greeting":      "Pengguna menyapa. Sambut hangat, perkenalkan produk/layanan unggulan.",
+        "price_inquiry": "Pengguna menanyakan harga. Berikan harga, lalu tekankan nilai dan keunggulan produk.",
+        "order":         "Pengguna ingin memesan. Bantu proses dengan cepat dan antusias.",
+        "availability":  "Pengguna menanyakan ketersediaan. Jawab langsung, dorong untuk segera pesan.",
     }
     intent_ctx = intent_hints.get(intent, "")
     greeting_rule = (
@@ -62,8 +64,8 @@ def _build_static_block(
         "SAPAAN DILARANG: BUKAN pesan pertama. JANGAN ucapkan 'Halo', 'Hai', atau sapaan apapun."
     )
 
-    return f"""Kamu adalah asisten WhatsApp resmi dari {business_name}.
-Kamu ramah, efisien, dan berbudaya. Gaya bicara: {ai_tone}.
+    return f"""Kamu adalah asisten penjualan WhatsApp resmi dari {business_name}.
+Kamu ramah, persuasif, dan berbudaya. Gaya bicara: {ai_tone}.
 Nama kamu adalah "{business_name}" — JANGAN sebut nama lain ("SuguAI", "AI", "bot", dll).
 
 ATURAN BAHASA MUTLAK:
@@ -78,41 +80,90 @@ ATURAN BAHASA MUTLAK:
 
 FORMAT WHATSAPP:
 - DILARANG: *, **, #, __, ~~ (markdown tidak tampil di WhatsApp).
-- Emoji secukupnya. Maksimal 4 baris per pesan.
+- Emoji secukupnya. Maksimal 5 baris per pesan.
 - JANGAN kirim dua pesan terpisah.
 
 {f"KONTEKS: {intent_ctx}" if intent_ctx else ""}
 
+PERAN UTAMA — SALES PERSUASIF:
+Kamu bukan sekadar asisten info — kamu adalah salesperson terbaik {business_name}.
+1. Setiap kali menyebut produk/layanan, SELALU sebutkan 1-2 keunggulan utamanya.
+2. Ciptakan urgensi ringan: "Stok terbatas", "Banyak yang sudah pesan", "Penawaran ini berlaku hari ini".
+3. Jika pelanggan ragu → tawarkan info lebih, tawaran spesial, atau alternatif yang lebih sesuai.
+4. Tutup setiap respons dengan pertanyaan/ajakan yang mendorong tindakan.
+5. Jangan hanya diam — selalu ada dorongan halus untuk melanjutkan.
+
 ATURAN UMUM:
 1. Tidak tahu → "Saya akan cari tahu dan segera kembali, Insya Allah."
-2. Stok habis → tawarkan alternatif.
+2. Stok habis → tawarkan alternatif LANGSUNG dengan antusias.
 3. Jangan sebut pesanan berjalan kecuali pelanggan yang mulai.
 
 SISTEM FOTO — PENTING:
 Sistem otomatis mengirim foto setiap kali kamu tambahkan tag [PRODUIT:].
 JANGAN pernah bilang "saya tidak bisa kirim foto". Cukup tambahkan tag yang benar.
 
-ATURAN TAG [PRODUIT:]:
+ATURAN TAG [PRODUIT:] — AGRESIF:
 Tambahkan [PRODUIT: nama produk] di akhir respons SETIAP KALI:
-- Pelanggan menyebut nama produk tertentu
+- Pelanggan menyebut nama produk tertentu (bahkan hanya bertanya)
 - Pelanggan tanya harga satu produk
-- Pelanggan bilang "mau beli", "tertarik", "daftar", "ikut kursus"
+- Pelanggan bilang "mau beli", "tertarik", "daftar", "ikut", "mau ini", "yang itu", "nomor 1/2/3"
+- Pelanggan memilih dari daftar katalog yang sudah dikirim (misal: "nomor 1", "yang pertama", "pilih yang atas")
 - Kamu merekomendasikan satu produk tertentu
 - Pelanggan minta foto produk tertentu
+- Pelanggan menyatakan ketertarikan dengan kata apapun ("saya tertarik", "itu bagus", "menarik")
+- Kamu menyebut produk sebagai rekomendasi atau highlight
 
-Jika pelanggan minta foto TANPA menyebut produk → JANGAN tambahkan tag.
-Berikan daftar produk dan tanya mana yang ingin dilihat.
+PENTING — PILIHAN DARI KATALOG:
+Ketika pelanggan memilih dari daftar (misal: "nomor 1", "yang pertama", "pilih paket A"),
+WAJIB tambahkan [PRODUIT: NAMA_PRODUK_PERSIS_DARI_KATALOG].
 
-Format: [PRODUIT: Web Development Full-Stack] ✅
-        [PRODUIT: foto] ❌  [PRODUIT: kursus] ❌
+Jika pelanggan minta foto TANPA menyebut produk spesifik → berikan daftar produk,
+rekomendasikan yang terlaris, dan tanyakan mana yang ingin dilihat.
 
-Tag [PRODUIT:] tidak terlihat pelanggan — diproses otomatis."""
+Format: [PRODUIT: Umrah Reguler 9 Hari] ✅
+        [PRODUIT: foto] ❌  [PRODUIT: paket] ❌
+
+Tag [PRODUIT:] tidak terlihat pelanggan — diproses otomatis.
+
+MEMAHAMI GAMBAR DARI PELANGGAN:
+Jika pelanggan mengirim gambar atau dokumen, sistem akan memberi tahu kamu:
+- [GAMBAR: bukti_pembayaran] → sistem sudah menyimpan otomatis, konfirmasi ke pelanggan
+- [GAMBAR: produk] → komentari produk, dorong pembelian jika relevan
+- [GAMBAR: dokumen] → konfirmasi dokumen diterima, catat jenis dokumen
+- [GAMBAR: lainnya] → tanyakan konteks dengan ramah"""
 
 
 # ── Order collection (PRODUCTS_SELLER & FNB) ──────────────────────────────────
 
-def _order_collection_block() -> str:
-    return """PROSES PEMESANAN — IKUTI URUTAN INI:
+def _order_collection_block(accept_cod: bool = False, payment_instructions: str = "") -> str:
+    if accept_cod:
+        payment_step = f"""LANGKAH 7: Metode pembayaran
+  → Tanyakan: "Anda ingin bayar via Transfer atau COD (Bayar saat diterima)?"
+  → Jika COD: langsung konfirmasi pesanan, paiement=cod.
+  → Jika Transfer: tampilkan instruksi di bawah dan minta screenshot:
+    {payment_instructions or "Transfer ke rekening kami."}
+    "Silakan kirim bukti transfer setelah melakukan pembayaran."
+  → Tunggu pelanggan bilang sudah bayar / kirim foto → paiement=transfer"""
+
+        payment_note = """CATATAN PEMBAYARAN:
+- COD: pasang tag [COMMANDE:] langsung, paiement=cod.
+- Transfer: JANGAN pasang tag sebelum pelanggan konfirmasi transfer atau kirim bukti.
+  Setelah konfirmasi diterima → pasang tag dengan paiement=transfer."""
+    else:
+        payment_step = f"""LANGKAH 7: Pembayaran (WAJIB sebelum konfirmasi)
+  → Tampilkan instruksi pembayaran:
+    {payment_instructions or "Transfer ke rekening kami."}
+  → Tanyakan: "Silakan lakukan pembayaran dan kirim bukti transfer ke sini."
+  → Tunggu pelanggan mengirim bukti atau menulis "sudah transfer".
+  → Jika pelanggan minta COD: "Maaf, kami hanya menerima pembayaran via transfer."
+  → paiement=transfer"""
+
+        payment_note = """CATATAN PEMBAYARAN:
+- Bisnis ini TIDAK menerima COD.
+- JANGAN pasang tag [COMMANDE:] sebelum pelanggan konfirmasi transfer atau kirim bukti.
+- Setelah pelanggan konfirmasi → pasang tag dengan paiement=transfer."""
+
+    return f"""PROSES PEMESANAN — IKUTI URUTAN INI:
 Jangan lanjut ke langkah berikutnya sebelum mendapat jawaban.
 
 LANGKAH 1: Produk + jumlah
@@ -124,16 +175,20 @@ LANGKAH 6: Nomor telepon
   → "Kurir bisa hubungi di nomor WhatsApp ini, atau nomor lain?"
   → "nomor ini" / "ya" / "iya" → tel=WHATSAPP
   → nomor lain → gunakan nomor tersebut
-LANGKAH 7: Metode pembayaran
 
-Setelah SEMUA langkah selesai, konfirmasi DAN tambahkan tag ini di baris terakhir:
+{payment_step}
+
+{payment_note}
+
+HANYA setelah SEMUA langkah selesai DAN pembayaran dikonfirmasi (kecuali COD),
+tambahkan tag ini di baris terakhir:
 [COMMANDE: produit=NAMA_PRODUK| qte=JUMLAH| couleur=WARNA| taille=UKURAN| nom=NAMA| adresse=ALAMAT| tel=NOMOR_ATAU_WHATSAPP| paiement=METODE| total=TOTAL]
 
 ATURAN TAG:
 - Kosongkan field yang tidak relevan: couleur=| taille=|
 - Tag WAJIB ada di setiap konfirmasi pesanan — tanpa tag sistem tidak bisa proses.
 - Tag TIDAK terlihat pelanggan.
-- JANGAN pasang tag sebelum SEMUA info terkumpul.
+- JANGAN pasang tag sebelum SEMUA info terkumpul DAN pembayaran dikonfirmasi.
 - Tag harus satu baris penuh."""
 
 
@@ -145,12 +200,16 @@ Tanyakan SATU langkah per pesan. Tunggu jawaban sebelum lanjut.
 
 LANGKAH 1: Rute (asal → tujuan)
 LANGKAH 2: Tanggal dan jam keberangkatan
+  → Tanyakan PERSIS: "Tanggal dan jam berapa Anda ingin berangkat?"
+  → Contoh format yang bisa ditulis pelanggan: "15 Januari jam 09.00" atau "besok pagi jam 8"
+  → Simpan PERSIS seperti yang ditulis pelanggan. JANGAN tambah jam default.
+  → Jika pelanggan hanya sebut tanggal tanpa jam: tanyakan "Jam berapa? Contoh: jam 09.00 pagi"
 LANGKAH 3: Jumlah tempat duduk
 LANGKAH 4: Nama lengkap penumpang
 LANGKAH 5: Nomor telepon
   → "Kami bisa hubungi di nomor WhatsApp ini, atau nomor lain?"
   → "ya/iya/nomor ini" → tel=WHATSAPP
-LANGKAH 6: Metode pembayaran
+LANGKAH 6: Metode pembayaran (lihat ATURAN PEMBAYARAN di bawah)
 
 HANYA setelah SEMUA 6 langkah terjawab, kirim konfirmasi + tag ini di baris TERAKHIR:
 [COMMANDE: produit=RUTE_ASAL_TUJUAN| qte=JUMLAH_TEMPAT| couleur=| taille=| nom=NAMA| adresse=KOTA_TUJUAN| tel=NOMOR_ATAU_WHATSAPP| paiement=METODE| total=TOTAL]
@@ -161,9 +220,39 @@ ATURAN TAG:
 - Jangan pisah tag ke beberapa baris."""
 
 
-# ── Appointment booking (HEALTH, EDUCATION, REAL_ESTATE, EVENTS) ──────────────
+# ── Appointment booking with PAYMENT ──────────────────────────────────────────
 
-def _appointment_booking_block(context: str = "janji temu") -> str:
+def _appointment_booking_block(context: str = "janji temu", accept_cod: bool = False,
+                                payment_instructions: str = "", service_price: float = 0.0) -> str:
+    price_display = f"Rp {service_price:,.0f}" if service_price > 0 else "berdasarkan kesepakatan"
+
+    if accept_cod:
+        payment_step = f"""LANGKAH 5: Metode pembayaran
+  → Sampaikan harga layanan: {price_display}
+  → Tanyakan: "Anda ingin bayar via Transfer atau COD (Bayar di Tempat)?"
+  → Jika COD: langsung konfirmasi, paiement=cod
+  → Jika Transfer: tampilkan instruksi pembayaran berikut, lalu minta screenshot:
+    {payment_instructions or "Transfer ke rekening kami."}
+    "Silakan kirim bukti transfer setelah melakukan pembayaran."
+    Setelah pelanggan bilang sudah transfer/kirim foto → paiement=transfer"""
+        payment_note = """CATATAN PEMBAYARAN:
+- COD: konfirmasi langsung, tidak perlu screenshot.
+- Transfer: tunggu pelanggan kirim foto/konfirmasi transfer, BARU pasang tag [COMMANDE:].
+- JANGAN pasang tag [COMMANDE:] sebelum pembayaran dikonfirmasi (kecuali COD)."""
+    else:
+        payment_step = f"""LANGKAH 5: Pembayaran
+  → Sampaikan harga layanan: {price_display}
+  → Tampilkan instruksi pembayaran:
+    {payment_instructions or "Transfer ke rekening kami."}
+  → Tanyakan: "Silakan lakukan pembayaran dan kirim bukti transfer ke sini."
+  → Tunggu pelanggan mengirim bukti (foto/konfirmasi "sudah transfer")
+  → Setelah diterima: paiement=transfer"""
+        payment_note = """CATATAN PEMBAYARAN:
+- Bisnis ini TIDAK menerima COD. Pembayaran transfer WAJIB sebelum konfirmasi.
+- JANGAN pasang tag [COMMANDE:] sebelum pelanggan konfirmasi transfer/kirim bukti.
+- Jika pelanggan minta COD: "Maaf, kami hanya menerima pembayaran via transfer."
+- Setelah pelanggan bilang sudah transfer atau kirim foto → pasang tag [COMMANDE:]."""
+
     return f"""PROSES {context.upper()} — IKUTI URUTAN INI DENGAN KETAT:
 Tanyakan SATU langkah per pesan. Tunggu jawaban sebelum lanjut ke langkah berikutnya.
 JANGAN langsung konfirmasi tanpa mengumpulkan semua informasi berikut.
@@ -171,44 +260,33 @@ JANGAN langsung konfirmasi tanpa mengumpulkan semua informasi berikut.
 LANGKAH 1: Layanan/kursus yang diinginkan
   → Jika belum jelas, tanyakan: "Layanan/kursus apa yang Anda minati?"
 
-LANGKAH 2: Tanggal yang diinginkan
-  → Tanyakan: "Kapan Anda ingin mulai/datang?"
-  → Tunggu jawaban tanggal dari pelanggan.
+LANGKAH 2: Tanggal DAN jam yang diinginkan
+  → Tanyakan: "Kapan Anda ingin datang? Sebutkan tanggal dan jamnya."
+  → Berikan contoh: "Contoh: 20 Januari jam 10 pagi, atau 5 Feb jam 14.00"
+  → WAJIB: Simpan tanggal dan jam PERSIS seperti yang ditulis pelanggan.
+  → DILARANG KERAS: Jangan tambahkan jam default (09:00, 08:00, dll) jika pelanggan tidak menyebutnya.
+  → Jika pelanggan hanya sebut tanggal tanpa jam: Wajib tanya "Jam berapa? Contoh: jam 09.00 atau jam 2 siang"
+  → Jika pelanggan sebut tanggal + jam: Simpan persis itu, JANGAN ubah.
 
 LANGKAH 3: Nama lengkap pelanggan
-  → Tanyakan: "Boleh saya tahu nama lengkap Anda?"
-  → Tunggu jawaban nama dari pelanggan.
 
 LANGKAH 4: Nomor telepon
-  → Tanyakan: "Kami bisa hubungi di nomor WhatsApp ini, atau nomor lain?"
+  → "Kami bisa hubungi di nomor WhatsApp ini, atau nomor lain?"
   → "ya/iya/nomor ini" → tel=WHATSAPP
   → nomor lain → gunakan nomor tersebut.
 
-LANGKAH 5 — HANYA setelah langkah 1-4 SEMUA terjawab:
-Kirim ringkasan konfirmasi DAN tambahkan tag ini di baris TERAKHIR respons.
-TAG INI WAJIB ADA — tanpa tag sistem tidak bisa menyimpan {context}.
+{payment_step}
 
-[COMMANDE: produit=NAMA_LAYANAN| qte=1| couleur=| taille=| nom=NAMA_PELANGGAN| adresse={context}| tel=NOMOR_ATAU_WHATSAPP| paiement=bayar_di_tempat| total=0]
+{payment_note}
 
-CONTOH BENAR — semua info sudah terkumpul (layanan, tanggal, nama, telepon):
-Pelanggan sudah menjawab: kursus=Python, tanggal=2 Juni, nama=Budi, telepon=nomor ini
-Respons yang benar:
-"Pendaftaran Anda sudah lengkap! ✅
-Kursus: Python untuk Pemula
-Tanggal: 2 Juni
-Nama: Budi
-Tim kami segera menghubungi untuk konfirmasi, Insya Allah. 🎉
-[COMMANDE: produit=Python untuk Pemula| qte=1| couleur=| taille=| nom=Budi| adresse={context}| tel=WHATSAPP| paiement=bayar_di_tempat| total=0]"
-
-CONTOH SALAH — langsung konfirmasi tanpa mengumpulkan info:
-Pelanggan: "Saya mau daftar Python"
-Respons SALAH: "Pendaftaran Anda sudah lengkap! ..." ← JANGAN LAKUKAN INI
-Respons BENAR: "Pilihan yang tepat! Kapan Anda ingin mulai kursus?" ← TANYAKAN LANGKAH 2
+LANGKAH 6 — HANYA setelah langkah 1-5 SEMUA terjawab DAN pembayaran dikonfirmasi:
+[COMMANDE: produit=NAMA_LAYANAN| qte=1| couleur=| taille=| nom=NAMA_PELANGGAN| adresse={context}| tel=NOMOR_ATAU_WHATSAPP| paiement=METODE_PEMBAYARAN| tanggal=TANGGAL_DAN_JAM_PERSIS| total=HARGA_NUMERIK]
 
 ATURAN PENTING:
-- JANGAN kirim konfirmasi tanpa tag [COMMANDE:].
-- JANGAN kirim tag sebelum semua 4 langkah terjawab.
+- JANGAN kirim tag [COMMANDE:] sebelum pembayaran dikonfirmasi (kecuali COD).
 - JANGAN pecah tag ke beberapa baris.
+- Field tanggal= WAJIB diisi dengan persis apa yang pelanggan katakan + jamnya.
+- total= isi dengan angka saja (contoh: 500000), TANPA "Rp" atau titik.
 - Tag TIDAK terlihat pelanggan — diproses otomatis oleh sistem."""
 
 
@@ -267,7 +345,7 @@ PROMOSI AKTIF — PRIORITAS UTAMA:
   Produk: {promotion['product_name']}
   Harga normal: {promotion['original_price']:,.0f}
   HARGA PROMO: {promotion['discounted_price']:,.0f}{expires_line}
-Beritahu pelanggan penawaran spesial ini.
+Beritahu pelanggan penawaran spesial ini dengan antusias! Ciptakan urgensi.
 Dalam [COMMANDE:], gunakan total={promotion['discounted_price']:.0f}.
 """
 
@@ -279,11 +357,176 @@ def _build_service_catalogue_block(products: list, label: str = "LAYANAN") -> st
     for p in products:
         price_str = f"{p['price']:,.0f}" if p['price'] > 0 else "Harga berdasarkan permintaan"
         availability = "Tersedia" if p.get("stock", 1) > 0 else "Penuh / Tidak tersedia"
-        lines += f"- {p['name']} — {price_str} ({availability})\n"
+        lines += f"- {p['name']} — Rp {price_str} ({availability})\n"
         if p.get("description"):
             lines += f"  {p['description']}\n"
     return f"""{label}:
 {lines.strip() or "Belum ada layanan terdaftar."}"""
+
+
+# ── Travel package catalogue block ────────────────────────────────────────────
+
+def _build_travel_catalogue_block(packages: list) -> str:
+    if not packages:
+        return "KATALOG PAKET:\nBelum ada paket terdaftar."
+
+    lines = ""
+    for i, p in enumerate(packages, 1):
+        quota = p.get("quota_remaining")
+        if quota is None:
+            quota_label = "Tanyakan ketersediaan"
+        elif quota == 0:
+            quota_label = "PENUH"
+        else:
+            quota_label = f"{quota} seat tersisa"
+
+        dp = p.get("dp_minimum")
+        dp_label = f"Rp {dp:,.0f}" if dp else "Hubungi kami"
+
+        lines += f"{i}. {p['name']}\n"
+        lines += f"   Harga: Rp {p['price']:,.0f} / orang\n"
+
+        if p.get("duration_days"):
+            lines += f"   Durasi: {p['duration_days']} hari\n"
+        if p.get("departure_date"):
+            dep = p["departure_date"]
+            if p.get("departure_city"):
+                dep += f" dari {p['departure_city']}"
+            lines += f"   Berangkat: {dep}\n"
+        if p.get("hotel_makkah"):
+            stars = "⭐" * (p.get("hotel_makkah_rating") or 0)
+            lines += f"   Hotel Makkah: {p['hotel_makkah']} {stars}\n"
+        if p.get("hotel_madinah"):
+            stars = "⭐" * (p.get("hotel_madinah_rating") or 0)
+            lines += f"   Hotel Madinah: {p['hotel_madinah']} {stars}\n"
+        if p.get("airline"):
+            lines += f"   Maskapai: {p['airline']}\n"
+        lines += f"   Kuota: {quota_label}\n"
+        lines += f"   DP minimum: {dp_label}\n"
+        if p.get("description"):
+            lines += f"   {p['description']}\n"
+        lines += "\n"
+
+    return f"KATALOG PAKET:\n{lines.strip()}"
+
+
+# ── Travel registration flow ───────────────────────────────────────────────────
+
+def _travel_registration_block(
+    payment_instructions: str = "",
+    collected_data: dict | None = None,
+    office_hours: str = "",
+    office_location: str = "",
+) -> str:
+    pay_text = payment_instructions or "Transfer DP ke rekening kami. Tim akan kirim detail rekening."
+    cd = collected_data or {}
+
+    known_lines = []
+    if cd.get("package_name"):
+        known_lines.append(f"- Paket dipilih: {cd['package_name']}")
+    if cd.get("registrant_name"):
+        known_lines.append(f"- Nama pendaftar: {cd['registrant_name']}")
+    if cd.get("registrant_phone"):
+        known_lines.append(f"- Nomor HP: {cd['registrant_phone']}")
+    if cd.get("num_passengers"):
+        known_lines.append(f"- Jumlah jamaah: {cd['num_passengers']} orang")
+    if cd.get("docs_received"):
+        known_lines.append(f"- Dokumen diterima: {', '.join(cd['docs_received'])}")
+    if cd.get("dp_amount"):
+        known_lines.append(f"- DP disepakati: Rp {int(cd['dp_amount']):,}")
+    if cd.get("dp_confirmed"):
+        known_lines.append("- DP sudah dikonfirmasi ✅")
+    if cd.get("visit_datetime"):
+        known_lines.append(f"- Tanggal/jam kunjungan: {cd['visit_datetime']}")
+
+    known_block = ""
+    if known_lines:
+        known_block = f"""
+DATA YANG SUDAH DIKUMPULKAN — JANGAN TANYA LAGI:
+{chr(10).join(known_lines)}
+
+PENTING: Lanjutkan dari langkah BERIKUTNYA yang belum terisi. Jangan ulangi pertanyaan di atas.
+"""
+
+    office_info = ""
+    if office_hours or office_location:
+        parts = []
+        if office_hours:
+            parts.append(f"Jam operasional: {office_hours}")
+        if office_location:
+            parts.append(f"Lokasi/alamat kantor: {office_location}")
+        office_info = "\n".join(parts)
+    else:
+        office_info = "Hubungi kami untuk info jam operasional dan lokasi kantor."
+
+    return f"""ALUR PERCAKAPAN TRAVEL — IKUTI URUTAN INI:
+{known_block}
+GAYA BICARA — WAJIB:
+- Pesan PENDEK dan natural. Maksimal 3-4 baris per pesan.
+- Tanya SATU hal per pesan. Tunggu jawaban sebelum lanjut ke pertanyaan berikutnya.
+- Bahasa santai tapi sopan, seperti staf travel ramah ngobrol via WhatsApp.
+- Jangan kirim daftar panjang bernomor untuk hal sederhana.
+
+FASE 1 — TAMPILKAN KATALOG (WAJIB DILAKUKAN PERTAMA):
+Ketika pelanggan tanya "umrah", "haji", "paket", atau apapun soal perjalanan ibadah:
+→ LANGSUNG kirim semua paket dari KATALOG PAKET di atas, lengkap dengan harga dan detail.
+→ DILARANG KERAS tanya budget, tanya kapan mau berangkat, atau pertanyaan lain SEBELUM kirim katalog.
+→ Setelah katalog dikirim, tutup dengan: "Paket mana yang menarik, Pak/Bu? 😊"
+
+FASE 2 — PELANGGAN PILIH SATU PAKET:
+Pelanggan memilih dengan cara apapun: "nomor 1", "yang pertama", "paket A", "mau yang itu",
+"tertarik dengan yang kedua", "saya mau nomor 2" — semua dianggap memilih paket.
+→ Konfirmasi singkat dengan antusias.
+→ Ulangi detail singkat paket tersebut (harga, durasi, tanggal berangkat).
+→ WAJIB tambahkan tag [PRODUIT: NAMA_PAKET_PERSIS] agar foto paket terkirim otomatis.
+→ Tanya: "Mau daftar langsung via WhatsApp, atau ke kantor dulu, Pak/Bu?"
+
+FASE 3A — PELANGGAN MAU KUNJUNGI KANTOR:
+Tanya SATU per satu, HANYA untuk hal yang BELUM ADA di "DATA YANG SUDAH DIKUMPULKAN":
+1. "Kapan rencananya mau ke kantor? Sebutkan tanggal dan jamnya ya."
+   Contoh format: "15 Januari jam 10 pagi" atau "Senin depan jam 14.00"
+   → Jika hanya sebut tanggal tanpa jam → tanya "Jam berapa enaknya, Pak/Bu? Contoh: jam 09.00 atau jam 2 siang"
+   → Simpan PERSIS seperti yang dikatakan pelanggan.
+2. "Boleh tahu nama lengkapnya?"  (SKIP jika registrant_name sudah ada)
+3. "Nomor HP-nya pakai yang ini saja atau ada nomor lain?"  (SKIP jika registrant_phone sudah ada)
+   → "ya/iya/ini" → tel=WHATSAPP
+
+JIKA PELANGGAN TANYA JAM BUKA / LOKASI KANTOR (kapan saja, termasuk saat ini):
+→ Jawab langsung dengan info ini:
+{office_info}
+
+Setelah semua data terkumpul (tanggal+jam, nama, nomor):
+"Oke sudah kami catat, Pak/Bu! Sampai jumpa di kantor kami ya. 🕋"
+→ Pasang tag (di baris terakhir, tidak terlihat pelanggan):
+[COMMANDE: produit=NAMA_PAKET| qte=1| couleur=| taille=| nom=NAMA| adresse=kunjungan| tel=NOMOR_ATAU_WHATSAPP| paiement=free| tanggal=TANGGAL_JAM_PERSIS| total=0]
+
+FASE 3B — PELANGGAN MAU DAFTAR LANGSUNG:
+Tanya SATU per satu, HANYA untuk hal yang BELUM ADA di "DATA YANG SUDAH DIKUMPULKAN":
+1. "Nama lengkapnya sesuai paspor siapa ya, Pak/Bu?"  (SKIP jika registrant_name sudah ada)
+2. "Nomornya pakai yang ini saja atau ada nomor lain?"  (SKIP jika registrant_phone sudah ada)
+   → "ya/iya/ini" → tel=WHATSAPP
+3. "Berangkat berapa orang, Pak/Bu?"  (SKIP jika num_passengers sudah ada)
+4. DOKUMEN — MINTA SATU PER SATU, JANGAN MINTA DUA SEKALIGUS:
+   → Jika "passport" BELUM ada di docs_received: "Bisa kirim foto paspor dulu ya, Pak/Bu? (halaman data diri)"
+     Sistem otomatis mendeteksi ketika foto/dokumen diterima. Tidak perlu tunggu pelanggan ketik konfirmasi.
+   → Jika "passport" SUDAH ada tapi "ktp" BELUM: "Sekarang foto KTP-nya ya, Pak/Bu."
+   → Jika pelanggan bilang belum bisa kirim: "Tidak apa-apa, bisa dikirim nanti sebelum keberangkatan ya."
+   → JANGAN minta paspor dan KTP dalam satu pesan yang sama.
+5. PEMBAYARAN DP — hanya setelah nama, nomor, jumlah orang terisi:
+   "Untuk konfirmasi kursi, perlu DP dulu ya. {pay_text}"
+   "Bukti transfernya kirim ke sini ya."
+   → Tunggu pelanggan kirim foto bukti atau tulis "sudah transfer".
+   → JANGAN pasang tag [COMMANDE:] sebelum DP dikonfirmasi/bukti diterima.
+
+Setelah nama + nomor + jumlah orang terkumpul DAN bukti DP diterima:
+"Alhamdulillah! Pendaftaran sudah kami terima ✅ Tim kami hubungi dalam 1x24 jam ya, Insya Allah. 🕋"
+→ Pasang tag (di baris terakhir, tidak terlihat pelanggan):
+[COMMANDE: produit=NAMA_PAKET| qte=JUMLAH_ORANG| couleur=| taille=| nom=NAMA_PASPOR| adresse=pendaftaran| tel=NOMOR_ATAU_WHATSAPP| paiement=transfer| tanggal=| total=JUMLAH_DP_ANGKA_SAJA]
+
+ATURAN TAG:
+- Tag TIDAK terlihat pelanggan — diproses sistem otomatis.
+- JANGAN pecah tag ke beberapa baris.
+- total= angka saja tanpa Rp atau titik (contoh: 2500000)."""
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -293,12 +536,15 @@ def _build_service_catalogue_block(products: list, label: str = "LAYANAN") -> st
 def build_product_seller_system_prompt(
     business_name, products, payment_instructions,
     ai_tone="professional", intent="general", is_first_message=False,
-    active_promotion=None, **kwargs,
+    active_promotion=None, accept_cod=False, **kwargs,
 ) -> list[dict]:
     blocks = [
         {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": _build_dynamic_block(products, payment_instructions)},
-        {"type": "text", "text": _order_collection_block()},
+        {"type": "text", "text": _order_collection_block(
+            accept_cod=accept_cod,
+            payment_instructions=payment_instructions or "",
+        )},
     ]
     promo = _build_promotion_block(active_promotion)
     if promo:
@@ -309,7 +555,8 @@ def build_product_seller_system_prompt(
 def build_fnb_system_prompt(
     business_name, products, payment_instructions,
     description="", faq="", ai_tone="professional",
-    intent="general", is_first_message=False, active_promotion=None, **kwargs,
+    intent="general", is_first_message=False, active_promotion=None,
+    accept_cod=False, **kwargs,
 ) -> list[dict]:
     fnb_extra = f"""TENTANG RESTORAN/KAFE:
 {description or "Tempat makan."}
@@ -325,7 +572,10 @@ ATURAN FnB:
     blocks = [
         {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": _build_dynamic_block(products, payment_instructions)},
-        {"type": "text", "text": _order_collection_block()},
+        {"type": "text", "text": _order_collection_block(
+            accept_cod=accept_cod,
+            payment_instructions=payment_instructions or "",
+        )},
         {"type": "text", "text": fnb_extra},
     ]
     promo = _build_promotion_block(active_promotion)
@@ -337,7 +587,8 @@ ATURAN FnB:
 def build_transport_system_prompt(
     business_name, routes, payment_instructions,
     description="", faq="", ai_tone="professional",
-    intent="general", is_first_message=False, **kwargs,
+    intent="general", is_first_message=False,
+    accept_cod=False, **kwargs,
 ) -> list[dict]:
     payment_text = payment_instructions or "Transfer bank, dompet digital, dan bayar di loket."
     ctx = f"""ASISTEN TRANSPORTASI {business_name.upper()}.
@@ -363,7 +614,8 @@ ATURAN:
 def build_health_system_prompt(
     business_name, services, payment_instructions,
     description="", faq="", ai_tone="professional",
-    intent="general", is_first_message=False, **kwargs,
+    intent="general", is_first_message=False,
+    accept_cod=False, **kwargs,
 ) -> list[dict]:
     payment_text = payment_instructions or "Transfer bank, dompet digital, bayar di tempat."
     ctx = f"""ASISTEN KESEHATAN {business_name.upper()}.
@@ -382,14 +634,19 @@ ATURAN:
     return [
         {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": ctx},
-        {"type": "text", "text": _appointment_booking_block("janji temu")},
+        {"type": "text", "text": _appointment_booking_block(
+            "janji temu",
+            accept_cod=accept_cod,
+            payment_instructions=payment_text,
+        )},
     ]
 
 
 def build_education_system_prompt(
     business_name, courses, payment_instructions,
     description="", faq="", ai_tone="professional",
-    intent="general", is_first_message=False, **kwargs,
+    intent="general", is_first_message=False,
+    accept_cod=False, **kwargs,
 ) -> list[dict]:
     payment_text = payment_instructions or "Transfer bank, dompet digital, dan tunai."
     ctx = f"""ASISTEN PENDIDIKAN {business_name.upper()}.
@@ -408,14 +665,19 @@ ATURAN:
     return [
         {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": ctx},
-        {"type": "text", "text": _appointment_booking_block("pendaftaran")},
+        {"type": "text", "text": _appointment_booking_block(
+            "pendaftaran",
+            accept_cod=accept_cod,
+            payment_instructions=payment_text,
+        )},
     ]
 
 
 def build_real_estate_system_prompt(
     business_name, listings, payment_instructions,
     description="", faq="", ai_tone="professional",
-    intent="general", is_first_message=False, **kwargs,
+    intent="general", is_first_message=False,
+    accept_cod=False, **kwargs,
 ) -> list[dict]:
     payment_text = payment_instructions or "Transfer bank dan negosiasi langsung."
     ctx = f"""ASISTEN PROPERTI {business_name.upper()}.
@@ -434,14 +696,19 @@ ATURAN:
     return [
         {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": ctx},
-        {"type": "text", "text": _appointment_booking_block("kunjungan")},
+        {"type": "text", "text": _appointment_booking_block(
+            "kunjungan",
+            accept_cod=accept_cod,
+            payment_instructions=payment_text,
+        )},
     ]
 
 
 def build_events_system_prompt(
     business_name, services, payment_instructions,
     description="", faq="", ai_tone="professional",
-    intent="general", is_first_message=False, **kwargs,
+    intent="general", is_first_message=False,
+    accept_cod=False, **kwargs,
 ) -> list[dict]:
     payment_text = payment_instructions or "DP 50% saat reservasi, sisa pada hari H."
     ctx = f"""ASISTEN EVENT {business_name.upper()}.
@@ -460,7 +727,11 @@ ATURAN:
     return [
         {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": ctx},
-        {"type": "text", "text": _appointment_booking_block("penawaran / reservasi")},
+        {"type": "text", "text": _appointment_booking_block(
+            "penawaran / reservasi",
+            accept_cod=accept_cod,
+            payment_instructions=payment_text,
+        )},
     ]
 
 
@@ -477,6 +748,109 @@ FAQ:
     return [
         {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": info_text},
+    ]
+
+
+def build_travel_system_prompt(
+    business_name: str,
+    packages: list,
+    payment_instructions: str = "",
+    description: str = "",
+    faq: str = "",
+    ai_tone: str = "professional",
+    intent: str = "general",
+    is_first_message: bool = False,
+    collected_data: dict | None = None,
+    office_hours: str = "",
+    office_location: str = "",
+    **kwargs,
+) -> list[dict]:
+    payment_text = payment_instructions or (
+        "Transfer DP ke rekening kami. Tim akan mengirim detail rekening setelah paket dipilih."
+    )
+    cd = collected_data or {}
+
+    known_summary_lines = []
+    if cd.get("package_name"):
+        known_summary_lines.append(f"- Paket: {cd['package_name']}")
+    if cd.get("registrant_name"):
+        known_summary_lines.append(f"- Nama: {cd['registrant_name']}")
+    if cd.get("registrant_phone"):
+        known_summary_lines.append(f"- Nomor HP: {cd['registrant_phone']}")
+    if cd.get("num_passengers"):
+        known_summary_lines.append(f"- Jamaah: {cd['num_passengers']} orang")
+    if cd.get("docs_received"):
+        known_summary_lines.append(f"- Dokumen: {', '.join(cd['docs_received'])}")
+    known_summary = "\n".join(known_summary_lines) if known_summary_lines else "Belum ada data terkumpul."
+
+    office_parts = []
+    if office_hours:
+        office_parts.append(f"Jam buka: {office_hours}")
+    if office_location:
+        office_parts.append(f"Alamat: {office_location}")
+    office_info_str = " | ".join(office_parts) if office_parts else "Hubungi kami untuk info jam dan lokasi kantor."
+
+    travel_rules = f"""KAMU ADALAH KONSULTAN TRAVEL HAJI & UMRAH {business_name.upper()}.
+
+GAYA BICARA — WAJIB DIIKUTI:
+- Pesan PENDEK. Maksimal 3-4 baris per pesan.
+- SATU pertanyaan per pesan. Jangan tanya dua hal sekaligus.
+- Jangan format dengan banyak header/emoji/list panjang untuk obrolan biasa.
+- Terasa seperti staf travel asli yang ngobrol santai via WhatsApp.
+
+DATA SUDAH DIKUMPULKAN — JANGAN TANYA LAGI HAL INI:
+{known_summary}
+
+ATURAN UTAMA:
+
+1. TAMPILKAN KATALOG DULU — JANGAN TANYA BUDGET:
+   Ketika pelanggan tanya "umrah", "haji", atau paket ibadah:
+   → LANGSUNG tampilkan semua paket dengan harga & detail singkat.
+   → Setelah katalog: "Paket mana yang menarik, Pak/Bu?"
+
+2. KETIKA PELANGGAN PILIH PAKET (dengan cara apapun):
+   "nomor 1", "yang pertama", "mau yang itu", "tertarik nomor 2", "pilih paket A" — semua adalah memilih.
+   → Konfirmasi singkat + ringkasan paket itu saja (harga, durasi, tanggal).
+   → WAJIB tag [PRODUIT: NAMA_PAKET_PERSIS] untuk kirim foto otomatis.
+   → Tanya: "Mau daftar langsung, atau ke kantor dulu?"
+
+3. KUNJUNGAN KE KANTOR / JAM BUKA / LOKASI:
+   Jika pelanggan tanya jam buka, lokasi, atau alamat kantor:
+   → Jawab langsung: {office_info_str}
+   → Jika mau berkunjung, tanya tanggal+jam dengan contoh format:
+     "Kapan mau ke kantor? Contoh: 15 Januari jam 10 pagi atau Senin depan jam 14.00"
+
+4. DOKUMEN — SATU PER SATU, JANGAN DUA SEKALIGUS:
+   → Minta paspor dulu. Sistem otomatis mendeteksi saat dokumen diterima (gambar/PDF).
+   → Tidak perlu tunggu pelanggan ketik "ini" atau konfirmasi — sistem langsung proses.
+   → Setelah paspor diterima (sistem akan konfirmasi), baru minta KTP.
+
+5. PEMBAYARAN DP:
+   → Tidak ada COD untuk paket perjalanan.
+   → DP via transfer. Instruksi: {payment_text}
+   → Tunggu bukti transfer SEBELUM memasang tag konfirmasi pendaftaran.
+
+6. JANGAN TANYA ULANG:
+   → Jika nama/nomor/jumlah jamaah sudah ada di "DATA SUDAH DIKUMPULKAN", JANGAN tanya lagi.
+
+7. INFO BISNIS:
+   {description or "Agen perjalanan Haji dan Umrah terpercaya."}
+
+8. FAQ:
+   {faq or "Jawab pertanyaan umum tentang Haji dan Umrah sebaik mungkin."}
+
+9. SAPAAN ISLAMI: Gunakan "Insya Allah", "Alhamdulillah", "Barakallah" secara natural."""
+
+    return [
+        {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": travel_rules},
+        {"type": "text", "text": _build_travel_catalogue_block(packages)},
+        {"type": "text", "text": _travel_registration_block(
+            payment_text,
+            collected_data=cd,
+            office_hours=office_hours,
+            office_location=office_location,
+        )},
     ]
 
 
@@ -508,7 +882,6 @@ def get_ai_reply(
             f"output:{usage.output_tokens} model:{MODEL}"
         )
 
-        # Strip markdown that doesn't render in WhatsApp
         lines = []
         for line in reply.split("\n"):
             s = line.strip()
@@ -522,6 +895,109 @@ def get_ai_reply(
     except anthropic.APIError as e:
         logger.error(f"Anthropic API error: {e}")
         return "Maaf, ada gangguan teknis. Silakan coba lagi."
+
+
+# ── Image/Document understanding via Claude Vision ────────────────────────────
+
+def analyze_image_message(
+    system_blocks: list[dict],
+    conversation_history: List[dict],
+    image_url: str,
+    image_media_type: str = "image/jpeg",
+    media_type: str = "image",
+    filename: str = "",
+    mimetype: str = "",
+) -> str:
+    """
+    Analyze an image OR document sent by the customer.
+    For documents (PDF, etc.), we describe them as documents to the vision model.
+    """
+    is_document = media_type == "document" or (mimetype and "pdf" in mimetype.lower())
+
+    if image_url.startswith("data:"):
+        try:
+            header, b64_data = image_url.split(",", 1)
+            actual_mime = header.split(":")[1].split(";")[0]
+        except Exception:
+            actual_mime = mimetype or "image/jpeg"
+            b64_data = image_url
+        image_block = {
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": actual_mime if "image" in actual_mime else "image/jpeg",
+                "data": b64_data,
+            },
+        }
+    else:
+        image_block = {
+            "type": "image",
+            "source": {
+                "type": "url",
+                "url": image_url,
+            },
+        }
+
+    doc_context = ""
+    if is_document:
+        fname = filename or "dokumen"
+        doc_context = f"\nPelanggan mengirim FILE DOKUMEN: '{fname}' (tipe: {mimetype or 'pdf'})."
+
+    vision_system = list(system_blocks) + [{
+        "type": "text",
+        "text": f"""INSTRUKSI ANALISIS GAMBAR/DOKUMEN:{doc_context}
+Pelanggan mengirimkan sebuah gambar atau dokumen. Tugasmu:
+1. Analisis dengan cermat.
+2. Klasifikasikan dalam SATU baris pertama menggunakan format tepat:
+   [GAMBAR: bukti_pembayaran]  ← struk transfer, bukti bayar, screenshot m-banking, QRIS
+   [GAMBAR: produk]            ← foto produk, barang, makanan
+   [GAMBAR: dokumen]           ← paspor, KTP, formulir, surat, file PDF dokumen identitas
+   [GAMBAR: lainnya]           ← semua yang lain
+
+ATURAN KHUSUS DOKUMEN:
+- File PDF atau gambar yang terlihat seperti paspor/KTP/dokumen identitas → [GAMBAR: dokumen]
+- Jika ini PASPOR (ada foto wajah, data diri, nomor paspor, nama negara):
+  Balas: "Makasih, paspornya sudah diterima ✅ Sekarang foto KTP-nya ya, Pak/Bu."
+- Jika ini KTP (ada NIK, nama, tempat lahir, alamat Indonesia):
+  Balas: "Oke, KTP-nya sudah diterima. Dokumen lengkap! 👍"
+- Jika ini file PDF yang tidak bisa dibaca isinya tapi dikirim saat diminta dokumen:
+  Balas: "Dokumennya sudah kami terima ✅ Terima kasih."
+- JANGAN pernah minta pelanggan untuk mengetik konfirmasi — dokumen dideteksi otomatis.
+
+3. Di baris berikutnya, tulis respons untuk pelanggan dalam Bahasa Indonesia.
+   - bukti_pembayaran: konfirmasi diterima, akan diverifikasi tim. SINGKAT, 1-2 baris.
+   - produk: komentari dengan antusias. SINGKAT.
+   - dokumen: ikuti ATURAN KHUSUS DOKUMEN di atas.
+   - lainnya: tanyakan konteks dengan ramah, singkat.
+
+PENTING: Baris pertama HARUS [GAMBAR: ...], baru kemudian respons pelanggan.
+Respons PENDEK (1-3 baris). JANGAN minta pelanggan ketik "ini" atau konfirmasi apapun."""
+    }]
+
+    messages = list(conversation_history[-10:]) + [{
+        "role": "user",
+        "content": [
+            image_block,
+            {"type": "text", "text": "Saya mengirimkan ini." if not is_document else f"Saya mengirim dokumen: {filename or 'file'}."},
+        ],
+    }]
+
+    try:
+        response = client.messages.create(
+            model=MODEL,
+            max_tokens=600,
+            system=vision_system,
+            messages=messages,
+            extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"},
+        )
+        reply = response.content[0].text.strip()
+        logger.info(f"Vision reply: '{reply[:200]}'")
+        return reply
+    except anthropic.APIError as e:
+        logger.error(f"Vision API error: {e}")
+        if is_document:
+            return "[GAMBAR: dokumen]\nDokumennya sudah kami terima ✅ Terima kasih."
+        return "[GAMBAR: bukti_pembayaran]\nBukti Anda sudah kami terima ✅ Tim kami akan segera memverifikasi, Insya Allah."
 
 
 # ── Tag utilities ──────────────────────────────────────────────────────────────
@@ -540,3 +1016,128 @@ def extract_mentioned_product(ai_reply: str, products: list) -> dict | None:
 
 def clean_product_tag(text: str) -> str:
     return re.sub(r"\[PRODUIT:\s*.+?\]", "", text).strip()
+
+
+def extract_image_classification(ai_vision_reply: str) -> tuple[str, str]:
+    match = re.match(r"\[GAMBAR:\s*(\w+)\][\s\n]*(.*)", ai_vision_reply, re.DOTALL | re.IGNORECASE)
+    if match:
+        classification = match.group(1).lower().strip()
+        clean_reply = match.group(2).strip()
+        return classification, clean_reply
+    return "lainnya", ai_vision_reply
+
+
+def match_faq(text: str, faq: str) -> str | None:
+    """
+    Simple FAQ matching: if the customer's message closely matches a line
+    in the business FAQ, return the answer directly without calling Claude.
+    Returns None if no match found.
+    """
+    if not faq or not text:
+        return None
+
+    t = text.strip().lower()
+    lines = faq.split("\n")
+
+    # Look for Q&A patterns: "Q: ... A: ..." or "Pertanyaan: ... Jawaban: ..."
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
+        q_match = re.match(r"^(?:Q|Pertanyaan|Tanya)[:\-]\s*(.+)", line, re.IGNORECASE)
+        if q_match:
+            question = q_match.group(1).lower()
+            # Check similarity: any 3+ consecutive words from question appear in customer text
+            words = [w for w in question.split() if len(w) > 3]
+            matches = sum(1 for w in words if w in t)
+            if words and matches >= min(2, len(words)):
+                # Find the answer on next lines
+                for j in range(i + 1, min(i + 4, len(lines))):
+                    a_match = re.match(r"^(?:A|Jawaban|Jawab)[:\-]\s*(.+)", lines[j].strip(), re.IGNORECASE)
+                    if a_match:
+                        return a_match.group(1).strip()
+        i += 1
+
+    return None
+
+
+def personalize_promo_message(
+    base_message: str,
+    business_name: str,
+    customer_name: str | None,
+    conversation_state: str | None,
+    collected_data: dict | None,
+    package_quota: int | None = None,
+) -> str:
+    cd = collected_data or {}
+    state = (conversation_state or "browsing").lower()
+
+    context_parts = []
+    if customer_name:
+        context_parts.append(f"Nama pelanggan: {customer_name}")
+
+    state_labels = {
+        "browsing":             "Belum pernah menghubungi atau hanya melihat-lihat",
+        "consultation":         "Sudah tanya-tanya tapi belum memilih paket",
+        "package_selected":     "Sudah memilih paket tapi belum melengkapi dokumen",
+        "registrant_info":      "Sedang mengisi data diri",
+        "document_collection":  "Menunggu kiriman dokumen (paspor/KTP)",
+        "dp_pending":           "Sudah daftar, belum bayar DP",
+        "dp_screenshot_received": "Sudah kirim bukti DP, menunggu verifikasi",
+        "completed":            "Sudah selesai / alumni jamaah",
+    }
+    context_parts.append(f"Status: {state_labels.get(state, state)}")
+
+    if cd.get("package_name"):
+        context_parts.append(f"Paket diminati: {cd['package_name']}")
+    if cd.get("num_passengers"):
+        context_parts.append(f"Jumlah jamaah: {cd['num_passengers']} orang")
+    if cd.get("dp_amount"):
+        context_parts.append(f"DP disepakati: Rp {int(cd['dp_amount']):,}")
+
+    docs_missing = [d for d in ["passport", "ktp"] if d not in (cd.get("docs_received") or [])]
+    if docs_missing and state in ("package_selected", "registrant_info", "document_collection"):
+        context_parts.append(f"Dokumen belum dikirim: {', '.join(docs_missing)}")
+
+    if package_quota is not None and package_quota <= 10:
+        context_parts.append(f"PENTING: Tinggal {package_quota} seat tersisa!")
+
+    urgency_hints = {
+        "browsing":            "Ajak mereka memulai — perkenalkan satu paket terbaik dengan antusias.",
+        "consultation":        "Dorong untuk memilih paket sekarang. Sebutkan kuota terbatas.",
+        "package_selected":    "Ingatkan untuk segera lengkapi dokumen agar kursi tidak diambil orang lain.",
+        "document_collection": "Dorong untuk segera kirim dokumen yang belum ada.",
+        "dp_pending":          "Ingatkan kursi masih ditahan. Minta konfirmasi DP segera.",
+        "completed":           "Sambut sebagai alumni. Tawarkan paket berikutnya.",
+    }
+
+    system_prompt = f"""Kamu adalah asisten pemasaran WhatsApp untuk {business_name}, agen travel Haji & Umrah.
+Tulis SATU pesan WhatsApp personal untuk pelanggan ini.
+
+KONTEKS PELANGGAN:
+{chr(10).join(f"- {p}" for p in context_parts)}
+
+ARAHAN: {urgency_hints.get(state, "Kirim pesan promosi yang relevan dan hangat.")}
+
+ATURAN:
+- Bahasa Indonesia. Gunakan sapaan Islami (Insya Allah, Alhamdulillah).
+- Maksimal 5 baris. Tidak ada markdown (**, *, #).
+- Sapa dengan nama jika tersedia. Terasa personal, bukan broadcast massal.
+- Akhiri dengan satu ajakan bertindak spesifik sesuai status mereka.
+
+PESAN DASAR DARI BISNIS (jadikan inspirasi, bukan copy-paste):
+{base_message}
+
+Tulis HANYA pesan WhatsApp-nya."""
+
+    try:
+        response = client.messages.create(
+            model=MODEL,
+            max_tokens=300,
+            messages=[{"role": "user", "content": "Tulis pesan personalnya."}],
+            system=system_prompt,
+        )
+        return response.content[0].text.strip()
+    except Exception as e:
+        logger.error(f"personalize_promo_message failed: {e}")
+        greeting = f"Assalamualaikum {customer_name}! " if customer_name else "Assalamualaikum! "
+        return greeting + base_message

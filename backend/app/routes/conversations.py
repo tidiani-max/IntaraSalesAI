@@ -18,14 +18,14 @@ def _serialize(c: Conversation) -> ConversationResponse:
     """Build a ConversationResponse, injecting customer phone/name."""
     base = ConversationResponse.model_validate(c)
     base.customer_phone = c.customer.whatsapp_phone if c.customer else None
-    base.customer_name = c.customer.display_name if c.customer else None
+    base.customer_name  = c.customer.display_name  if c.customer else None
     return base
 
 
 @router.get("/", response_model=List[ConversationResponse])
 async def list_conversations(
     business: Business = Depends(get_current_business),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """List all conversations sorted by most recent message."""
     result = await db.execute(
@@ -34,6 +34,7 @@ async def list_conversations(
         .options(
             selectinload(Conversation.messages),
             selectinload(Conversation.customer),
+            selectinload(Conversation.documents),   # ← was missing → caused MissingGreenlet 500
         )
         .order_by(Conversation.last_message_at.desc())
     )
@@ -44,9 +45,9 @@ async def list_conversations(
 async def get_conversation(
     conversation_id: uuid.UUID,
     business: Business = Depends(get_current_business),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    """Get a conversation with all its messages."""
+    """Get a single conversation with messages, customer and documents."""
     result = await db.execute(
         select(Conversation)
         .where(
@@ -56,6 +57,7 @@ async def get_conversation(
         .options(
             selectinload(Conversation.messages),
             selectinload(Conversation.customer),
+            selectinload(Conversation.documents),   # ← was missing here too
         )
     )
     conv = result.scalar_one_or_none()
@@ -68,7 +70,7 @@ async def get_conversation(
 async def toggle_human_takeover(
     conversation_id: uuid.UUID,
     business: Business = Depends(get_current_business),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """Toggle AI on/off for a conversation (human takeover mode)."""
     result = await db.execute(

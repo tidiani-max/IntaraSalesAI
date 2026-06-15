@@ -201,6 +201,22 @@ export default function LoginPage() {
                     </button>
                   </div>
                 </div>
+                <div style={{ textAlign: "right", marginBottom: 20 }}>
+                  <Link 
+                    href="/forgot-password" 
+                    style={{ 
+                      color: "#2A9D8F", 
+                      fontSize: "13px", 
+                      fontWeight: 600, 
+                      textDecoration: "none",
+                      transition: "opacity 0.2s"
+                    }}
+                    onMouseEnter={(e) => e.currentTarget.style.opacity = "0.7"}
+                    onMouseLeave={(e) => e.currentTarget.style.opacity = "1"}
+                  >
+                    Lupa kata sandi?
+                  </Link>
+                </div>
 
                 <button id="login-submit" type="submit" className="reg-btn" disabled={loading}>
                   {loading ? "Sedang masuk..." : "Masuk →"}

@@ -1,17 +1,8 @@
 """
 app/routes/webhook.py
-──────────────────────
 Evolution API v2.3.7 webhook receiver — fully multi-tenant.
-
-KEY POINTS:
-  - Secret check: only rejects if BOTH a secret is configured AND the header
-    is present but wrong. Evolution API never sends X-Webhook-Secret by default,
-    so no legitimate QR/message event is ever blocked.
-  - Every event is routed by `instance` name → looked up in DB to find the
-    correct Business. Billions of businesses work in parallel — each has its
-    own Evolution instance named "biz-<first8ofUUID>".
-  - QR codes are stored in Redis keyed by instance name (TTL 5 min).
-  - Text messages only — audio/voice notes are ignored.
+v4 — Added documentMessage handling (PDF passport etc.)
+     documentMessage routes to process_image_message() same as imageMessage.
 """
 import logging
 import httpx
@@ -23,6 +14,7 @@ from app.services.message_processor import (
     get_or_create_customer,
     get_or_create_conversation,
     process_text_message,
+    process_image_message,
 )
 from app.redis_client import redis_set, redis_get
 from app.config import settings
@@ -32,9 +24,16 @@ logger = logging.getLogger(__name__)
 
 EVOLUTION_BASE = settings.EVOLUTION_API_URL
 EVOLUTION_KEY  = settings.EVOLUTION_API_KEY
-WEBHOOK_SECRET = settings.META_VERIFY_TOKEN   # optional — only enforced if Evolution sends the header too
+WEBHOOK_SECRET = settings.META_VERIFY_TOKEN
 
-QR_TTL_SECONDS = 300   # QR codes expire after 5 minutes
+QR_TTL_SECONDS = 300
+
+# Short filler words that mean "yes this is it" — no AI reply needed
+FILLER_WORDS = {
+    "ini", "itu", "ok", "oke", "okay", "done", "sudah", "ya", "yap", "yep",
+    "iya", "siap", "oke siap", "ok siap", "udah", "udah nih", "sudah nih",
+    "ini dia", "nih", "kirim", "sudah kirim", "sudah transfer", "sdh",
+}
 
 
 # ── Utilities ──────────────────────────────────────────────────────────────────
@@ -44,7 +43,6 @@ def _headers() -> dict:
 
 
 def normalize_jid(raw: str) -> str:
-    """Canonical JID: strip :N device suffix; bare numbers get @s.whatsapp.net."""
     if not raw:
         return raw
     if "@" in raw:
@@ -58,6 +56,91 @@ def _extract_qr(data: dict) -> str | None:
     if isinstance(qrcode, dict) and qrcode.get("base64"):
         return qrcode["base64"]
     return data.get("base64") or None
+
+
+def _is_filler(text: str) -> bool:
+    """Return True if text is a short filler word that needs no AI reply."""
+    return text.strip().lower() in FILLER_WORDS
+
+
+async def _fetch_base64_from_evolution(instance_name: str, key: dict) -> str | None:
+    """Ask Evolution to re-download + decrypt WhatsApp media and return base64."""
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(
+                f"{EVOLUTION_BASE}/chat/getBase64FromMediaMessage/{instance_name}",
+                headers=_headers(),
+                json={"message": {"key": key}, "convertToMp4": False},
+            )
+            logger.info(f"getBase64 response: status={resp.status_code} body={resp.text[:300]}")
+            if resp.status_code == 200:
+                result = resp.json()
+                b64 = result.get("base64") or (result.get("data") or {}).get("base64")
+                if b64 and len(b64) > 100:
+                    mime = result.get("mimetype", "image/jpeg")
+                    data_uri = f"data:{mime};base64,{b64}"
+                    try:
+                        from app.services.storage_service import upload_base64
+                        public_url = await upload_base64(data_uri, folder="intara/whatsapp-media")
+                        return public_url
+                    except Exception as e:
+                        logger.warning(f"Cloudinary upload failed, falling back to base64: {e}")
+                        return data_uri
+                else:
+                    logger.warning(f"getBase64 returned no base64. Keys: {list(result.keys())}")
+    except Exception as e:
+        logger.warning(f"Evolution base64 fetch failed: {e}")
+    return None
+
+
+async def _extract_image_url(data: dict, instance_name: str, key: dict) -> str | None:
+    msg = data.get("message", {})
+    image_msg = msg.get("imageMessage", {}) if msg else {}
+
+    b64 = image_msg.get("base64")
+    if b64 and len(b64) > 100:
+        mime = image_msg.get("mimetype", "image/jpeg")
+        return f"data:{mime};base64,{b64}"
+
+    if instance_name and key.get("id"):
+        data_uri = await _fetch_base64_from_evolution(instance_name, key)
+        if data_uri:
+            return data_uri
+
+    url = image_msg.get("url") or data.get("mediaUrl") or data.get("media_url")
+    if url and str(url).startswith("http"):
+        return str(url)
+
+    return None
+
+
+async def _extract_document_url(data: dict, instance_name: str, key: dict) -> str | None:
+    """
+    Extract a usable URL/base64 from a documentMessage payload.
+    Works the same way as _extract_image_url but reads documentMessage fields.
+    Supports PDF passports, KTP scans sent as files, etc.
+    """
+    msg = data.get("message", {})
+    doc_msg = msg.get("documentMessage", {}) if msg else {}
+
+    # 1. base64 already in payload
+    b64 = doc_msg.get("base64")
+    if b64 and len(b64) > 100:
+        mime = doc_msg.get("mimetype", "application/pdf")
+        return f"data:{mime};base64,{b64}"
+
+    # 2. Ask Evolution to decrypt and return base64
+    if instance_name and key.get("id"):
+        data_uri = await _fetch_base64_from_evolution(instance_name, key)
+        if data_uri:
+            return data_uri
+
+    # 3. Last resort — raw URL
+    url = doc_msg.get("url") or data.get("mediaUrl") or data.get("media_url")
+    if url and str(url).startswith("http"):
+        return str(url)
+
+    return None
 
 
 # ── JID resolution ─────────────────────────────────────────────────────────────
@@ -114,7 +197,7 @@ async def resolve_jid(instance_name: str, raw_jid: str, push_name: str | None) -
     if domain == "s.whatsapp.net":
         return norm, raw_jid
     if domain == "g.us":
-        return None, raw_jid   # group messages — ignored
+        return None, raw_jid
     if domain == "lid":
         resolved = await resolve_lid(instance_name, norm, push_name)
         return (resolved or norm), norm
@@ -132,15 +215,6 @@ async def get_qr_for_instance(instance_name: str):
 
 @router.post("/webhook")
 async def webhook_receiver(request: Request, background_tasks: BackgroundTasks):
-    """
-    Central webhook receiver for ALL businesses / Evolution instances.
-
-    Secret check logic:
-      - If WEBHOOK_SECRET is set AND the request sends X-Webhook-Secret
-        AND it doesn't match → reject (someone is probing with a wrong key).
-      - If the header is absent (Evolution default) → always allow.
-      - This means legitimate Evolution events always pass through.
-    """
     incoming_secret = request.headers.get("X-Webhook-Secret", "")
     if WEBHOOK_SECRET and incoming_secret and incoming_secret != WEBHOOK_SECRET:
         client_ip = request.client.host if request.client else "unknown"
@@ -151,7 +225,6 @@ async def webhook_receiver(request: Request, background_tasks: BackgroundTasks):
         body  = await request.json()
         event = body.get("event", "")
 
-        # ── QR code event ──────────────────────────────────────────────────
         if event in ("qrcode.updated", "QRCODE_UPDATED"):
             instance = body.get("instance")
             qr = _extract_qr(body.get("data", {}))
@@ -160,11 +233,9 @@ async def webhook_receiver(request: Request, background_tasks: BackgroundTasks):
                 logger.info(f"QR stored in Redis for '{instance}'")
             return {"status": "ok"}
 
-        # ── Connection state update ────────────────────────────────────────
         if event in ("connection.update", "CONNECTION_UPDATE"):
             return {"status": "ok"}
 
-        # ── New message ────────────────────────────────────────────────────
         if event != "messages.upsert":
             logger.debug(f"Event '{event}' ignored")
             return {"status": "ignored"}
@@ -177,23 +248,24 @@ async def webhook_receiver(request: Request, background_tasks: BackgroundTasks):
         return {"status": "error"}
 
 
-# ── Core message processing (runs in background per message) ───────────────────
+# ── Core message processing ────────────────────────────────────────────────────
 
 async def process_webhook_data(body: dict):
     """
-    Routes an incoming WhatsApp text message to the correct Business and
-    triggers AI reply. Audio/voice messages are silently ignored.
+    Routes incoming WhatsApp messages to the correct Business.
+    - Text       → local fast-reply or AI reply
+    - Image      → vision analysis (payment proof / product / document)
+    - Document   → treated same as image (PDF passport, KTP scan, etc.)
+    - Audio      → ignored
     """
     async with SessionLocal() as db:
         try:
             data = body.get("data", {})
             key  = data.get("key", {})
 
-            # 1. Ignore outbound messages (fromMe = messages we sent)
             if key.get("fromMe") is True:
                 return
 
-            # 2. Find the business by Evolution instance name
             instance_name = body.get("instance")
             if not instance_name:
                 logger.warning("Webhook body missing 'instance' field — dropped")
@@ -210,7 +282,6 @@ async def process_webhook_data(body: dict):
                 logger.info(f"Business '{business.name}' is inactive — dropped")
                 return
 
-            # 3. Resolve customer JID (handles @lid, @s.whatsapp.net, groups)
             raw_remote = key.get("remoteJid", "")
             push_name  = data.get("pushName")
             customer_jid, raw_jid = await resolve_jid(instance_name, raw_remote, push_name)
@@ -218,19 +289,64 @@ async def process_webhook_data(body: dict):
                 logger.warning(f"[{business.name}] Dropping — unresolvable JID: '{raw_remote}'")
                 return
 
-            # 4. Anti-loop: ignore messages from the business's own WhatsApp number
             biz_local  = (business.whatsapp_business_phone or "").split("@")[0].split(":")[0].lstrip("+")
             cust_local = customer_jid.split("@")[0].lstrip("+")
             if cust_local and biz_local and cust_local == biz_local:
                 logger.debug(f"[{business.name}] Ignoring own message from {customer_jid}")
                 return
 
-            # 5. Text messages only — skip audio/voice/media
             message_type = data.get("messageType", "")
+
+            # ── Audio: ignore ──────────────────────────────────────────────
             if message_type == "audioMessage":
                 logger.debug(f"[{business.name}] Audio message ignored")
                 return
 
+            customer     = await get_or_create_customer(db, business.id, customer_jid, raw_jid)
+            conversation = await get_or_create_conversation(db, business.id, customer.id)
+
+            # ── Image: vision analysis ─────────────────────────────────────
+            if message_type == "imageMessage":
+                image_url = await _extract_image_url(data, business.evolution_instance_id, key)
+                if image_url:
+                    logger.info(f"[{business.name}] Image from {customer_jid}")
+                    await process_image_message(
+                        db, business, conversation, customer,
+                        image_url, key.get("id", ""),
+                        media_type="image",
+                    )
+                    await db.commit()
+                    logger.info(f"[{business.name}] ✅ Image processed from {customer_jid}")
+                else:
+                    logger.info(f"[{business.name}] Image message but no usable URL — dropped")
+                return
+
+            # ── Document (PDF, etc.): treat same as image for AI vision ───
+            if message_type == "documentMessage":
+                msg_obj  = data.get("message", {})
+                doc_msg  = msg_obj.get("documentMessage", {}) if msg_obj else {}
+                mimetype = doc_msg.get("mimetype", "")
+                filename = doc_msg.get("fileName", "")
+                logger.info(
+                    f"[{business.name}] Document from {customer_jid}: "
+                    f"filename='{filename}' mime='{mimetype}'"
+                )
+                doc_url = await _extract_document_url(data, business.evolution_instance_id, key)
+                if doc_url:
+                    await process_image_message(
+                        db, business, conversation, customer,
+                        doc_url, key.get("id", ""),
+                        media_type="document",
+                        filename=filename,
+                        mimetype=mimetype,
+                    )
+                    await db.commit()
+                    logger.info(f"[{business.name}] ✅ Document processed from {customer_jid}")
+                else:
+                    logger.info(f"[{business.name}] Document message but no usable URL — dropped")
+                return
+
+            # ── Text ───────────────────────────────────────────────────────
             msg_obj = data.get("message", {})
             text = (
                 msg_obj.get("conversation")
@@ -240,9 +356,16 @@ async def process_webhook_data(body: dict):
             if not text:
                 return
 
-            # 6. Get or create customer + conversation, then process with AI
-            customer     = await get_or_create_customer(db, business.id, customer_jid, raw_jid)
-            conversation = await get_or_create_conversation(db, business.id, customer.id)
+            # ── Filler word guard: skip AI if user just typed "ini"/"ok" ──
+            # after we already processed the media they sent
+            if _is_filler(text):
+                logger.info(
+                    f"[{business.name}] Filler word '{text}' from {customer_jid} — "
+                    f"skipping AI (media already processed)"
+                )
+                await db.commit()
+                return
+
             await process_text_message(
                 db, business, conversation, customer, text, key.get("id"),
             )

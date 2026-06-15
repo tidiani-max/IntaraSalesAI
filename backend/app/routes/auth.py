@@ -12,6 +12,7 @@ Registration flow:
   1. POST /auth/send-otp      { phone_number }        → sends OTP via DBuddyZ
   2. POST /auth/verify-otp    { phone_number, code }   → marks phone verified in Redis
   3. POST /auth/register      { ...full form... }      → checks verified, creates account
+                                                         sets 7-day free trial automatically
 
 Login: phone + password → JWT
 """
@@ -20,6 +21,7 @@ import hashlib
 import base64
 import logging
 import uuid
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,7 +32,7 @@ from jose import jwt
 from pydantic import BaseModel
 
 from app.database import get_db
-from app.models.business import Business, BusinessStatus
+from app.models.business import Business, BusinessStatus, SubscriptionStatus
 from app.schemas.business import (
     BusinessCreate, BusinessLogin, BusinessResponse,
     TokenResponse, BusinessUpdate,
@@ -113,7 +115,6 @@ async def _set_webhook_for_instance(client: httpx.AsyncClient, instance_name: st
                 "url": f"{settings.BACKEND_URL}/webhook",
                 "webhookByEvents": False,
                 "webhookBase64": False,
-                # We need QR updates + connection state + messages
                 "events": [
                     "MESSAGES_UPSERT",
                     "CONNECTION_UPDATE",
@@ -210,12 +211,17 @@ async def register(data: BusinessCreate, db: AsyncSession = Depends(get_db)):
     if result.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Numéro déjà enregistré")
 
+    now = datetime.utcnow()
+
     business = Business(
         name=data.name,
         phone_number=phone,
         email=data.email,
         hashed_password=hash_password(data.password),
         business_type=data.business_type,
+        # ── Start 7-day free trial automatically ──────────────────────────
+        subscription_status = SubscriptionStatus.TRIAL,
+        trial_ends_at       = now + timedelta(days=settings.SUBSCRIPTION_TRIAL_DAYS),
     )
     db.add(business)
     await db.flush()

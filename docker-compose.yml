@@ -44,7 +44,7 @@ services:
       redis:
         condition: service_healthy
     environment:
-      - SERVER_URL=http://localhost:8081
+      - SERVER_URL=http://192.168.1.43:8081
       - AUTHENTICATION_TYPE=apikey
       - AUTHENTICATION_API_KEY=${EVOLUTION_API_KEY}
       - AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES=true
@@ -87,7 +87,7 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - EVOLUTION_API_URL=http://evolution-api:8080
       - BACKEND_URL=http://whatsapp-backend:8000
-      - FRONTEND_URL=http://localhost:3001
+      - FRONTEND_URL=http://192.168.1.43:3001
     volumes:
       - uploads:/app/uploads
     ports:
@@ -98,8 +98,8 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        - NEXT_PUBLIC_API_URL=http://localhost:8000
-        - NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
+        - NEXT_PUBLIC_API_URL=http://192.168.1.43:8000
+        - NEXT_PUBLIC_BACKEND_URL=http://192.168.1.43:8000
     container_name: whatsapp-frontend
     restart: always
     depends_on:

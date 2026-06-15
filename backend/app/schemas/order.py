@@ -1,4 +1,12 @@
-# backend/app/schemas/order.py
+"""
+app/schemas/order.py
+Intarasale.ai — v2
+Changes:
+  - Added DP fields to OrderResponse
+  - Added OrderStatus.DP_PAID
+  - Fixed customer_language default to "indonesian"
+  - Added DocumentResponse reference
+"""
 from pydantic import BaseModel
 from typing import Optional, List
 from uuid import UUID
@@ -23,7 +31,7 @@ class OrderItemResponse(BaseModel):
 class PromotionSnippet(BaseModel):
     id:              UUID
     title:           str
-    discount_amount: Optional[float] = None
+    discount_amount: Optional[float]   = None
     expires_at:      Optional[datetime] = None
 
     class Config:
@@ -31,24 +39,34 @@ class PromotionSnippet(BaseModel):
 
 
 class OrderResponse(BaseModel):
-    id:                     UUID
-    order_number:           str
-    status:                 OrderStatus
-    total_amount:           Decimal
+    id:           UUID
+    order_number: str
+    status:       OrderStatus
+    total_amount: Decimal
+
+    # Down payment
+    dp_amount:           Optional[Decimal]  = None
+    dp_paid_at:          Optional[datetime] = None
+    dp_screenshot_url:   Optional[str]      = None
+    remaining_balance:   Optional[Decimal]  = None
+    full_payment_due_at: Optional[datetime] = None
+
+    # Full payment
     payment_screenshot_url: Optional[str]      = None
-    payment_verified_at:    Optional[datetime]  = None
-    created_at:             datetime
-    items:                  List[OrderItemResponse]
+    payment_verified_at:    Optional[datetime] = None
+
+    created_at: datetime
+    items:      List[OrderItemResponse]
 
     # Customer details
-    customer_name:     Optional[str] = None
-    customer_phone:    Optional[str] = None
-    delivery_address:  Optional[str] = None
-    customer_language: Optional[str] = "french"
+    customer_name:     Optional[str]     = None
+    customer_phone:    Optional[str]     = None
+    delivery_address:  Optional[str]     = None
+    customer_language: Optional[str]     = "indonesian"
 
-    # Promotion applied
-    promotion_id:       Optional[UUID]             = None
-    promotion_discount: Optional[Decimal]          = None
+    # Promotion
+    promotion_id:       Optional[UUID]            = None
+    promotion_discount: Optional[Decimal]         = None
     promotion:          Optional[PromotionSnippet] = None
 
     class Config:
@@ -57,3 +75,10 @@ class OrderResponse(BaseModel):
 
 class OrderStatusUpdate(BaseModel):
     status: OrderStatus
+
+
+class OrderDPUpdate(BaseModel):
+    """Used by dashboard agent to confirm DP receipt."""
+    dp_paid_at:        datetime
+    dp_screenshot_url: Optional[str]  = None
+    payment_reference: Optional[str]  = None

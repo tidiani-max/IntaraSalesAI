@@ -30,8 +30,7 @@ from app.dependencies import get_current_business
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
-UPLOAD_DIR = "uploads"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+
 ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "webp", "gif"}
 
 
@@ -68,25 +67,27 @@ async def upload_image(
     file: UploadFile = File(...),
     business: Business = Depends(get_current_business),
 ):
-    """Upload a product or variant image and return its public URL."""
     ext = (file.filename or "").split(".")[-1].lower()
-    if ext not in ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported file type. Allowed: {', '.join(ALLOWED_EXTENSIONS)}",
-        )
-    filename = f"{uuid.uuid4()}.{ext}"
-    dest = os.path.join(UPLOAD_DIR, filename)
-    try:
-        with open(dest, "wb") as out:
-            shutil.copyfileobj(file.file, out)
-    except Exception:
-        raise HTTPException(status_code=500, detail="Failed to save file")
-
-    base_url = os.getenv("BASE_URL", "http://localhost:8000")
-    return {"url": f"{base_url}/uploads/{filename}"}
+    if ext not in {"jpg", "jpeg", "png", "webp", "gif"}:
+        raise HTTPException(status_code=400, detail="Unsupported file type")
+    from app.services.storage_service import upload_file_bytes
+    file_bytes = await file.read()
+    url = await upload_file_bytes(file_bytes, folder=f"intara/products/{business.id}")
+    return {"url": url}
 
 
+@router.post("/upload-video")
+async def upload_video(
+    file: UploadFile = File(...),
+    business: Business = Depends(get_current_business),
+):
+    ext = (file.filename or "").split(".")[-1].lower()
+    if ext not in {"mp4", "mov", "webm"}:
+        raise HTTPException(status_code=400, detail="Format tidak didukung")
+    from app.services.storage_service import upload_file_bytes
+    file_bytes = await file.read()
+    url = await upload_file_bytes(file_bytes, folder=f"intara/videos/{business.id}")
+    return {"url": url}
 # ── Products CRUD ─────────────────────────────────────────────────────────────
 
 @router.get("/", response_model=List[ProductResponse])

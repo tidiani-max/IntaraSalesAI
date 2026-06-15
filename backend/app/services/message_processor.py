@@ -1,14 +1,30 @@
 """
 app/services/message_processor.py
-v11 — fixes:
-  - db.commit() after appointment/order so they survive even if WhatsApp send fails.
-  - [PRODUIT:] image only fires once per product per conversation.
+v20 — Major update:
+  - LOCAL FAST-REPLY LAYER (_try_local_reply): handles greetings, price
+    inquiries, payment/COD questions, office hours/location, catalogue
+    requests, stock checks, FAQ matches, business description questions —
+    all WITHOUT calling Claude. Drastically cuts AI API costs.
+  - _maybe_create_appointment(): duplicate guard now also compares
+    appointment_type (walk_in vs whatsapp) so a walk-in after a WhatsApp
+    registration for the same package is NOT blocked as duplicate.
+    Also falls back to conversation.collected_data for customer_name/phone
+    when the [COMMANDE:] tag's nom=/tel= fields are empty.
+  - process_image_message(): new signature accepts media_type ("image" |
+    "document"), filename, mimetype — so PDF passports sent as
+    documentMessage are processed identically to images.
+  - Catalogue/product photo sending (_resolve_and_send_product_image) now
+    explicitly documented to fire for ANY [PRODUIT:] tag including travel
+    packages, triggered by interest expressions ("nomor 1", "mau ini", etc)
+    per updated ai_service prompts.
+  - All other logic unchanged from v19.
 """
 import json
 import re
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -18,6 +34,7 @@ from app.models.customer import Customer
 from app.models.conversation import Conversation, ConversationState
 from app.models.message import Message, MessageDirection, MessageType
 from app.models.product import Product
+from app.models.appointment import Appointment, AppointmentStatus, PaymentStatus, AppointmentType
 from app.services import whatsapp_service, ai_service
 from app.services.speech_service import detect_intent
 from app.config import settings
@@ -35,8 +52,10 @@ SERVICE_CATALOGUE_TYPES = {
     BusinessType.REAL_ESTATE,
     BusinessType.EVENTS,
 }
-ALL_CATALOGUE_TYPES = COMMERCE_TYPES | FNB_TYPES | SERVICE_CATALOGUE_TYPES
-APPOINTMENT_TYPES   = SERVICE_CATALOGUE_TYPES
+TRAVEL_TYPES = {BusinessType.TRAVEL_PACKAGES}
+
+ALL_CATALOGUE_TYPES = COMMERCE_TYPES | FNB_TYPES | SERVICE_CATALOGUE_TYPES | TRAVEL_TYPES
+APPOINTMENT_TYPES   = SERVICE_CATALOGUE_TYPES | TRAVEL_TYPES
 INFO_TYPES          = {BusinessType.SERVICE_INFORMATION, BusinessType.CUSTOM}
 
 APPOINTMENT_KEYWORDS = {
@@ -131,7 +150,7 @@ async def load_conversation_history(db: AsyncSession, conversation_id: uuid.UUID
     ]
 
 
-# ── Product loader ─────────────────────────────────────────────────────────────
+# ── Product / package loader ───────────────────────────────────────────────────
 
 async def _load_products(db: AsyncSession, business_id: uuid.UUID) -> list:
     res = await db.execute(
@@ -157,39 +176,219 @@ async def _load_products(db: AsyncSession, business_id: uuid.UUID) -> list:
     ]
 
 
+async def _load_travel_packages(db: AsyncSession, business_id: uuid.UUID) -> list:
+    """
+    Load Product rows for a TRAVEL_PACKAGES business, including all
+    travel-specific fields needed to build the catalogue block.
+    """
+    res = await db.execute(
+        select(Product)
+        .where(Product.business_id == business_id, Product.is_active == True)
+        .options(selectinload(Product.variants))
+    )
+    packages = []
+    for p in res.scalars().all():
+        quota = p.quota_remaining if p.quota_remaining is not None else p.stock
+
+        departure_str = None
+        if p.departure_date:
+            try:
+                departure_str = p.departure_date.strftime("%d %B %Y")
+            except Exception:
+                departure_str = str(p.departure_date)
+
+        return_str = None
+        if p.return_date:
+            try:
+                return_str = p.return_date.strftime("%d %B %Y")
+            except Exception:
+                return_str = str(p.return_date)
+
+        packages.append({
+            "id":                   str(p.id),
+            "name":                 p.name,
+            "price":                float(p.price),
+            "stock":                p.stock,
+            "unit":                 p.unit or "pax",
+            "description":          p.description,
+            "image_url":            p.image_url,
+            "departure_date":       departure_str,
+            "return_date":          return_str,
+            "departure_city":       p.departure_city,
+            "destination":          p.destination,
+            "duration_days":        p.duration_days,
+            "hotel_makkah":         p.hotel_makkah,
+            "hotel_makkah_rating":  p.hotel_makkah_rating,
+            "hotel_madinah":        p.hotel_madinah,
+            "hotel_madinah_rating": p.hotel_madinah_rating,
+            "airline":              p.airline,
+            "quota_total":          p.quota_total,
+            "quota_remaining":      quota,
+            "dp_minimum":           float(p.dp_minimum) if p.dp_minimum else None,
+            "variants": [
+                {"name": v.name, "stock": v.stock, "image_url": v.image_url}
+                for v in p.variants if v.is_active
+            ],
+        })
+    return packages
+
+
 # ── [COMMANDE:] tag parser ─────────────────────────────────────────────────────
 
-_COMMANDE_TAG_RE = re.compile(
-    r"\[COMMANDE:\s*"
-    r"(?:produit|produk)=([^|]*)\|"
-    r"\s*qte=([^|]*)\|"
-    r"\s*couleur=([^|]*)\|"
-    r"\s*taille=([^|]*)\|"
-    r"\s*nom=([^|]*)\|"
-    r"\s*adresse=([^|]*)\|"
-    r"(?:\s*tel=([^|]*)\|)?"
-    r"(?:\s*paiement=([^|]*)\|)?"
-    r"\s*total=([^\]]*)\]",
-    re.IGNORECASE,
-)
-
-
 def _parse_commande_tag(ai_reply: str) -> dict | None:
-    match = _COMMANDE_TAG_RE.search(ai_reply)
+    match = re.search(r"\[COMMANDE:\s*(.+?)\]", ai_reply, re.IGNORECASE | re.DOTALL)
     if not match:
         return None
-    raw_tel = (match.group(7) or "").strip()
-    return {
-        "product_name":     match.group(1).strip(),
-        "quantity":         int(match.group(2).strip() or "1"),
-        "color":            match.group(3).strip() or None,
-        "size":             match.group(4).strip() or None,
-        "customer_name":    match.group(5).strip() or None,
-        "delivery_address": match.group(6).strip() or None,
-        "customer_tel":     raw_tel or None,
-        "payment_method":   (match.group(8) or "").strip() or None,
-        "total":            float(re.sub(r"[^\d.]", "", match.group(9).strip()) or "0"),
+
+    raw = match.group(1)
+    fields: dict[str, str] = {}
+    for part in raw.split("|"):
+        part = part.strip()
+        if "=" in part:
+            k, _, v = part.partition("=")
+            fields[k.strip().lower()] = v.strip()
+
+    product_name = fields.get("produit") or fields.get("produk") or ""
+    if not product_name:
+        logger.warning(f"[COMMANDE:] tag found but produit= is empty. Raw: '{raw[:120]}'")
+        return None
+
+    qty_str = fields.get("qte", "1")
+    try:
+        qty = int(qty_str) if qty_str else 1
+    except ValueError:
+        qty = 1
+
+    total_raw = re.sub(r"[^\d.]", "", fields.get("total", "0"))
+    try:
+        total = float(total_raw) if total_raw else 0.0
+    except ValueError:
+        total = 0.0
+
+    parsed = {
+        "product_name":     product_name,
+        "quantity":         qty,
+        "color":            fields.get("couleur") or None,
+        "size":             fields.get("taille") or None,
+        "customer_name":    fields.get("nom") or None,
+        "delivery_address": fields.get("adresse") or None,
+        "customer_tel":     fields.get("tel") or None,
+        "payment_method":   fields.get("paiement") or None,
+        "tanggal":          fields.get("tanggal") or None,
+        "total":            total,
     }
+    logger.info(
+        f"[COMMANDE:] parsed → product='{parsed['product_name']}' "
+        f"tanggal='{parsed['tanggal']}' nom='{parsed['customer_name']}' "
+        f"paiement='{parsed['payment_method']}' total={parsed['total']}"
+    )
+    return parsed
+
+
+def _parse_scheduled_at(tanggal_str: str | None) -> datetime | None:
+    if not tanggal_str:
+        return None
+
+    BULAN = {
+        "januari": 1, "februari": 2, "maret": 3, "april": 4,
+        "mei": 5, "juni": 6, "juli": 7, "agustus": 8,
+        "september": 9, "oktober": 10, "november": 11, "desember": 12,
+    }
+    HARI_MAP = {
+        "senin": 0, "selasa": 1, "rabu": 2, "kamis": 3,
+        "jumat": 4, "sabtu": 5, "minggu": 6,
+    }
+
+    s = tanggal_str.strip().lower()
+    now = get_now_naive()
+
+    def _extract_time(text: str) -> tuple[int | None, int | None]:
+        m = re.search(r"(?:jam|pukul|pkl\.?|at)?\s*(\d{1,2})[:\.](\d{2})", text)
+        if m:
+            return int(m.group(1)), int(m.group(2))
+        m = re.search(r"(?:jam|pukul|pkl\.?)\s*(\d{1,2})(?!\d|[:.])", text)
+        if m:
+            return int(m.group(1)), 0
+        return None, None
+
+    def _apply_time(base: datetime, hour: int | None, minute: int | None) -> datetime:
+        if hour is not None:
+            return base.replace(hour=hour, minute=minute or 0, second=0, microsecond=0)
+        return base.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    h, m_min = _extract_time(s)
+
+    if re.match(r"^(hari ini|today)", s):
+        return _apply_time(now, h, m_min)
+    if re.match(r"^(besok|tomorrow)", s):
+        return _apply_time(now + timedelta(days=1), h, m_min)
+    if re.match(r"^(lusa|day after tomorrow)", s):
+        return _apply_time(now + timedelta(days=2), h, m_min)
+    if "minggu depan" in s and not re.search(r"\d+\s*minggu", s):
+        return _apply_time(now + timedelta(weeks=1), h, m_min)
+
+    m_days = re.search(r"(\d+)\s*hari\s*(lagi|ke\s*depan|kedepan)?", s)
+    if m_days:
+        return _apply_time(now + timedelta(days=int(m_days.group(1))), h, m_min)
+
+    m_weeks = re.search(r"(\d+)\s*minggu\s*(lagi|ke\s*depan|kedepan)?", s)
+    if m_weeks:
+        return _apply_time(now + timedelta(weeks=int(m_weeks.group(1))), h, m_min)
+
+    m_months = re.search(r"(\d+)\s*bulan\s*(lagi|ke\s*depan|kedepan)?", s)
+    if m_months:
+        return _apply_time(now + timedelta(days=int(m_months.group(1)) * 30), h, m_min)
+
+    for hari_name, hari_idx in HARI_MAP.items():
+        if hari_name in s and "depan" in s:
+            days_ahead = (hari_idx - now.weekday() + 7) % 7
+            if days_ahead == 0:
+                days_ahead = 7
+            return _apply_time(now + timedelta(days=days_ahead), h, m_min)
+
+    for fmt in (
+        "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M",
+        "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d",
+        "%d/%m/%Y %H:%M", "%d/%m/%Y",
+        "%d-%m-%Y %H:%M", "%d-%m-%Y",
+    ):
+        try:
+            return datetime.strptime(tanggal_str.strip(), fmt)
+        except ValueError:
+            continue
+
+    HARI_NAMES = set(HARI_MAP.keys())
+    SKIP = HARI_NAMES | {"lagi", "depan", "ke", "pagi", "siang", "malam", "sore",
+                         "pukul", "jam", "pkl"}
+    parts = s.replace(",", " ").replace("pukul", " pukul ").replace("jam", " jam ").split()
+    parts_clean = [p for p in parts if p not in SKIP]
+
+    day = month = year = None
+    i = 0
+    while i < len(parts_clean):
+        p = parts_clean[i]
+        if p in BULAN:
+            month = BULAN[p]
+            if i > 0 and parts_clean[i - 1].isdigit():
+                day = int(parts_clean[i - 1])
+            if i + 1 < len(parts_clean) and parts_clean[i + 1].isdigit() and len(parts_clean[i + 1]) == 4:
+                year = int(parts_clean[i + 1])
+        elif p.isdigit() and not day:
+            candidate = int(p)
+            if 1 <= candidate <= 31:
+                day = candidate
+        i += 1
+
+    if day and month:
+        year = year or datetime.now().year
+        try:
+            base = datetime(year, month, day)
+            return _apply_time(base, h, m_min)
+        except ValueError:
+            pass
+
+    logger.warning(f"Could not parse scheduled_at from: '{tanggal_str}'")
+    return None
 
 
 # ── Appointment creator ────────────────────────────────────────────────────────
@@ -199,10 +398,17 @@ async def _maybe_create_appointment(
     conversation: Conversation,
     customer: Customer,
     parsed: dict,
-) -> None:
-    from app.models.appointment import Appointment, AppointmentStatus
+) -> bool:
+    # ── Determine appointment type FIRST (needed for duplicate check) ───────
+    address_lower = (parsed.get("delivery_address") or "").lower().strip()
+    if address_lower == "kunjungan":
+        appt_type = AppointmentType.WALK_IN
+    else:
+        appt_type = AppointmentType.WHATSAPP
 
-    # Duplicate guard
+    # ── Duplicate guard — now also compares appointment_type ────────────────
+    # A walk-in visit request and a WhatsApp registration for the SAME
+    # package are two different things and must both be saved.
     existing_r = await db.execute(
         select(Appointment)
         .where(Appointment.conversation_id == conversation.id)
@@ -210,36 +416,94 @@ async def _maybe_create_appointment(
     )
     existing = existing_r.scalars().first()
     if existing and existing.status.value != "cancelled":
-        logger.info(f"Duplicate appointment blocked for conversation {conversation.id}")
-        return
+        age_seconds = (get_now_naive() - existing.created_at).total_seconds()
+        same_service = (
+            existing.service_name.lower().strip()
+            == (parsed.get("product_name") or "").lower().strip()
+        )
+        same_type = existing.appointment_type == appt_type
+        if age_seconds < 300 and same_service and same_type:
+            logger.info(
+                f"True duplicate blocked: '{existing.service_name}' "
+                f"type={appt_type.value} booked {age_seconds:.0f}s ago in conv {conversation.id}"
+            )
+            return False
+        logger.info(
+            f"New appointment allowed (age={age_seconds:.0f}s, "
+            f"same_service={same_service}, same_type={same_type}) conv={conversation.id}"
+        )
+
+    # ── Customer name/phone — fall back to collected_data if tag is empty ───
+    try:
+        cd = json.loads(conversation.collected_data or "{}")
+    except Exception:
+        cd = {}
+
+    customer_name = parsed.get("customer_name") or ""
+    if not customer_name.strip():
+        customer_name = cd.get("registrant_name") or (customer.display_name or "")
+        if customer_name:
+            logger.info(f"customer_name fallback from collected_data: '{customer_name}'")
 
     raw_tel = parsed.get("customer_tel") or ""
-    phone = customer.whatsapp_phone if (not raw_tel or raw_tel.upper() == "WHATSAPP") else raw_tel
-    notes = f"Via WhatsApp. Pembayaran: {parsed.get('payment_method', '-')}"
+    if not raw_tel or raw_tel.upper() == "WHATSAPP":
+        if cd.get("registrant_phone") and cd["registrant_phone"].upper() != "WHATSAPP":
+            phone = cd["registrant_phone"].split("@")[0]
+        else:
+            phone = customer.whatsapp_phone.split("@")[0]
+    else:
+        phone = raw_tel.split("@")[0]
 
-    try:
-        appointment = Appointment(
-            id=uuid.uuid4(),
-            business_id=conversation.business_id,
-            customer_id=customer.id,
-            conversation_id=conversation.id,
-            service_name=parsed.get("product_name", ""),
-            customer_name=parsed.get("customer_name") or "",
-            customer_phone=phone,
-            notes=notes,
-            status=AppointmentStatus.PENDING,
-            created_at=get_now_naive(),
-        )
-        db.add(appointment)
-        await db.flush()
-        await db.commit()
-        logger.info(
-            f"✅ Appointment saved: {parsed.get('customer_name')} — "
-            f"{parsed.get('product_name')} | conv={conversation.id}"
-        )
-    except Exception as e:
-        await db.rollback()
-        logger.error(f"❌ Appointment FAILED: {e}", exc_info=True)
+    paiement_raw = (parsed.get("payment_method") or "").lower().strip()
+    is_cod  = paiement_raw == "cod"
+    is_free = paiement_raw == "free" or parsed.get("total", 0) == 0
+
+    if is_free:
+        pay_status = PaymentStatus.FREE
+    elif is_cod:
+        pay_status = PaymentStatus.COD
+    else:
+        pay_status = PaymentStatus.PENDING
+
+    payment_amount = Decimal(str(parsed.get("total", 0))) if parsed.get("total") else None
+    scheduled_at   = _parse_scheduled_at(parsed.get("tanggal"))
+
+    notes_parts = ["Via WhatsApp."]
+    if parsed.get("tanggal"):
+        notes_parts.append(f"Tanggal diminta: {parsed['tanggal']}.")
+    if paiement_raw:
+        notes_parts.append(f"Pembayaran: {paiement_raw}.")
+    if scheduled_at and scheduled_at.hour == 0 and scheduled_at.minute == 0:
+        notes_parts.append("CATATAN: Jam belum dikonfirmasi oleh pelanggan.")
+    notes = " ".join(notes_parts)
+
+    appointment = Appointment(
+        id=uuid.uuid4(),
+        business_id=conversation.business_id,
+        customer_id=customer.id,
+        conversation_id=conversation.id,
+        appointment_type=appt_type,
+        service_name=parsed.get("product_name", ""),
+        customer_name=customer_name,
+        customer_phone=phone,
+        scheduled_at=scheduled_at,
+        notes=notes,
+        status=AppointmentStatus.PENDING,
+        payment_method=paiement_raw or None,
+        payment_status=pay_status,
+        payment_amount=payment_amount,
+        price=f"Rp {int(parsed.get('total', 0)):,}" if parsed.get("total") else None,
+        created_at=get_now_naive(),
+    )
+    db.add(appointment)
+    await db.flush()
+    logger.info(
+        f"✅ Appointment flushed: '{customer_name}' — "
+        f"{parsed.get('product_name')} | type={appt_type.value} | "
+        f"scheduled={scheduled_at} | phone={phone} | "
+        f"payment={pay_status.value} | amount={payment_amount} | conv={conversation.id}"
+    )
+    return True
 
 
 # ── Order creator ──────────────────────────────────────────────────────────────
@@ -255,14 +519,12 @@ async def _maybe_create_order(
     if not parsed:
         return
 
-    # Route to appointment if adresse= is a booking keyword
     address_lower = (parsed.get("delivery_address") or "").lower().strip()
     if address_lower in APPOINTMENT_KEYWORDS:
         logger.info(f"→ Routing to appointment (adresse='{address_lower}')")
         await _maybe_create_appointment(db, conversation, customer, parsed)
         return
 
-    # Order dedup
     from app.models.order import Order
     existing_r = await db.execute(
         select(Order)
@@ -280,12 +542,19 @@ async def _maybe_create_order(
 
     product_name_lower = parsed["product_name"].lower()
     matched = next(
-        (p for p in products_data if p["name"].lower() in product_name_lower or product_name_lower in p["name"].lower()),
+        (
+            p for p in products_data
+            if p["name"].lower() in product_name_lower
+            or product_name_lower in p["name"].lower()
+        ),
         {"id": "", "name": parsed["product_name"], "price": parsed["total"]},
     )
 
     raw_tel = parsed.get("customer_tel") or ""
-    phone = customer.whatsapp_phone if (not raw_tel or raw_tel.upper() == "WHATSAPP") else raw_tel
+    if not raw_tel or raw_tel.upper() == "WHATSAPP":
+        phone = customer.whatsapp_phone.split("@")[0]
+    else:
+        phone = raw_tel.split("@")[0]
 
     cart = [{
         "product_id":   str(matched.get("id", "")),
@@ -302,22 +571,17 @@ async def _maybe_create_order(
     await db.flush()
 
     from app.services.order_service import create_order_from_conversation
-    try:
-        order = await create_order_from_conversation(
-            db, conversation,
-            customer_name=parsed["customer_name"],
-            customer_phone=phone,
-            delivery_address=parsed["delivery_address"],
-            customer_language=LANGUAGE,
-        )
-        await db.commit()
-        logger.info(
-            f"✅ Order saved: {order.order_number} — "
-            f"{parsed['product_name']} x{parsed['quantity']} total:{total:.0f}"
-        )
-    except Exception as e:
-        await db.rollback()
-        logger.error(f"❌ Order FAILED: {e}", exc_info=True)
+    order = await create_order_from_conversation(
+        db, conversation,
+        customer_name=parsed["customer_name"],
+        customer_phone=phone,
+        delivery_address=parsed["delivery_address"],
+        customer_language=LANGUAGE,
+    )
+    logger.info(
+        f"✅ Order flushed: {order.order_number} — "
+        f"{parsed['product_name']} x{parsed['quantity']} total:{total:.0f}"
+    )
 
 
 async def _maybe_recover_order_from_history(
@@ -336,7 +600,10 @@ async def _maybe_recover_order_from_history(
         return
     r = await db.execute(
         select(Message)
-        .where(Message.conversation_id == conversation.id, Message.direction == MessageDirection.OUTBOUND)
+        .where(
+            Message.conversation_id == conversation.id,
+            Message.direction == MessageDirection.OUTBOUND,
+        )
         .order_by(Message.created_at.asc())
     )
     for msg in r.scalars().all():
@@ -344,6 +611,546 @@ async def _maybe_recover_order_from_history(
             logger.info(f"Recovering missed [COMMANDE:] from message {msg.id}")
             await _maybe_create_order(db, conversation, customer, msg.content, products_data)
             return
+
+
+async def _maybe_recover_appointment_from_history(
+    db: AsyncSession,
+    conversation: Conversation,
+    customer: Customer,
+) -> None:
+    existing_r = await db.execute(
+        select(Appointment)
+        .where(Appointment.conversation_id == conversation.id)
+        .order_by(Appointment.created_at.desc()).limit(1)
+    )
+    existing = existing_r.scalars().first()
+    if existing:
+        return
+
+    r = await db.execute(
+        select(Message)
+        .where(
+            Message.conversation_id == conversation.id,
+            Message.direction == MessageDirection.OUTBOUND,
+        )
+        .order_by(Message.created_at.asc())
+    )
+    for msg in r.scalars().all():
+        if msg.content and "[COMMANDE:" in msg.content:
+            parsed = _parse_commande_tag(msg.content)
+            if not parsed:
+                continue
+            address_lower = (parsed.get("delivery_address") or "").lower().strip()
+            if address_lower in APPOINTMENT_KEYWORDS:
+                logger.info(f"Recovering missed appointment from message {msg.id}")
+                await _maybe_create_appointment(db, conversation, customer, parsed)
+                return
+
+
+# ── Document saver (travel: passport / KTP photos) ────────────────────────────
+
+async def _save_customer_document(
+    db: AsyncSession,
+    business_id: uuid.UUID,
+    customer_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    file_url: str,
+    whatsapp_media_id: str = "",
+    document_type_override: str = "other",
+) -> None:
+    try:
+        from app.models.customer_document import CustomerDocument, DocumentType
+        try:
+            doc_type = DocumentType(document_type_override)
+        except ValueError:
+            doc_type = DocumentType.OTHER
+
+        doc = CustomerDocument(
+            id=uuid.uuid4(),
+            business_id=business_id,
+            customer_id=customer_id,
+            conversation_id=conversation_id,
+            document_type=doc_type,
+            file_url=file_url,
+            whatsapp_media_id=whatsapp_media_id or "",
+            is_verified=False,
+            created_at=get_now_naive(),
+        )
+        db.add(doc)
+        await db.flush()
+        logger.info(f"CustomerDocument saved ({doc_type.value}) for customer {customer_id}")
+    except Exception as e:
+        logger.error(f"Failed to save customer document: {e}")
+
+
+# ── Travel funnel: extract + persist collected_data ───────────────────────────
+
+def _update_collected_data(existing_raw: str | None, updates: dict) -> str:
+    """Merge updates into the existing collected_data JSON string."""
+    try:
+        data = json.loads(existing_raw) if existing_raw else {}
+    except Exception:
+        data = {}
+    data.update({k: v for k, v in updates.items() if v is not None})
+    return json.dumps(data, ensure_ascii=False)
+
+
+async def _extract_and_save_travel_data(
+    db: AsyncSession,
+    conversation: Conversation,
+    customer: Customer,
+    ai_reply: str,
+    user_text: str,
+    products_data: list,
+) -> None:
+    """
+    Parse AI reply + user message to extract travel registration data
+    and persist it in conversation.collected_data.
+    Also advances conversation.state through the travel funnel.
+    """
+    try:
+        current_raw = conversation.collected_data
+        try:
+            current = json.loads(current_raw) if current_raw else {}
+        except Exception:
+            current = {}
+
+        updates: dict = {}
+
+        # ── 1. Package selected — detect from [PRODUIT:] tag or [COMMANDE:] ──
+        if not current.get("package_name"):
+            produit_match = re.search(r"\[PRODUIT:\s*(.+?)\]", ai_reply, re.IGNORECASE)
+            if produit_match:
+                pkg_name = produit_match.group(1).strip()
+                updates["package_name"] = pkg_name
+                matched_pkg = next(
+                    (p for p in products_data
+                     if p["name"].lower() == pkg_name.lower()
+                     or pkg_name.lower() in p["name"].lower()),
+                    None
+                )
+                if matched_pkg:
+                    updates["package_id"] = matched_pkg["id"]
+
+        # ── 2. [COMMANDE:] tag fired — extract registration fields ────────────
+        parsed_commande = _parse_commande_tag(ai_reply)
+        if parsed_commande:
+            pkg_name = parsed_commande.get("product_name")
+            if pkg_name and not current.get("package_name"):
+                updates["package_name"] = pkg_name
+                matched_pkg = next(
+                    (p for p in products_data
+                     if p["name"].lower() == pkg_name.lower()
+                     or pkg_name.lower() in p["name"].lower()),
+                    None
+                )
+                if matched_pkg:
+                    updates["package_id"] = matched_pkg["id"]
+
+            if parsed_commande.get("customer_name"):
+                updates["registrant_name"] = parsed_commande["customer_name"]
+
+            raw_tel = parsed_commande.get("customer_tel") or ""
+            if raw_tel and raw_tel.upper() != "WHATSAPP":
+                updates["registrant_phone"] = raw_tel
+            elif not current.get("registrant_phone"):
+                updates["registrant_phone"] = customer.whatsapp_phone.split("@")[0]
+
+            if parsed_commande.get("quantity") and int(parsed_commande["quantity"]) > 0:
+                updates["num_passengers"] = int(parsed_commande["quantity"])
+
+            if parsed_commande.get("total") and float(parsed_commande["total"]) > 0:
+                updates["dp_amount"] = float(parsed_commande["total"])
+
+            if parsed_commande.get("tanggal"):
+                updates["visit_datetime"] = parsed_commande["tanggal"]
+
+            address_lower = (parsed_commande.get("delivery_address") or "").lower()
+            if address_lower == "pendaftaran":
+                updates["dp_confirmed"] = False
+
+        # ── 3. Detect customer name from conversation if not set yet ──────────
+        if not current.get("registrant_name") and not updates.get("registrant_name"):
+            if customer.display_name:
+                updates["registrant_name"] = customer.display_name
+
+        # ── 4. Track document receipts — handled separately in process_image_message ──
+
+        # ── 5. Advance state machine ──────────────────────────────────────────
+        merged = {**current, **updates}
+
+        new_state = None
+        cur_state = conversation.state
+
+        if cur_state == ConversationState.BROWSING:
+            travel_words = ["umrah", "haji", "hajj", "paket", "daftar", "berangkat"]
+            if any(w in user_text.lower() for w in travel_words):
+                new_state = ConversationState.CONSULTATION
+
+        elif cur_state == ConversationState.CONSULTATION:
+            if merged.get("package_name"):
+                new_state = ConversationState.PACKAGE_SELECTED
+
+        elif cur_state == ConversationState.PACKAGE_SELECTED:
+            if merged.get("registrant_name"):
+                new_state = ConversationState.REGISTRANT_INFO
+
+        elif cur_state == ConversationState.REGISTRANT_INFO:
+            has_name  = bool(merged.get("registrant_name"))
+            has_phone = bool(merged.get("registrant_phone"))
+            doc_words = ["paspor", "passport", "ktp", "dokumen", "foto", "kirim"]
+            ai_asking_docs = any(w in ai_reply.lower() for w in doc_words)
+            if has_name and has_phone and ai_asking_docs:
+                new_state = ConversationState.DOCUMENT_COLLECTION
+
+        elif cur_state == ConversationState.DOCUMENT_COLLECTION:
+            payment_words = ["dp", "uang muka", "transfer", "rekening", "pembayaran"]
+            ai_asking_payment = any(w in ai_reply.lower() for w in payment_words)
+            if ai_asking_payment:
+                new_state = ConversationState.DP_PENDING
+
+        elif cur_state == ConversationState.DP_PENDING:
+            dp_confirm_words = ["bukti", "diterima", "alhamdulillah", "konfirmasi", "verifikasi"]
+            if any(w in ai_reply.lower() for w in dp_confirm_words):
+                new_state = ConversationState.DP_SCREENSHOT_RECEIVED
+
+        # ── 6. Save to DB ─────────────────────────────────────────────────────
+        if updates:
+            conversation.collected_data = _update_collected_data(
+                conversation.collected_data, updates
+            )
+            logger.info(
+                f"collected_data updated for conv {conversation.id}: "
+                f"{list(updates.keys())}"
+            )
+
+        if new_state and new_state != cur_state:
+            conversation.state = new_state
+            logger.info(
+                f"Conversation {conversation.id} state: "
+                f"{cur_state.value} → {new_state.value}"
+            )
+
+    except Exception as e:
+        logger.error(f"_extract_and_save_travel_data failed: {e}", exc_info=True)
+
+
+# ── Image / Document message handler ──────────────────────────────────────────
+
+async def process_image_message(
+    db: AsyncSession,
+    business: Business,
+    conversation: Conversation,
+    customer: Customer,
+    image_url: str,
+    whatsapp_message_id: str,
+    media_type: str = "image",
+    filename: str = "",
+    mimetype: str = "",
+) -> None:
+    """
+    Process an incoming image OR document (PDF) from the customer.
+    media_type: "image" | "document"
+    For documents (PDF passports, etc.), the file is still run through
+    Claude Vision when possible — PDFs are passed as the raw data URI and
+    the vision prompt is told it's a document so it classifies accordingly.
+    """
+    msg_type = MessageType.IMAGE if media_type == "image" else MessageType.DOCUMENT
+
+    # 1. Save inbound media message record
+    db.add(Message(
+        id=uuid.uuid4(),
+        conversation_id=conversation.id,
+        direction=MessageDirection.INBOUND,
+        message_type=msg_type,
+        content=f"[{media_type}]" + (f" {filename}" if filename else ""),
+        media_url=image_url,
+        whatsapp_message_id=whatsapp_message_id,
+        created_at=get_now_naive(),
+    ))
+    conversation.last_message_at = get_now_naive()
+
+    # 2. Load context (pass conversation so travel prompt gets collected_data)
+    history = await load_conversation_history(db, conversation.id)
+    system_blocks, products_data, _ = await _build_system_blocks(
+        db=db, business=business, customer=customer,
+        intent="general", is_first_message=False,
+        conversation=conversation,
+    )
+
+    # 3. Call Claude Vision (works for images; for PDFs we attempt the same —
+    #    if the PDF can't be parsed as an image, vision falls back gracefully)
+    vision_reply = None
+    try:
+        vision_reply = ai_service.analyze_image_message(
+            system_blocks=system_blocks,
+            conversation_history=history,
+            image_url=image_url,
+            media_type=media_type,
+            filename=filename,
+            mimetype=mimetype,
+        )
+    except Exception as e:
+        logger.error(f"Vision analysis failed: {e}")
+
+    # 4. Parse classification
+    if vision_reply:
+        classification, clean_reply = ai_service.extract_image_classification(vision_reply)
+    else:
+        # Fallback: if it's a document and vision failed entirely, assume
+        # it's a requested identity document (passport/KTP) since that's
+        # the only context documents are sent in.
+        if media_type == "document":
+            classification = "dokumen"
+            clean_reply = "Dokumennya sudah kami terima ✅ Terima kasih."
+        else:
+            classification = "lainnya"
+            clean_reply = "Gambar Anda telah diterima. Ada yang bisa saya bantu?"
+
+    logger.info(
+        f"[{business.name}] {media_type.capitalize()} from {customer.whatsapp_phone} "
+        f"classified as: {classification}"
+    )
+
+    # 5. Handle by classification
+    if classification == "bukti_pembayaran":
+        await _handle_payment_screenshot(
+            db=db, business=business, conversation=conversation,
+            customer=customer, image_url=image_url,
+            clean_reply=clean_reply,
+        )
+    elif classification == "dokumen":
+        doc_type_guess = "other"
+        reply_lower = clean_reply.lower()
+        if "paspor" in reply_lower or "passport" in reply_lower:
+            doc_type_guess = "passport"
+        elif "ktp" in reply_lower:
+            doc_type_guess = "ktp"
+
+        # ── Infer from filename if reply text doesn't say which doc ────────
+        if doc_type_guess == "other" and filename:
+            fname_lower = filename.lower()
+            if "passport" in fname_lower or "paspor" in fname_lower:
+                doc_type_guess = "passport"
+            elif "ktp" in fname_lower or "id" in fname_lower:
+                doc_type_guess = "ktp"
+
+        await _save_customer_document(
+            db=db,
+            business_id=business.id,
+            customer_id=customer.id,
+            conversation_id=conversation.id,
+            file_url=image_url,
+            whatsapp_media_id=whatsapp_message_id,
+            document_type_override=doc_type_guess if doc_type_guess != "other" else "other",
+        )
+
+        # Update collected_data to track which docs received
+        if business.business_type in TRAVEL_TYPES:
+            try:
+                current = json.loads(conversation.collected_data or "{}")
+                docs_received = current.get("docs_received") or []
+
+                if doc_type_guess == "other":
+                    if "passport" not in docs_received:
+                        doc_type_guess = "passport"
+                    elif "ktp" not in docs_received:
+                        doc_type_guess = "ktp"
+                    else:
+                        doc_type_guess = "other"
+
+                if doc_type_guess not in docs_received:
+                    docs_received.append(doc_type_guess)
+
+                conversation.collected_data = _update_collected_data(
+                    conversation.collected_data,
+                    {"docs_received": docs_received}
+                )
+                if conversation.state == ConversationState.REGISTRANT_INFO:
+                    conversation.state = ConversationState.DOCUMENT_COLLECTION
+                    logger.info("State advanced to document_collection via media")
+            except Exception as e:
+                logger.error(f"Doc tracking update failed: {e}")
+
+        if clean_reply:
+            await whatsapp_service.send_text_message(
+                phone_number_id=business.evolution_instance_id,
+                access_token=settings.EVOLUTION_API_KEY,
+                to=customer.whatsapp_phone,
+                text=clean_reply,
+            )
+            db.add(Message(
+                id=uuid.uuid4(),
+                conversation_id=conversation.id,
+                direction=MessageDirection.OUTBOUND,
+                message_type=MessageType.TEXT,
+                content=clean_reply,
+                created_at=get_now_naive(),
+            ))
+        logger.info(
+            f"[{business.name}] Travel document ({doc_type_guess}) saved for "
+            f"{customer.whatsapp_phone} via {media_type}"
+        )
+    else:
+        if clean_reply:
+            await whatsapp_service.send_text_message(
+                phone_number_id=business.evolution_instance_id,
+                access_token=settings.EVOLUTION_API_KEY,
+                to=customer.whatsapp_phone,
+                text=clean_reply,
+            )
+            db.add(Message(
+                id=uuid.uuid4(),
+                conversation_id=conversation.id,
+                direction=MessageDirection.OUTBOUND,
+                message_type=MessageType.TEXT,
+                content=clean_reply,
+                created_at=get_now_naive(),
+            ))
+        logger.info(
+            f"[{business.name}] Non-payment {media_type} ({classification}) — "
+            f"replied with AI response"
+        )
+
+
+async def _handle_payment_screenshot(
+    db: AsyncSession,
+    business: Business,
+    conversation: Conversation,
+    customer: Customer,
+    image_url: str,
+    clean_reply: str,
+) -> None:
+    confirmation_text: str | None = None
+
+    await _save_customer_document(
+        db=db,
+        business_id=business.id,
+        customer_id=customer.id,
+        conversation_id=conversation.id,
+        file_url=image_url,
+        whatsapp_media_id="",
+        document_type_override="dp_receipt",
+    )
+
+    appt_r = await db.execute(
+        select(Appointment)
+        .where(
+            Appointment.conversation_id == conversation.id,
+            Appointment.payment_status == PaymentStatus.PENDING,
+        )
+        .order_by(Appointment.created_at.desc())
+        .limit(1)
+    )
+    appointment = appt_r.scalars().first()
+
+    if appointment:
+        appointment.payment_screenshot_url = image_url
+        appointment.payment_status = PaymentStatus.SCREENSHOT_RECEIVED
+        await db.flush()
+        logger.info(
+            f"[{business.name}] Screenshot saved to appointment {appointment.id} "
+            f"({appointment.service_name}) — awaiting business confirmation"
+        )
+        if business.business_type in TRAVEL_TYPES:
+            conversation.state = ConversationState.DP_SCREENSHOT_RECEIVED
+        confirmation_text = clean_reply or (
+            f"Bukti pembayaran untuk {appointment.service_name} telah kami terima! ✅\n"
+            f"Alhamdulillah! Tim kami akan memverifikasi dan mengkonfirmasi segera, Insya Allah. 🙏"
+        )
+
+    else:
+        try:
+            cd = json.loads(conversation.collected_data or "{}")
+        except Exception:
+            cd = {}
+
+        pkg_name = cd.get("package_name")
+        if pkg_name and business.business_type in TRAVEL_TYPES:
+            raw_tel   = cd.get("registrant_phone") or customer.whatsapp_phone.split("@")[0]
+            dp_amount = cd.get("dp_amount") or 0
+
+            new_appt = Appointment(
+                id=uuid.uuid4(),
+                business_id=business.id,
+                customer_id=customer.id,
+                conversation_id=conversation.id,
+                appointment_type=AppointmentType.WHATSAPP,
+                service_name=pkg_name,
+                customer_name=cd.get("registrant_name") or "",
+                customer_phone=raw_tel.split("@")[0],
+                scheduled_at=None,
+                notes="Via WhatsApp. Bukti DP diterima sebelum tag konfirmasi.",
+                status=AppointmentStatus.PENDING,
+                payment_method="transfer",
+                payment_status=PaymentStatus.SCREENSHOT_RECEIVED,
+                payment_amount=Decimal(str(dp_amount)) if dp_amount else None,
+                payment_screenshot_url=image_url,
+                price=f"Rp {int(dp_amount):,}" if dp_amount else None,
+                created_at=get_now_naive(),
+            )
+            db.add(new_appt)
+            await db.flush()
+
+            conversation.collected_data = _update_collected_data(
+                conversation.collected_data, {"dp_confirmed": False}
+            )
+            conversation.state = ConversationState.DP_SCREENSHOT_RECEIVED
+
+            logger.info(
+                f"[{business.name}] DP screenshot → auto-created appointment for "
+                f"'{pkg_name}' customer={cd.get('registrant_name')} conv={conversation.id}"
+            )
+            confirmation_text = clean_reply or (
+                f"Bukti DP untuk {pkg_name} sudah kami terima! ✅\n"
+                f"Alhamdulillah! Tim kami akan verifikasi segera ya, Insya Allah. 🙏"
+            )
+        else:
+            from app.models.order import Order, OrderStatus as OrdStatus
+            order_r = await db.execute(
+                select(Order)
+                .where(
+                    Order.conversation_id == conversation.id,
+                    Order.status == OrdStatus.PENDING_PAYMENT,
+                )
+                .order_by(Order.created_at.desc())
+                .limit(1)
+            )
+            order = order_r.scalars().first()
+
+            if order:
+                order.payment_screenshot_url = image_url
+                await db.flush()
+                logger.info(f"[{business.name}] Screenshot saved to order {order.order_number}")
+                confirmation_text = clean_reply or (
+                    f"Bukti transfer untuk pesanan #{order.order_number} telah kami terima! ✅\n"
+                    f"Tim kami akan memverifikasi dan memproses pesanan Anda segera, Insya Allah. 🙏"
+                )
+            else:
+                logger.info(
+                    f"[{business.name}] Payment screenshot from {customer.whatsapp_phone} "
+                    f"but no pending appointment/order found."
+                )
+                confirmation_text = clean_reply or (
+                    "Gambar Anda telah kami terima! ✅ "
+                    "Jika ini bukti pembayaran, tim kami akan segera menindaklanjuti. 🙏"
+                )
+
+    if confirmation_text:
+        await whatsapp_service.send_text_message(
+            phone_number_id=business.evolution_instance_id,
+            access_token=settings.EVOLUTION_API_KEY,
+            to=customer.whatsapp_phone,
+            text=confirmation_text,
+        )
+        db.add(Message(
+            id=uuid.uuid4(),
+            conversation_id=conversation.id,
+            direction=MessageDirection.OUTBOUND,
+            message_type=MessageType.TEXT,
+            content=confirmation_text,
+            created_at=get_now_naive(),
+        ))
 
 
 # ── Promotion lookups ──────────────────────────────────────────────────────────
@@ -399,6 +1206,31 @@ async def _get_expired_promotion_for_customer(db, business_id, customer_id, prod
     return None
 
 
+async def _get_active_promotion_for_product(db, business_id, product_id) -> dict | None:
+    """
+    Used by the LOCAL fast-reply layer: check if a specific product has
+    ANY active promotion (not customer-specific) so the local price reply
+    can mention the discounted price without calling Claude.
+    """
+    from app.models.promotion import Promotion, PromotionStatus
+    now = get_now_naive()
+    result = await db.execute(
+        select(Promotion).where(
+            Promotion.business_id == business_id,
+            Promotion.status == PromotionStatus.sent,
+            Promotion.product_id == uuid.UUID(product_id),
+            (Promotion.expires_at == None) | (Promotion.expires_at > now),
+        ).order_by(Promotion.sent_at.desc()).limit(1)
+    )
+    promo = result.scalars().first()
+    if not promo:
+        return None
+    return {
+        "discount_amount": float(promo.discount_amount or 0),
+        "expires_at": promo.expires_at,
+    }
+
+
 # ── System prompt router ───────────────────────────────────────────────────────
 
 async def _build_system_blocks(
@@ -407,11 +1239,18 @@ async def _build_system_blocks(
     customer: Customer,
     intent: str,
     is_first_message: bool,
+    conversation: Conversation | None = None,
 ) -> tuple[list[dict], list, object | None]:
     btype = business.business_type
     products_data: list = []
     active_promotion = None
-    common = dict(ai_tone=business.ai_tone or "professional", intent=intent, is_first_message=is_first_message)
+    accept_cod = getattr(business, "accept_cod", False)
+    common = dict(
+        ai_tone=business.ai_tone or "professional",
+        intent=intent,
+        is_first_message=is_first_message,
+        accept_cod=accept_cod,
+    )
 
     if btype == BusinessType.PRODUCTS_SELLER:
         products_data = await _load_products(db, business.id)
@@ -427,8 +1266,9 @@ async def _build_system_blocks(
             if pp:
                 discounted = max(pp["price"] - float(promo.discount_amount or 0), 0)
                 active_promotion = {
-                    "product_name": pp["name"], "original_price": pp["price"],
-                    "discount_amount": float(promo.discount_amount or 0),
+                    "product_name":     pp["name"],
+                    "original_price":   pp["price"],
+                    "discount_amount":  float(promo.discount_amount or 0),
                     "discounted_price": discounted,
                     "expires_at": promo.expires_at.strftime("%d/%m/%Y %H:%M") if promo.expires_at else None,
                     "is_expired": is_expired,
@@ -487,6 +1327,29 @@ async def _build_system_blocks(
             description=business.description or "", faq=business.faq or "", **common,
         )
 
+    elif btype == BusinessType.TRAVEL_PACKAGES:
+        products_data = await _load_travel_packages(db, business.id)
+
+        try:
+            cd = json.loads(conversation.collected_data or "{}") if conversation else {}
+        except Exception:
+            cd = {}
+
+        office_hours   = getattr(business, "office_hours", "") or ""
+        office_location = getattr(business, "office_location", "") or ""
+
+        blocks = ai_service.build_travel_system_prompt(
+            business_name=business.name,
+            packages=products_data,
+            payment_instructions=business.payment_instructions or "",
+            description=business.description or "",
+            faq=business.faq or "",
+            collected_data=cd,
+            office_hours=office_hours,
+            office_location=office_location,
+            **common,
+        )
+
     else:
         blocks = ai_service.build_information_business_system_prompt(
             business_name=business.name,
@@ -500,19 +1363,36 @@ async def _build_system_blocks(
 
 def _build_photo_caption(product: dict) -> str:
     price_fmt = f"{product['price']:,.0f}".replace(",", ".")
-    unit  = product.get("unit", "pc")
-    stock = product.get("stock", 0)
+    unit  = product.get("unit", "pax")
+    stock = product.get("quota_remaining") or product.get("stock", 0)
     desc  = product.get("description") or ""
+
     caption = f"📸 {product['name']}\n"
     if desc:
         caption += f"{desc}\n"
     caption += f"Harga: Rp {price_fmt} / {unit}\n"
-    caption += f"Stok: {stock} {unit} tersedia"
-    variants = [v for v in (product.get("variants") or []) if v.get("stock", 0) > 0]
-    if variants:
-        caption += "\n\nVarian:"
-        for v in variants[:5]:
-            caption += f"\n• {v['name']} ({v['stock']} tersedia)"
+
+    if product.get("duration_days"):
+        caption += f"Durasi: {product['duration_days']} hari\n"
+    if product.get("departure_date"):
+        caption += f"Berangkat: {product['departure_date']}\n"
+    if product.get("hotel_makkah"):
+        caption += f"Hotel Makkah: {product['hotel_makkah']}\n"
+    if product.get("hotel_madinah"):
+        caption += f"Hotel Madinah: {product['hotel_madinah']}\n"
+    if product.get("airline"):
+        caption += f"Maskapai: {product['airline']}\n"
+    if product.get("dp_minimum"):
+        caption += f"DP mulai: Rp {product['dp_minimum']:,.0f}\n"
+
+    if not any(k in product for k in ("duration_days", "departure_date")):
+        caption += f"Stok: {stock} {unit} tersedia"
+        variants = [v for v in (product.get("variants") or []) if v.get("stock", 0) > 0]
+        if variants:
+            caption += "\n\nVarian:"
+            for v in variants[:5]:
+                caption += f"\n• {v['name']} ({v['stock']} tersedia)"
+
     return caption
 
 
@@ -529,8 +1409,10 @@ async def _send_image_direct(instance_name: str, to: str, image_url: str, captio
         async with _httpx.AsyncClient(timeout=15) as c:
             resp = await c.post(
                 f"{settings.EVOLUTION_API_URL}/message/sendMedia/{instance_name}",
-                json={"number": to, "mediatype": "image", "mimetype": "image/jpeg",
-                      "media": image_url, "caption": caption},
+                json={
+                    "number": to, "mediatype": "image", "mimetype": "image/jpeg",
+                    "media": image_url, "caption": caption,
+                },
                 headers={"apikey": settings.EVOLUTION_API_KEY, "Content-Type": "application/json"},
             )
             return resp.status_code < 400
@@ -562,7 +1444,14 @@ async def _resolve_and_send_product_image(
     raw_reply: str,
     products_data: list,
 ) -> bool:
-    """Only fires when AI explicitly added [PRODUIT:] tag."""
+    """
+    Sends the product/package photo + caption when the AI fired a
+    [PRODUIT:] tag. This applies to ALL catalogue business types,
+    including TRAVEL_PACKAGES (Umrah/Haji), and fires whenever the
+    customer expresses interest in a specific catalogue item — e.g.
+    "saya mau yang ini", "tertarik dengan nomor 1", "pilih paket A" —
+    per the [PRODUIT:] tagging rules in ai_service prompts.
+    """
     mentioned = ai_service.extract_mentioned_product(raw_reply, products_data)
     if not mentioned:
         return False
@@ -584,6 +1473,276 @@ async def _resolve_and_send_product_image(
         return True
 
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# LOCAL FAST-REPLY LAYER — answers from business data WITHOUT calling Claude
+# ═══════════════════════════════════════════════════════════════════════════════
+
+GREETING_WORDS = {
+    "halo", "hai", "hi", "hey", "hei", "p", "ping", "test",
+    "assalamualaikum", "assalamualaikum wr wb", "assalamualaikum warahmatullah",
+    "selamat pagi", "selamat siang", "selamat sore", "selamat malam",
+    "met pagi", "met siang", "met sore", "met malam", "pagi", "siang", "malam",
+}
+
+PAYMENT_KEYWORDS = [
+    "cara bayar", "metode bayar", "metode pembayaran", "bayar pakai apa",
+    "bisa transfer", "ada cod", "cod tersedia", "cod nya", "pembayaran",
+    "rekening", "transfer ke mana", "bayar ke mana", "no rekening", "nomor rekening",
+]
+
+LOCATION_KEYWORDS = [
+    "jam buka", "jam operasional", "buka jam", "tutup jam", "jam berapa buka",
+    "di mana", "dimana", "alamat", "lokasi kantor", "kantor di mana",
+    "dimana kantor", "alamat kantor", "kantornya di mana",
+]
+
+CATALOGUE_KEYWORDS = [
+    "ada apa saja", "produk apa", "menu apa", "katalog", "daftar produk",
+    "ada paket apa", "paket apa saja", "list produk", "ada apa",
+    "ada paket", "punya paket apa", "lihat menu", "lihat produk",
+    "ada barang apa",
+]
+
+ABOUT_KEYWORDS = [
+    "kalian itu apa", "ini travel apa", "bisnis ini ngapain", "ini usaha apa",
+    "kalian jual apa", "tentang", "profil", "perusahaan apa",
+    "kalian bergerak di bidang apa", "ini apa ya",
+]
+
+STOCK_KEYWORDS = [
+    "masih ada", "stok", "stock", "kuota masih", "seat masih", "sisa kuota",
+    "sisa seat", "masih tersedia", "tersedia ga", "tersedia gak",
+]
+
+
+def _is_greeting(t: str) -> bool:
+    if t in GREETING_WORDS:
+        return True
+    # Allow "halo kak", "hai min", etc — short messages starting with greeting word
+    if len(t.split()) <= 3:
+        first_word = t.split()[0] if t.split() else ""
+        if first_word in GREETING_WORDS:
+            return True
+    return False
+
+
+def _personalized_greeting(business: Business, conversation: Conversation, cd: dict) -> str:
+    """
+    Returns a greeting reply adapted to the customer's current funnel state,
+    so even the fast local greeting feels personal rather than generic.
+    """
+    state = conversation.state
+
+    # Returning customer mid-funnel — acknowledge where they left off
+    if state == ConversationState.PACKAGE_SELECTED and cd.get("package_name"):
+        return (
+            f"Halo lagi! 😊 Selamat datang kembali di {business.name}.\n"
+            f"Mau lanjut daftar paket {cd['package_name']}, atau ada yang ingin ditanyakan?"
+        )
+    if state in (
+        ConversationState.REGISTRANT_INFO,
+        ConversationState.DOCUMENT_COLLECTION,
+        ConversationState.DP_PENDING,
+        ConversationState.DP_SCREENSHOT_RECEIVED,
+    ) and cd.get("package_name"):
+        return (
+            f"Halo! 😊 Pendaftaran Anda untuk {cd['package_name']} masih kami proses.\n"
+            f"Ada yang bisa dibantu lagi?"
+        )
+
+    # New/browsing customer — generic warm welcome
+    return (
+        f"Hai! 👋 Selamat datang di {business.name}.\n"
+        f"Ada yang bisa kami bantu hari ini? 😊"
+    )
+
+
+def _format_price_line(p: dict, promo: dict | None) -> str:
+    if promo:
+        discounted = max(p["price"] - promo["discount_amount"], 0)
+        return (
+            f"Harga normal: Rp {p['price']:,.0f}\n"
+            f"🔥 HARGA PROMO: Rp {discounted:,.0f}!"
+        )
+    return f"Harga: Rp {p['price']:,.0f} / {p.get('unit', 'pcs')}"
+
+
+async def _try_local_reply(
+    db: AsyncSession,
+    business: Business,
+    conversation: Conversation,
+    customer: Customer,
+    text: str,
+) -> str | None:
+    """
+    Returns a reply string if the message can be answered locally from
+    business data (settings, products, promotions, FAQ) WITHOUT calling
+    Claude. Returns None if the message needs the full AI.
+
+    Guards:
+      - Only fires when conversation.state == BROWSING (or for greetings/
+        info questions that are safe at any state) — never interrupts a
+        mid-funnel registration flow with a generic catalogue dump.
+      - Skipped entirely if conversation.state is mid-funnel AND the
+        message doesn't match a safe "always answer" category
+        (greeting, location, payment info, FAQ).
+    """
+    t = text.strip().lower()
+    if not t:
+        return None
+
+    try:
+        cd = json.loads(conversation.collected_data or "{}")
+    except Exception:
+        cd = {}
+
+    mid_funnel = conversation.state not in (
+        ConversationState.BROWSING, ConversationState.COMPLETED
+    )
+
+    # ── 1. Greetings — always safe, personalized to funnel state ──────────
+    if _is_greeting(t):
+        return _personalized_greeting(business, conversation, cd)
+
+    # ── 2. FAQ matching — always safe (informational, doesn't disrupt flow) ─
+    faq_answer = ai_service.match_faq(t, business.faq or "")
+    if faq_answer:
+        return faq_answer
+
+    # ── 3. Office hours / location — always safe ───────────────────────────
+    if any(k in t for k in LOCATION_KEYWORDS):
+        office_hours    = getattr(business, "office_hours", "") or ""
+        office_location = getattr(business, "office_location", "") or ""
+        if office_hours or office_location:
+            parts = []
+            if office_hours:
+                parts.append(f"🕐 Jam buka: {office_hours}")
+            if office_location:
+                parts.append(f"📍 Alamat: {office_location}")
+            return "\n".join(parts)
+        # No office data configured — let AI handle with FAQ context
+        return None
+
+    # ── 4. Payment method / COD — always safe ───────────────────────────────
+    if any(k in t for k in PAYMENT_KEYWORDS):
+        pay_info = business.payment_instructions or "Transfer bank dan dompet digital."
+        if business.business_type in TRAVEL_TYPES:
+            return f"Info pembayaran:\n{pay_info}"
+        cod_line = "✅ COD tersedia." if business.accept_cod else "❌ Tidak tersedia COD, transfer saja ya."
+        return f"Info pembayaran:\n{pay_info}\n{cod_line}"
+
+    # ── 5. Business description / "what is this" — always safe ────────────
+    if any(k in t for k in ABOUT_KEYWORDS):
+        if business.description:
+            return f"{business.name}:\n{business.description}"
+        return None
+
+    # ── From here on: only fire if NOT mid-funnel (avoid disrupting flow) ──
+    if mid_funnel:
+        return None
+
+    # ── 6. Catalogue / product list request ─────────────────────────────────
+    if any(k in t for k in CATALOGUE_KEYWORDS):
+        if business.business_type in TRAVEL_TYPES:
+            products = await _load_travel_packages(db, business.id)
+        else:
+            products = await _load_products(db, business.id)
+        if products:
+            label = "Paket" if business.business_type in TRAVEL_TYPES else "Produk"
+            lines = [f"📋 {label} {business.name}:\n"]
+            for i, p in enumerate(products[:10], 1):
+                lines.append(f"{i}. {p['name']} — Rp {p['price']:,.0f}")
+            lines.append("\nKetik nama atau nomor paket/produk untuk info lengkap ya 😊")
+            return "\n".join(lines)
+        return None
+
+    # ── 7. Stock / quota check for a specific product ───────────────────────
+    if any(k in t for k in STOCK_KEYWORDS):
+        if business.business_type in TRAVEL_TYPES:
+            products = await _load_travel_packages(db, business.id)
+        else:
+            products = await _load_products(db, business.id)
+        matched = _find_product_in_text(t, products)
+        if matched:
+            if business.business_type in TRAVEL_TYPES:
+                quota = matched.get("quota_remaining")
+                if quota is None:
+                    return None
+                if quota == 0:
+                    return f"Mohon maaf, kuota {matched['name']} sudah PENUH. Mau lihat paket lain?"
+                return f"{matched['name']}: tersisa {quota} seat. Mau langsung daftar? 😊"
+            else:
+                stock = matched.get("stock", 0)
+                if stock <= 0:
+                    return f"Mohon maaf, {matched['name']} sedang stok habis. Mau lihat produk lain?"
+                return f"{matched['name']}: {stock} {matched.get('unit','pcs')} tersedia. Mau pesan? 😊"
+        return None
+
+    # ── 8. Specific price inquiry — "harga X" / "X berapa" ──────────────────
+    PRICE_PATTERNS = [
+        r"^harga\s+(.+?)[\?\.]?$",
+        r"^(.+?)\s+berapa[\?\.]?$",
+        r"^berapa\s+harga\s+(.+?)[\?\.]?$",
+        r"^berapa(?:an)?\s+(.+?)[\?\.]?$",
+    ]
+    for pattern in PRICE_PATTERNS:
+        m = re.search(pattern, t)
+        if m:
+            query = m.group(1).strip()
+            if len(query) < 2:
+                continue
+            if business.business_type in TRAVEL_TYPES:
+                products = await _load_travel_packages(db, business.id)
+            else:
+                products = await _load_products(db, business.id)
+            matched = _find_product_in_text(query, products)
+            if matched:
+                promo = None
+                if business.business_type == BusinessType.PRODUCTS_SELLER and matched.get("id"):
+                    promo = await _get_active_promotion_for_product(db, business.id, matched["id"])
+                price_line = _format_price_line(matched, promo)
+                if business.business_type in TRAVEL_TYPES:
+                    quota = matched.get("quota_remaining")
+                    quota_line = f"\nKuota: {quota} seat tersisa" if quota else ""
+                    return (
+                        f"{matched['name']}\n{price_line}{quota_line}\n"
+                        f"Mau lihat detail lengkap paket ini? 😊"
+                    )
+                stock_info = (
+                    f"{matched['stock']} {matched.get('unit','pcs')} tersedia"
+                    if matched.get("stock", 0) > 0 else "Stok habis"
+                )
+                return (
+                    f"{matched['name']}\n{price_line}\n"
+                    f"Stok: {stock_info}\n"
+                    f"Mau langsung pesan? 😊"
+                )
+
+    # Nothing matched locally — let Claude handle it
+    return None
+
+
+def _find_product_in_text(query: str, products: list) -> dict | None:
+    """Find a product/package whose name overlaps with the query text."""
+    query = query.strip().lower()
+    if not query:
+        return None
+    # Exact-ish substring match first
+    for p in products:
+        name_lower = p["name"].lower()
+        if name_lower in query or query in name_lower:
+            return p
+    # Word overlap fallback (for queries like "umrah ramadan berapa")
+    query_words = set(query.split())
+    best, best_score = None, 0
+    for p in products:
+        name_words = set(p["name"].lower().split())
+        score = len(query_words & name_words)
+        if score > best_score:
+            best, best_score = p, score
+    return best if best_score > 0 else None
+
+
 # ── Main pipeline ──────────────────────────────────────────────────────────────
 
 async def process_text_message(
@@ -594,9 +1753,6 @@ async def process_text_message(
     text: str,
     whatsapp_message_id: str,
 ) -> None:
-    intent = detect_intent(text)
-    logger.info(f"Text intent={intent} | '{text[:60]}'")
-
     db.add(Message(
         id=uuid.uuid4(), conversation_id=conversation.id,
         direction=MessageDirection.INBOUND, message_type=MessageType.TEXT,
@@ -609,10 +1765,30 @@ async def process_text_message(
         logger.info(f"AI disabled for conversation {conversation.id}")
         return
 
+    # ── LOCAL FAST-REPLY — try before calling Claude ────────────────────────
+    quick_reply = await _try_local_reply(db, business, conversation, customer, text)
+    if quick_reply:
+        await whatsapp_service.send_text_message(
+            phone_number_id=business.evolution_instance_id,
+            access_token=settings.EVOLUTION_API_KEY,
+            to=customer.whatsapp_phone,
+            text=quick_reply,
+        )
+        db.add(Message(
+            id=uuid.uuid4(), conversation_id=conversation.id,
+            direction=MessageDirection.OUTBOUND, message_type=MessageType.TEXT,
+            content=quick_reply, created_at=get_now_naive(),
+        ))
+        logger.info(f"[{business.name}] ⚡ Local fast-reply sent (no AI call) — '{quick_reply[:60]}'")
+        return
+    # ─────────────────────────────────────────────────────────────────────
+
+    intent = detect_intent(text)
+    logger.info(f"Text intent={intent} | '{text[:60]}'")
+
     history          = await load_conversation_history(db, conversation.id)
     is_first_message = len(history) == 0
 
-    # Check if this product image was already sent in this conversation
     already_sent_products: set[str] = set()
     for msg in history:
         content = msg.get("content", "")
@@ -624,6 +1800,7 @@ async def process_text_message(
     system_blocks, products_data, active_promotion = await _build_system_blocks(
         db=db, business=business, customer=customer,
         intent=intent, is_first_message=is_first_message,
+        conversation=conversation,
     )
 
     raw_reply = ai_service.get_ai_reply(
@@ -636,10 +1813,8 @@ async def process_text_message(
     has_produit  = "[PRODUIT:"  in raw_reply
     logger.info(f"has_commande={has_commande} has_produit={has_produit} | '{raw_reply[:300]}'")
 
-    # Strip tags from visible reply
     ai_reply = re.sub(r"\[COMMANDE:[^\]]+\]", "", ai_service.clean_product_tag(raw_reply)).strip()
 
-    # ── Send product image — only if [PRODUIT:] tag AND not sent before ───────
     photo_sent = False
     if has_produit and business.business_type in ALL_CATALOGUE_TYPES and products_data:
         tag_match = re.search(r"\[PRODUIT:\s*(.+?)\]", raw_reply, re.IGNORECASE)
@@ -652,7 +1827,6 @@ async def process_text_message(
         else:
             logger.info(f"Photo already sent for '{tagged_name}' — skipping duplicate")
 
-    # ── Process [COMMANDE:] → Order or Appointment ────────────────────────────
     if has_commande:
         await _maybe_create_order(
             db=db, conversation=conversation, customer=customer,
@@ -663,8 +1837,22 @@ async def process_text_message(
             db=db, conversation=conversation, customer=customer,
             products_data=products_data,
         )
+    elif business.business_type in APPOINTMENT_TYPES:
+        await _maybe_recover_appointment_from_history(
+            db=db, conversation=conversation, customer=customer,
+        )
 
-    # ── Send text reply ────────────────────────────────────────────────────────
+    # Travel funnel: extract registration data from AI reply and persist
+    if business.business_type in TRAVEL_TYPES:
+        await _extract_and_save_travel_data(
+            db=db,
+            conversation=conversation,
+            customer=customer,
+            ai_reply=raw_reply,
+            user_text=text,
+            products_data=products_data,
+        )
+
     await whatsapp_service.send_text_message(
         phone_number_id=business.evolution_instance_id,
         access_token=settings.EVOLUTION_API_KEY,

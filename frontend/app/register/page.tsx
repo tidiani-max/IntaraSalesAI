@@ -24,15 +24,16 @@ const COUNTRIES = [
 ];
 
 const BUSINESS_TYPES = [
-  { value: "products_seller",     icon: "🛒", label: "Jual Produk",           sub: "Pakaian, HP, makanan, kecantikan…",     color: "#1B2A6B", bg: "#EEF2FF", border: "#C7D2FE" },
-  { value: "fnb",                 icon: "🍽️", label: "Restoran / Kafe",       sub: "Makanan, minuman, katering…",            color: "#9A3412", bg: "#FFF7ED", border: "#FED7AA" },
-  { value: "transport",           icon: "🚌", label: "Transportasi",           sub: "Bus, travel, taksi, rental…",           color: "#1E3A5F", bg: "#EFF6FF", border: "#BFDBFE" },
-  { value: "health",              icon: "🏥", label: "Kesehatan / Klinik",     sub: "Dokter, apotek, laboratorium…",          color: "#065F46", bg: "#ECFDF5", border: "#6EE7B7" },
-  { value: "education",           icon: "📚", label: "Pendidikan / Kursus",   sub: "Les, sekolah, pelatihan…",               color: "#1E40AF", bg: "#EFF6FF", border: "#BFDBFE" },
-  { value: "real_estate",         icon: "🏠", label: "Properti",              sub: "Sewa/jual rumah, kos, ruko…",            color: "#92400E", bg: "#FFFBEB", border: "#FDE68A" },
-  { value: "events",              icon: "🎉", label: "Event / Organizer",     sub: "DJ, foto, dekorasi, wedding…",           color: "#6B21A8", bg: "#FAF5FF", border: "#E9D5FF" },
-  { value: "service_information", icon: "✂️", label: "Jasa / Layanan",        sub: "Salon, jahit, servis, coaching…",        color: "#1B2A6B", bg: "#EEF2FF", border: "#C7D2FE" },
-  { value: "custom",              icon: "🤖", label: "Lainnya / Bot Info",    sub: "Saya hanya perlu bot penjawab pertanyaan", color: "#374151", bg: "#F9FAFB", border: "#E5E7EB" },
+  { value: "products_seller",     icon: "🛒", label: "Jual Produk",           sub: "Pakaian, HP, makanan, kecantikan…",        color: "#1B2A6B", bg: "#EEF2FF", border: "#C7D2FE" },
+  { value: "fnb",                 icon: "🍽️", label: "Restoran / Kafe",       sub: "Makanan, minuman, katering…",               color: "#9A3412", bg: "#FFF7ED", border: "#FED7AA" },
+  { value: "transport",           icon: "🚌", label: "Transportasi",           sub: "Bus, travel, taksi, rental…",              color: "#1E3A5F", bg: "#EFF6FF", border: "#BFDBFE" },
+  { value: "travel_packages",     icon: "🕌", label: "Travel Haji/Umrah",     sub: "Paket umrah, haji, wisata religi…",         color: "#0F6E56", bg: "#F0FDF9", border: "#99F6E4" },
+  { value: "health",              icon: "🏥", label: "Kesehatan / Klinik",     sub: "Dokter, apotek, laboratorium…",             color: "#065F46", bg: "#ECFDF5", border: "#6EE7B7" },
+  { value: "education",           icon: "📚", label: "Pendidikan / Kursus",   sub: "Les, sekolah, pelatihan…",                  color: "#1E40AF", bg: "#EFF6FF", border: "#BFDBFE" },
+  { value: "real_estate",         icon: "🏠", label: "Properti",              sub: "Sewa/jual rumah, kos, ruko…",               color: "#92400E", bg: "#FFFBEB", border: "#FDE68A" },
+  { value: "events",              icon: "🎉", label: "Event / Organizer",     sub: "DJ, foto, dekorasi, wedding…",              color: "#6B21A8", bg: "#FAF5FF", border: "#E9D5FF" },
+  { value: "service_information", icon: "✂️", label: "Jasa / Layanan",        sub: "Salon, jahit, servis, coaching…",           color: "#1B2A6B", bg: "#EEF2FF", border: "#C7D2FE" },
+  { value: "custom",              icon: "🤖", label: "Lainnya / Bot Info",    sub: "Saya hanya perlu bot penjawab pertanyaan",  color: "#374151", bg: "#F9FAFB", border: "#E5E7EB" },
 ];
 
 export default function RegisterPage() {

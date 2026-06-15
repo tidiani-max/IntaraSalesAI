@@ -101,7 +101,7 @@ function UnpaidRevenueAlert({ unpaidRevenue, pendingCount, period }: {
           Rp{unpaidRevenue.toLocaleString("id-ID")} menunggu pembayaran
         </p>
         <p style={{ margin: "4px 0 0", fontSize: 13, color: "#B45309", lineHeight: 1.5 }}>
-          {pendingCount} pesanan {PERIOD_LABELS[period]} belum dibayar. Jumlah ini <strong>belum termasuk</strong> dalam omzet Anda.
+          {pendingCount} pesanan {PERIOD_LABELS[period]} belum dibayar.
         </p>
       </div>
       <Link href="/dashboard/orders" style={{ background: "#D97706", color: "#fff", padding: "10px 18px", borderRadius: 12, textDecoration: "none", fontWeight: 800, fontSize: 13, whiteSpace: "nowrap" }}>
@@ -128,6 +128,7 @@ function BotBanner({ connected }: { connected: boolean }) {
   );
 }
 
+// ── Sell dashboard (products_seller, fnb) ─────────────────────────────────────
 function SellDashboard({ stats, business, period, onPeriodChange, loading }: {
   stats: SellDashboardStats; business: Business;
   period: Period; onPeriodChange: (p: Period) => void; loading: boolean;
@@ -168,7 +169,7 @@ function SellDashboard({ stats, business, period, onPeriodChange, loading }: {
               Rp{stats.total_revenue.toLocaleString("id-ID")}
             </p>
             <p style={{ margin: "4px 0 0", fontSize: 12, color: "#9CA3AF" }}>
-              Pembayaran terkonfirmasi saja
+              Pembayaran terkonfirmasi
               {unpaidRevenue > 0 && <span style={{ color: "#D97706", fontWeight: 700 }}> · +Rp{unpaidRevenue.toLocaleString("id-ID")} menunggu</span>}
             </p>
           </div>
@@ -182,7 +183,6 @@ function SellDashboard({ stats, business, period, onPeriodChange, loading }: {
             <h3 style={{ margin: 0, fontFamily: "'Baloo 2'", fontSize: 17, fontWeight: 800, color: NAVY }}>
               {isFnb ? "Menu Terlaris" : "Produk Terlaris"}
             </h3>
-            <span style={{ fontSize: 11, color: "#9CA3AF", marginLeft: "auto" }}>Berdasarkan pesanan lunas</span>
           </div>
           {stats.top_products.length === 0 ? (
             <div style={{ textAlign: "center", padding: "24px 0", color: "#9CA3AF" }}>
@@ -193,17 +193,17 @@ function SellDashboard({ stats, business, period, onPeriodChange, loading }: {
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {stats.top_products.map((p, i) => {
                 const medals = ["🥇","🥈","🥉"];
-                const colors = [TEAL, NAVY, "#6B7280", "#9CA3AF", "#D1D5DB"];
+                const colors = [TEAL, NAVY, "#6B7280"];
                 const max = Math.max(...stats.top_products.map(x => x.total_sold));
                 const pct = Math.round((p.total_sold / max) * 100);
                 return (
                   <div key={p.product_name}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={{ fontSize: 16 }}>{i < 3 ? medals[i] : `${i + 1}.`}</span>
+                        <span>{i < 3 ? medals[i] : `${i + 1}.`}</span>
                         <span style={{ fontWeight: 700, color: NAVY, fontSize: 14 }}>{p.product_name}</span>
                       </div>
-                      <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+                      <div style={{ display: "flex", gap: 16 }}>
                         <span style={{ fontSize: 13, color: "#6B7280" }}>{p.total_sold} terjual</span>
                         <span style={{ fontFamily: "'Baloo 2'", fontSize: 14, fontWeight: 800, color: NAVY }}>Rp{p.revenue.toLocaleString("id-ID")}</span>
                       </div>
@@ -228,6 +228,7 @@ function SellDashboard({ stats, business, period, onPeriodChange, loading }: {
   );
 }
 
+// ── Service dashboard (service_information, health, education, real_estate, events, transport) ──
 function ServiceDashboard({ stats, business, period, onPeriodChange, loading }: {
   stats: ServiceDashboardStats; business: Business;
   period: Period; onPeriodChange: (p: Period) => void; loading: boolean;
@@ -304,6 +305,117 @@ function ServiceDashboard({ stats, business, period, onPeriodChange, loading }: 
   );
 }
 
+// ── Travel / Hajj & Umrah dashboard ───────────────────────────────────────────
+function TravelDashboard({ stats, business, period, onPeriodChange, loading }: {
+  stats: ServiceDashboardStats; business: Business;
+  period: Period; onPeriodChange: (p: Period) => void; loading: boolean;
+}) {
+  const pendingDocs  = (stats as any).pending_docs  ?? 0;
+  const pendingDp    = (stats as any).pending_dp    ?? 0;
+  const totalRevenue = (stats as any).total_revenue ?? 0;
+
+  return (
+    <div style={{ animation: "fadeIn 0.4s ease" }}>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 28, flexWrap: "wrap", gap: 14 }}>
+        <div>
+          <h2 style={{ fontFamily: "'Baloo 2'", fontSize: 28, fontWeight: 800, color: NAVY, margin: 0 }}>
+            Halo, {business.name} ✨
+          </h2>
+          <p style={{ color: "#9CA3AF", fontSize: 14, margin: "4px 0 0" }}>
+            Pendaftaran Haji & Umrah {PERIOD_LABELS[period]}
+          </p>
+        </div>
+        <PeriodFilter value={period} onChange={onPeriodChange} />
+      </div>
+
+      {!business.whatsapp_connected && <WhatsAppAlert />}
+
+      {/* Urgent alerts */}
+      {pendingDocs > 0 && (
+        <div style={{ background: "#FFF5F5", border: "2px solid #FCA5A5", borderRadius: 18, padding: "18px 24px", marginBottom: 16, display: "flex", alignItems: "center", gap: 16 }}>
+          <span style={{ fontSize: 28 }}>📎</span>
+          <div style={{ flex: 1 }}>
+            <p style={{ margin: 0, fontWeight: 800, color: "#991B1B", fontSize: 15 }}>{pendingDocs} dokumen menunggu verifikasi</p>
+            <p style={{ margin: "3px 0 0", fontSize: 13, color: "#B91C1C" }}>Paspor, KTP, atau BPJS calon jamaah perlu dikonfirmasi.</p>
+          </div>
+          <Link href="/dashboard/conversations" style={{ background: "#DC2626", color: "#fff", padding: "10px 18px", borderRadius: 12, textDecoration: "none", fontWeight: 800, fontSize: 13, whiteSpace: "nowrap" }}>
+            Verifikasi →
+          </Link>
+        </div>
+      )}
+      {pendingDp > 0 && (
+        <div style={{ background: "#EFF6FF", border: "2px solid #BFDBFE", borderRadius: 18, padding: "18px 24px", marginBottom: 16, display: "flex", alignItems: "center", gap: 16 }}>
+          <span style={{ fontSize: 28 }}>💸</span>
+          <div style={{ flex: 1 }}>
+            <p style={{ margin: 0, fontWeight: 800, color: "#1E40AF", fontSize: 15 }}>{pendingDp} bukti DP menunggu konfirmasi</p>
+            <p style={{ margin: "3px 0 0", fontSize: 13, color: "#1D4ED8" }}>Calon jamaah sudah kirim bukti transfer DP.</p>
+          </div>
+          <Link href="/dashboard/conversations" style={{ background: "#2563EB", color: "#fff", padding: "10px 18px", borderRadius: 12, textDecoration: "none", fontWeight: 800, fontSize: 13, whiteSpace: "nowrap" }}>
+            Konfirmasi →
+          </Link>
+        </div>
+      )}
+
+      {/* Stats */}
+      <div className="dash-stats-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 28, opacity: loading ? 0.5 : 1, transition: "opacity 0.3s" }}>
+        <StatCard icon="🕌" label="Total Pendaftar" value={stats.total_appointments} sub="Periode ini" color={NAVY} />
+        <StatCard icon="⏳" label="Perlu Tindakan" value={stats.pending_appointments} sub="Menunggu konfirmasi" color="#F59E0B" badge="Live" />
+        <StatCard icon="✅" label="Proses Berjalan" value={stats.confirmed_appointments} sub="Sedang berjalan" color={TEAL} />
+        <StatCard icon="💬" label="Pesan Masuk" value={stats.messages_count} sub="Chat WhatsApp" color="#3B82F6" />
+      </div>
+
+      <div className="dash-main-grid" style={{ display: "grid", gridTemplateColumns: "1fr 300px", gap: 22, marginBottom: 28 }}>
+        {/* Top packages */}
+        <div style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 20, padding: "24px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
+            <span style={{ fontSize: 20 }}>🏆</span>
+            <h3 style={{ margin: 0, fontFamily: "'Baloo 2'", fontSize: 17, fontWeight: 800, color: NAVY }}>Paket Paling Diminati</h3>
+          </div>
+          {(stats.top_services ?? []).length === 0 ? (
+            <div style={{ textAlign: "center", padding: "32px 0", color: "#9CA3AF" }}>
+              <div style={{ fontSize: 40, marginBottom: 12 }}>🕌</div>
+              <p style={{ margin: 0, fontWeight: 700, fontSize: 14 }}>Belum ada pendaftaran periode ini</p>
+              <p style={{ margin: "6px 0 0", fontSize: 13 }}>Paket Haji & Umrah yang dipilih calon jamaah akan muncul di sini.</p>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {(stats.top_services ?? []).map((s, i) => {
+                const medals = ["🥇","🥈","🥉"];
+                const max = Math.max(...(stats.top_services ?? []).map(x => x.total_bookings));
+                const pct = Math.round((s.total_bookings / max) * 100);
+                return (
+                  <div key={s.service_name}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 5 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span>{i < 3 ? medals[i] : `${i + 1}.`}</span>
+                        <span style={{ fontWeight: 700, color: NAVY, fontSize: 14 }}>{s.service_name}</span>
+                      </div>
+                      <span style={{ fontSize: 13, color: "#6B7280" }}>{s.total_bookings} pendaftar</span>
+                    </div>
+                    <div style={{ height: 6, background: "#F3F4F6", borderRadius: 100, overflow: "hidden" }}>
+                      <div style={{ width: `${pct}%`, height: "100%", background: i === 0 ? TEAL : NAVY, borderRadius: 100 }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Quick links — travel specific */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <QuickLink href="/dashboard/products"     icon="🕌" title="Paket Haji & Umrah"    sub="Tambah atau edit paket perjalanan" />
+          <QuickLink href="/dashboard/appointments" icon="📋" title="Data Pendaftar"         sub="Lihat status tiap pendaftar" />
+          <QuickLink href="/dashboard/conversations" icon="💬" title="Pesan & Dokumen"       sub="Verifikasi paspor, KTP, bukti DP" />
+        </div>
+      </div>
+
+      <BotBanner connected={business.whatsapp_connected} />
+    </div>
+  );
+}
+
+// ── Custom / info bot dashboard ───────────────────────────────────────────────
 function CustomDashboard({ stats, business, period, onPeriodChange, loading }: {
   stats: CustomDashboardStats; business: Business;
   period: Period; onPeriodChange: (p: Period) => void; loading: boolean;
@@ -340,6 +452,7 @@ function CustomDashboard({ stats, business, period, onPeriodChange, loading }: {
   );
 }
 
+// ── Root page ─────────────────────────────────────────────────────────────────
 export default function DashboardPage() {
   const [stats, setStats]       = useState<DashboardStats | null>(null);
   const [business, setBusiness] = useState<Business | null>(null);
@@ -369,9 +482,17 @@ export default function DashboardPage() {
   const handlePeriodChange = (p: Period) => { setPeriod(p); fetchStats(p); };
 
   if (loading) return null;
-  if (!stats || !business) return <div style={{ padding: 40, textAlign: "center", color: "#6B7280" }}>Gagal memuat data…</div>;
+  if (!stats || !business) return (
+    <div style={{ padding: 40, textAlign: "center", color: "#6B7280" }}>
+      <div style={{ fontSize: 40, marginBottom: 12 }}>⚠️</div>
+      <p style={{ fontWeight: 700 }}>Gagal memuat data dashboard</p>
+      <p style={{ fontSize: 13, marginTop: 6 }}>Coba refresh halaman ini</p>
+    </div>
+  );
 
   const props = { business, period, onPeriodChange: handlePeriodChange, loading: statsLoading };
+
+  const type = business.business_type;
 
   return (
     <>
@@ -386,18 +507,34 @@ export default function DashboardPage() {
         }
       `}</style>
 
-      {(business.business_type === "products_seller" || business.business_type === "fnb") && (
+      {/* Sell types */}
+      {(type === "products_seller" || type === "fnb") && (
         <SellDashboard stats={stats as SellDashboardStats} {...props} />
       )}
-      {(business.business_type === "service_information" ||
-        business.business_type === "health" ||
-        business.business_type === "education" ||
-        business.business_type === "real_estate" ||
-        business.business_type === "events" ||
-        business.business_type === "transport") && (
+
+      {/* Service / appointment types */}
+      {(type === "service_information" ||
+        type === "health" ||
+        type === "education" ||
+        type === "real_estate" ||
+        type === "events" ||
+        type === "transport") && (
         <ServiceDashboard stats={stats as ServiceDashboardStats} {...props} />
       )}
-      {business.business_type === "custom" && (
+
+      {/* Travel / Haji & Umrah — reuses ServiceDashboardStats shape from backend */}
+      {type === "travel_packages" && (
+        <TravelDashboard stats={stats as ServiceDashboardStats} {...props} />
+      )}
+
+      {/* Generic info bot */}
+      {type === "custom" && (
+        <CustomDashboard stats={stats as CustomDashboardStats} {...props} />
+      )}
+
+      {/* Safety net — unknown future types show custom bot view */}
+      {!["products_seller","fnb","service_information","health","education",
+         "real_estate","events","transport","travel_packages","custom"].includes(type) && (
         <CustomDashboard stats={stats as CustomDashboardStats} {...props} />
       )}
     </>

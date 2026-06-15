@@ -1,14 +1,42 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
-import { authApi } from "@/lib/api";
-import { Business, BusinessType } from "@/types";
+import { useEffect, useState, useRef, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
+import { authApi, subscriptionApi } from "@/lib/api";
+import { Business, BusinessType, SubscriptionInfo } from "@/types";
 import toast from "react-hot-toast";
 
+declare global {
+  interface Window {
+    snap?: {
+      pay: (token: string, options: {
+        onSuccess: (result: any) => void;
+        onPending: (result: any) => void;
+        onError:   (result: any) => void;
+        onClose:   () => void;
+      }) => void;
+    };
+  }
+}
+
+// ── Midtrans Snap loader ───────────────────────────────────────────────────────
+function loadSnapScript(clientKey: string) {
+  if (document.getElementById("midtrans-snap-script")) return;
+  const s  = document.createElement("script");
+  s.id     = "midtrans-snap-script";
+  s.src = process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION === "true"
+  ? "https://app.midtrans.com/snap/snap.js"
+  : "https://app.sandbox.midtrans.com/snap/snap.js";
+  s.setAttribute("data-client-key", clientKey);
+  s.async  = true;
+  document.body.appendChild(s);
+}
+
+// ── Shared UI helpers ─────────────────────────────────────────────────────────
 const TONE_OPTIONS = [
-  { id: "professional", emoji: "👔", title: "Formal",    desc: "Sopan dan profesional" },
-  { id: "friendly",     emoji: "😊", title: "Ramah",     desc: "Seperti teman" },
-  { id: "persuasive",   emoji: "💰", title: "Penjual",    desc: "Mendorong pembelian" },
-  { id: "bambara_mixed",emoji: "🇮🇩", title: "Gaya Indo", desc: "Bahasa santai campur" },
+  { id: "professional",  emoji: "👔", title: "Formal",       desc: "Sopan dan profesional" },
+  { id: "friendly",      emoji: "😊", title: "Ramah",        desc: "Seperti teman" },
+  { id: "persuasive",    emoji: "💰", title: "Penjual",      desc: "Mendorong pembelian" },
+  { id: "bambara_mixed", emoji: "🇮🇩", title: "Gaya Indo",   desc: "Bahasa santai campur" },
 ];
 
 const appendText = (current: string, addition: string) => {
@@ -56,7 +84,216 @@ function Pill({ label, onClick }: { label: string; onClick: () => void }) {
   );
 }
 
-// ── Bagian koneksi WhatsApp ───────────────────────────────────────────────────
+function Toggle({ checked, onChange, label, desc }: {
+  checked: boolean; onChange: (v: boolean) => void; label: string; desc?: string;
+}) {
+  return (
+    <div
+      onClick={() => onChange(!checked)}
+      style={{
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        padding: "16px 20px", borderRadius: 16,
+        background: checked ? "#F0FDF4" : "#F9FAFB",
+        border: `2px solid ${checked ? "#BBF7D0" : "#E5E7EB"}`,
+        cursor: "pointer", transition: "all 0.2s",
+      }}
+    >
+      <div>
+        <p style={{ fontWeight: 700, color: "#111827", fontSize: 14, margin: 0 }}>{label}</p>
+        {desc && <p style={{ fontSize: 12, color: "#6B7280", margin: "3px 0 0" }}>{desc}</p>}
+      </div>
+      <div style={{
+        width: 44, height: 24, borderRadius: 100,
+        background: checked ? "#1B4332" : "#D1D5DB",
+        position: "relative", transition: "background 0.2s", flexShrink: 0,
+      }}>
+        <div style={{
+          position: "absolute", top: 3,
+          left: checked ? 23 : 3,
+          width: 18, height: 18, borderRadius: "50%",
+          background: "white", transition: "left 0.2s",
+          boxShadow: "0 1px 3px rgba(0,0,0,0.2)",
+        }} />
+      </div>
+    </div>
+  );
+}
+
+// ── Subscription Card ─────────────────────────────────────────────────────────
+function SubscriptionCard() {
+  const searchParams          = useSearchParams();
+  const [info, setInfo]       = useState<SubscriptionInfo | null>(null);
+  const [paying, setPaying]   = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await subscriptionApi.status();
+      setInfo(r.data);
+    } catch { /* silent */ }
+  }, []);
+
+  useEffect(() => {
+    load();
+    if (searchParams.get("payment") === "done") {
+      toast.success("✅ Pembayaran berhasil! Langganan Anda aktif.");
+      load();
+    }
+  }, [load, searchParams]);
+
+  const handlePay = async () => {
+    setPaying(true);
+    try {
+      const r = await subscriptionApi.createTransaction();
+      const { snap_token, client_key } = r.data;
+      loadSnapScript(client_key);
+      await new Promise(res => setTimeout(res, 800));
+      if (!window.snap) {
+        toast.error("Midtrans Snap belum siap. Refresh dan coba lagi.");
+        setPaying(false);
+        return;
+      }
+      window.snap.pay(snap_token, {
+        onSuccess: () => { toast.success("✅ Pembayaran berhasil!"); load(); },
+        onPending: () => { toast("⏳ Pembayaran menunggu konfirmasi."); load(); },
+        onError:   () => { toast.error("❌ Pembayaran gagal. Coba lagi."); },
+        onClose:   () => {},
+      });
+    } catch (e: any) {
+      toast.error(e?.response?.data?.detail || "Gagal membuat transaksi.");
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  if (!info) return null;
+
+  const statusColor: Record<string, { bg: string; text: string; label: string }> = {
+    trial:    { bg: "#EEF2FF", text: "#1B2A6B", label: "🎁 TRIAL GRATIS" },
+    active:   { bg: "#DCFCE7", text: "#166534", label: "✅ AKTIF"         },
+    expired:  { bg: "#FEE2E2", text: "#991B1B", label: "❌ BERAKHIR"      },
+    suspended:{ bg: "#FEF3C7", text: "#92400E", label: "⚠️ DITANGGUHKAN"  },
+  };
+  const badge = statusColor[info.subscription_status] || statusColor.expired;
+
+  const expiryDate = info.subscription_status === "trial"
+    ? info.trial_ends_at
+    : info.subscription_expires_at;
+
+  const formattedDate = expiryDate
+    ? new Date(expiryDate).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
+    : null;
+
+  return (
+    <Card>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+        <SectionTitle icon="💳" title="Langganan" />
+        <div style={{
+          background: badge.bg, color: badge.text,
+          padding: "6px 16px", borderRadius: 100, fontWeight: 800, fontSize: 12,
+        }}>
+          {badge.label}
+        </div>
+      </div>
+
+      <div style={{
+        display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+        gap: 16, marginBottom: 24,
+      }}>
+        {/* Plan */}
+        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
+          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>PAKET</p>
+          <p style={{ fontSize: 18, fontWeight: 800, color: "#1B2A6B" }}>Bulanan</p>
+          <p style={{ fontSize: 13, color: "#6B7280", marginTop: 4 }}>Rp 350.000 / bulan</p>
+        </div>
+
+        {/* Status */}
+        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
+          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>STATUS</p>
+          <p style={{ fontSize: 18, fontWeight: 800, color: badge.text }}>
+            {info.subscription_status === "trial"    ? "Trial Gratis" :
+             info.subscription_status === "active"   ? "Aktif"        :
+             info.subscription_status === "expired"  ? "Berakhir"     : "Ditangguhkan"}
+          </p>
+          {info.days_remaining !== null && !info.is_expired && (
+            <p style={{ fontSize: 13, color: "#6B7280", marginTop: 4 }}>{info.days_remaining} hari tersisa</p>
+          )}
+        </div>
+
+        {/* Expiry */}
+        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
+          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>
+            {info.subscription_status === "trial" ? "TRIAL BERAKHIR" : "LANGGANAN BERAKHIR"}
+          </p>
+          <p style={{ fontSize: 16, fontWeight: 800, color: "#1B2A6B" }}>{formattedDate || "—"}</p>
+        </div>
+
+        {/* WhatsApp status */}
+        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
+          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>WHATSAPP AI</p>
+          <p style={{ fontSize: 16, fontWeight: 800, color: info.whatsapp_connected ? "#166534" : "#991B1B" }}>
+            {info.whatsapp_connected ? "✅ Aktif" : "❌ Tidak Aktif"}
+          </p>
+          {info.is_expired && (
+            <p style={{ fontSize: 11, color: "#991B1B", marginTop: 4 }}>Diputus karena berakhir</p>
+          )}
+        </div>
+      </div>
+
+      {/* What's included */}
+      <div style={{
+        background: "#F0FDF4", borderRadius: 16, padding: "16px 20px",
+        marginBottom: 24, border: "1px solid #BBF7D0",
+      }}>
+        <p style={{ fontWeight: 800, color: "#1B4332", marginBottom: 12, fontSize: 14 }}>✨ Yang Anda dapatkan:</p>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 16px" }}>
+          {[
+            "🤖 AI membalas WhatsApp 24/7",
+            "📦 Manajemen pesanan otomatis",
+            "💬 Percakapan tak terbatas",
+            "📊 Laporan & analitik",
+            "🛍️ Katalog produk tak terbatas",
+            "📢 Kirim promosi massal",
+          ].map((f, i) => (
+            <p key={i} style={{ fontSize: 13, color: "#1B4332", fontWeight: 600, margin: 0 }}>{f}</p>
+          ))}
+        </div>
+      </div>
+
+      {/* CTA */}
+      {info.is_expired ? (
+        <button onClick={handlePay} disabled={paying} style={{
+          width: "100%", background: "linear-gradient(135deg, #991B1B, #B91C1C)",
+          color: "white", border: "none", borderRadius: 100,
+          padding: "18px 0", fontWeight: 900, fontSize: 17,
+          cursor: paying ? "not-allowed" : "pointer",
+          boxShadow: "0 8px 20px rgba(153,27,27,0.3)", opacity: paying ? 0.7 : 1,
+        }}>
+          {paying ? "⏳ Memuat Pembayaran…" : "💳 Aktifkan Kembali — Rp 350.000"}
+        </button>
+      ) : (
+        <button onClick={handlePay} disabled={paying} style={{
+          width: "100%", background: "linear-gradient(135deg, #1B2A6B, #2A9D8F)",
+          color: "white", border: "none", borderRadius: 100,
+          padding: "18px 0", fontWeight: 900, fontSize: 17,
+          cursor: paying ? "not-allowed" : "pointer",
+          boxShadow: "0 8px 20px rgba(27,42,107,0.3)", opacity: paying ? 0.7 : 1,
+        }}>
+          {paying
+            ? "⏳ Memuat Pembayaran…"
+            : info.subscription_status === "active"
+              ? "🔄 Perpanjang Sekarang — Rp 350.000"
+              : "💳 Berlangganan Sekarang — Rp 350.000"}
+        </button>
+      )}
+
+      <p style={{ fontSize: 12, color: "#6B7280", textAlign: "center", marginTop: 12 }}>
+        Pembayaran aman via Midtrans • Transfer Bank, GoPay, OVO, Kartu Kredit, dll.
+      </p>
+    </Card>
+  );
+}
+
+// ── WhatsApp section ──────────────────────────────────────────────────────────
 type QrPhase = "idle" | "loading" | "qr" | "connecting" | "connected" | "error";
 
 function WhatsAppSection({ business, onReload }: { business: Business; onReload: () => void }) {
@@ -71,9 +308,7 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
     else if (phase === "connected") setPhase("idle");
   }, [business.whatsapp_connected]);
 
-  const closeWs = () => {
-    if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
-  };
+  const closeWs = () => { if (wsRef.current) { wsRef.current.close(); wsRef.current = null; } };
 
   const handleConnect = async () => {
     setPhase("loading"); setQrCode(null); setErrorMsg(""); closeWs();
@@ -138,15 +373,12 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
           </button>
         </div>
       )}
-
       {phase === "loading" && (
         <div style={{ background: "#F9FAFB", padding: 28, borderRadius: 18, textAlign: "center" }}>
           <div style={{ fontSize: 40, marginBottom: 14 }}>⚙️</div>
           <p style={{ fontWeight: 700, color: "#1B4332" }}>Menyiapkan instansi Anda…</p>
-          <p style={{ fontSize: 13, color: "#6B7280", marginTop: 6 }}>Ini membutuhkan beberapa detik.</p>
         </div>
       )}
-
       {phase === "qr" && (
         <div style={{ background: "#F9FAFB", padding: 28, borderRadius: 18, textAlign: "center" }}>
           {qrCode ? (
@@ -167,7 +399,6 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
           )}
         </div>
       )}
-
       {phase === "connecting" && (
         <div style={{ background: "#FFFBEB", padding: 28, borderRadius: 18, textAlign: "center", border: "1px solid #FCD34D" }}>
           <div style={{ fontSize: 40, marginBottom: 14 }}>🔄</div>
@@ -175,7 +406,6 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
           <p style={{ fontSize: 13, color: "#78350F", marginTop: 6 }}>Jangan tutup halaman ini.</p>
         </div>
       )}
-
       {phase === "connected" && (
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 20, background: "#F0FDF4", borderRadius: 14, border: "1px solid #BBF7D0", flexWrap: "wrap", gap: 12 }}>
           <div>
@@ -188,7 +418,6 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
           </button>
         </div>
       )}
-
       {phase === "error" && (
         <div style={{ background: "#FEF2F2", padding: 24, borderRadius: 18, textAlign: "center", border: "1px solid #FCA5A5" }}>
           <div style={{ fontSize: 36, marginBottom: 10 }}>❌</div>
@@ -203,31 +432,153 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
   );
 }
 
-// ── Konfigurasi per tipe ──────────────────────────────────────────────────────
+const APPOINTMENT_BUSINESS_TYPES = new Set([
+  "service_information", "education", "health", "transport",
+  "real_estate", "events", "travel_packages",
+]);
 
-interface TypeConfig {
-  descLabel: string;
-  descPills: { l: string; v: string }[];
-  faqPills:  { l: string; v: string }[];
-  paymentPills: { l: string; v: string }[];
-  showPayment: boolean;
-  catalogLabel: string;
+function RemindersCard({ business, onSaved }: { business: Business; onSaved: () => void }) {
+  const [enabled, setEnabled] = useState(business.reminders_enabled ?? true);
+  const [r24, setR24] = useState(business.reminder_24h_enabled ?? true);
+  const [r1, setR1]   = useState(business.reminder_1h_enabled ?? true);
+
+  const save = async (updates: Record<string, boolean>) => {
+    try {
+      await authApi.updateSettings(updates);
+      toast.success("✅ Pengaturan pengingat disimpan");
+      onSaved();
+    } catch {
+      toast.error("Gagal menyimpan pengaturan pengingat");
+    }
+  };
+
+  return (
+    <Card>
+      <SectionTitle icon="⏰" title="Pengingat Janji Temu" />
+      <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 16 }}>
+        Kirim pengingat WhatsApp otomatis ke pelanggan sebelum janji temu mereka.
+      </p>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <Toggle
+          checked={enabled}
+          onChange={(v) => { setEnabled(v); save({ reminders_enabled: v }); }}
+          label="Aktifkan Pengingat Otomatis"
+          desc={enabled ? "✅ Sistem akan mengirim pengingat." : "Pengingat dimatikan."}
+        />
+        {enabled && (
+          <>
+            <Toggle
+              checked={r24}
+              onChange={(v) => { setR24(v); save({ reminder_24h_enabled: v }); }}
+              label="1 Hari Sebelum (H-1)"
+              desc="Kirim pengingat ±24 jam sebelum janji temu."
+            />
+            <Toggle
+              checked={r1}
+              onChange={(v) => { setR1(v); save({ reminder_1h_enabled: v }); }}
+              label="1 Jam Sebelum"
+              desc="Kirim pengingat ±1 jam sebelum janji temu."
+            />
+          </>
+        )}
+      </div>
+    </Card>
+  );
 }
+
+// ── Type config ───────────────────────────────────────────────────────────────
+interface TypeConfig {
+  descLabel:    string;
+  descPills:    { l: string; v: string }[];
+  faqPills:     { l: string; v: string }[];
+  paymentPills: { l: string; v: string }[];
+  showPayment:  boolean;
+  catalogLabel: string;
+  showCod:      boolean;
+  extraSections?: {
+    label: string;
+    key: keyof typeof TRAVEL_FORM_DEFAULTS;
+    pills: { l: string; v: string }[];
+    placeholder: string;
+  }[];
+}
+
+const TRAVEL_FORM_DEFAULTS = {
+  document_checklist:  "",
+  dp_instructions:     "",
+  packages_overview:   "",
+};
 
 function getTypeConfig(type: BusinessType): TypeConfig {
   const commonFaq = [
     { l: "⏰ Jam Operasional", v: "Kami buka pukul 09.00 hingga 20.00." },
-    { l: "📍 Lokasi",          v: "Kami berlokasi di Pasar Besar." },
+    { l: "📍 Lokasi",          v: "Kami berlokasi di kantor kami." },
     { l: "📞 Panggilan Balik", v: "Anda bisa menghubungi kami untuk info lebih lanjut." },
   ];
   const commonPayment = [
     { l: "🟠 OVO",           v: "OVO: (Nomor Anda di sini)" },
     { l: "🟢 GoPay",         v: "GOPAY: (Nomor Anda di sini)" },
-    { l: "💵 Tunai",         v: "TUNAI: Diterima." },
     { l: "🏦 Transfer Bank", v: "TRANSFER BANK: (Nomor rekening Anda di sini)" },
   ];
 
   switch (type) {
+    case "travel_packages":
+      return {
+        descLabel: "2. Ceritakan tentang biro perjalanan Anda ✈️",
+        descPills: [
+          { l: "✈️ Biro Umrah",          v: "Kami adalah biro perjalanan umrah resmi terdaftar Kemenag." },
+          { l: "🕌 Biro Haji Plus",       v: "Kami menyelenggarakan perjalanan haji plus dan haji khusus." },
+          { l: "🌍 Paket Wisata Religi",  v: "Kami menawarkan wisata religi ke Tanah Suci dan destinasi lainnya." },
+          { l: "🏆 Pengalaman 10+ Tahun", v: "Berpengalaman lebih dari 10 tahun melayani jamaah ke Tanah Suci." },
+        ],
+        faqPills: [
+          { l: "🪪 Izin Kemenag",     v: "Kami terdaftar resmi di Kementerian Agama RI." },
+          { l: "✈️ Maskapai",         v: "Kami menggunakan Garuda Indonesia / Saudi Airlines." },
+          { l: "🏨 Hotel Bintang 5",  v: "Menginap di hotel bintang 5 dekat Masjidil Haram dan Nabawi." },
+          { l: "👨‍👩‍👧 Kuota Terbatas",  v: "Pendaftaran terbatas, segera konfirmasi tempat Anda." },
+          { l: "🩺 Meningitis",       v: "Vaksin meningitis wajib sebelum keberangkatan." },
+          { l: "📅 Keberangkatan",    v: "Keberangkatan tersedia setiap bulan. Hubungi kami untuk jadwal terkini." },
+          ...commonFaq,
+        ],
+        paymentPills: [
+          { l: "🏦 Transfer BCA",       v: "TRANSFER: BCA No. (rekening Anda) a.n. (nama perusahaan)" },
+          { l: "🏦 Transfer Mandiri",   v: "TRANSFER: Mandiri No. (rekening Anda) a.n. (nama perusahaan)" },
+          { l: "🏦 Transfer BRI",       v: "TRANSFER: BRI No. (rekening Anda) a.n. (nama perusahaan)" },
+          { l: "💰 DP 25%",             v: "DP awal: 25% dari harga paket untuk konfirmasi tempat." },
+          { l: "📅 Cicilan 3x",         v: "Pembayaran bisa dicicil 3x hingga sebelum keberangkatan." },
+        ],
+        showPayment: true,
+        catalogLabel: "paket perjalanan",
+        showCod: false,
+        extraSections: [
+          {
+            label: "5. Dokumen apa saja yang dibutuhkan calon jamaah? 📎",
+            key: "document_checklist",
+            pills: [
+              { l: "🛂 Paspor",           v: "• Paspor (berlaku min. 6 bulan dari keberangkatan, min. 3 halaman kosong)" },
+              { l: "🪪 KTP",              v: "• KTP asli (fotokopi juga diperlukan)" },
+              { l: "🏥 BPJS",             v: "• Kartu BPJS Kesehatan aktif" },
+              { l: "👨‍👩‍👧 Kartu Keluarga",   v: "• Kartu Keluarga (fotokopi)" },
+              { l: "💉 Vaksin Meningitis", v: "• Sertifikat vaksin meningitis dari klinik resmi" },
+              { l: "📸 Foto",             v: "• Foto 3x4 latar putih (6 lembar), 4x6 latar merah (6 lembar)" },
+              { l: "📋 Buku Nikah",       v: "• Buku nikah / akta lahir untuk jamaah non-mahram wanita" },
+            ],
+            placeholder: "Daftarkan semua dokumen yang wajib disiapkan calon jamaah…",
+          },
+          {
+            label: "6. Panduan DP dan pembayaran untuk jamaah 💰",
+            key: "dp_instructions",
+            pills: [
+              { l: "💰 DP Konfirmasi Tempat",  v: "DP Rp5.000.000 untuk konfirmasi tempat. Kirim bukti transfer ke WhatsApp ini." },
+              { l: "📅 Pelunasan 1 Bulan",     v: "Pelunasan paling lambat 1 bulan sebelum keberangkatan." },
+              { l: "❌ DP Tidak Dikembalikan", v: "Uang muka tidak dapat dikembalikan jika pembatalan dari jamaah." },
+              { l: "🔄 Pindah Jadwal",         v: "Pindah jadwal diperbolehkan maksimal 1 kali tanpa biaya tambahan." },
+            ],
+            placeholder: "Jelaskan ketentuan DP, cicilan, dan pelunasan…",
+          },
+        ],
+      };
+
     case "products_seller":
       return {
         descLabel: "2. Apa yang Anda jual? 🛍️",
@@ -239,141 +590,88 @@ function getTypeConfig(type: BusinessType): TypeConfig {
           { l: "🪑 Furnitur/Rumah",   v: "Saya menjual perlengkapan dan dekorasi rumah." },
           { l: "🚗 Suku Cadang",      v: "Saya menjual suku cadang dan aksesori kendaraan." },
         ],
-        faqPills: [
-          ...commonFaq,
-          { l: "🚚 Ongkir Rp10.000",  v: "Ongkos kirim Rp10.000 di dalam kota." },
+        faqPills: [...commonFaq,
+          { l: "🚚 Ongkir Rp10.000", v: "Ongkos kirim Rp10.000 di dalam kota." },
           { l: "❌ Tidak Berhutang",  v: "Maaf, kami tidak melayani pembelian secara kredit." },
         ],
-        paymentPills: [
-          ...commonPayment,
-          { l: "🤝 Bayar di Tempat", v: "BAYAR DI TEMPAT: Diterima." },
-        ],
-        showPayment: true,
-        catalogLabel: "produk",
+        paymentPills: [...commonPayment, { l: "🤝 Bayar di Tempat", v: "BAYAR DI TEMPAT: Diterima." }, { l: "💵 Tunai", v: "TUNAI: Diterima." }],
+        showPayment: true, catalogLabel: "produk", showCod: true,
       };
 
     case "fnb":
       return {
         descLabel: "2. Apa yang Anda tawarkan? 🍽️",
         descPills: [
-          { l: "🍛 Restoran",        v: "Saya adalah restoran yang menyajikan makanan panas." },
-          { l: "☕ Kafe/Pastri",     v: "Saya adalah kafe dengan minuman dan kue." },
-          { l: "🥡 Bawa Pulang",     v: "Saya menyiapkan makanan untuk dibawa pulang dan dikirim." },
-          { l: "🎂 Katering",        v: "Saya adalah katering untuk acara dan upacara." },
-          { l: "🍕 Makanan Cepat",   v: "Saya menjual sandwich, pizza, dan makanan cepat saji." },
+          { l: "🍛 Restoran",    v: "Saya adalah restoran yang menyajikan makanan panas." },
+          { l: "☕ Kafe/Pastri", v: "Saya adalah kafe dengan minuman dan kue." },
+          { l: "🥡 Bawa Pulang", v: "Saya menyiapkan makanan untuk dibawa pulang dan dikirim." },
+          { l: "🎂 Katering",   v: "Saya adalah katering untuk acara dan upacara." },
         ],
-        faqPills: [
-          ...commonFaq,
-          { l: "🚚 Pesan Antar",     v: "Pesan antar tersedia. Minimum Rp20.000." },
-          { l: "⏰ Jam Dapur",       v: "Dapur buka pukul 11.00 hingga 22.00." },
-        ],
-        paymentPills: [
-          ...commonPayment,
-          { l: "🤝 Bayar di Tempat", v: "BAYAR DI TEMPAT: Diterima." },
-        ],
-        showPayment: true,
-        catalogLabel: "menu makanan",
+        faqPills: [...commonFaq, { l: "🚚 Pesan Antar", v: "Pesan antar tersedia. Minimum Rp20.000." }],
+        paymentPills: [...commonPayment, { l: "🤝 Bayar di Tempat", v: "BAYAR DI TEMPAT: Diterima." }, { l: "💵 Tunai", v: "TUNAI: Diterima." }],
+        showPayment: true, catalogLabel: "menu makanan", showCod: true,
       };
 
     case "transport":
       return {
         descLabel: "2. Rute apa yang Anda tawarkan? 🚌",
         descPills: [
-          { l: "🚌 Bus Antar Kota",   v: "Perusahaan transportasi bus antar kota." },
-          { l: "🚐 Minibus",          v: "Layanan minibus untuk perjalanan dan transfer." },
-          { l: "🛺 Ojek",             v: "Layanan ojek cepat dalam kota." },
-          { l: "✈️ Agen Perjalanan",  v: "Agen perjalanan, tiket, dan transfer bandara." },
-          { l: "🚗 Sewa Mobil",       v: "Sewa kendaraan dengan atau tanpa sopir." },
+          { l: "🚌 Bus Antar Kota",  v: "Perusahaan transportasi bus antar kota." },
+          { l: "🚐 Minibus",         v: "Layanan minibus untuk perjalanan dan transfer." },
+          { l: "✈️ Agen Perjalanan", v: "Agen perjalanan, tiket, dan transfer bandara." },
         ],
         faqPills: [
-          { l: "📍 Terminal",         v: "Keberangkatan dari Terminal Bus Pusat." },
-          { l: "🧳 Bagasi",           v: "Bagasi kabin termasuk. Kargo: Rp5.000/kg." },
-          { l: "⏰ Jadwal",           v: "Keberangkatan harian pukul 07.00, 10.00, 14.00, 18.00." },
-          { l: "📞 Reservasi",        v: "Pesan via WhatsApp atau langsung di loket." },
-          { l: "🔄 Pengembalian",     v: "Pembatalan bisa dilakukan 24 jam sebelum berangkat." },
+          { l: "📍 Terminal", v: "Keberangkatan dari Terminal Bus Pusat." },
+          { l: "🧳 Bagasi",   v: "Bagasi kabin termasuk. Kargo: Rp5.000/kg." },
+          { l: "⏰ Jadwal",   v: "Keberangkatan harian pukul 07.00, 10.00, 14.00, 18.00." },
         ],
-        paymentPills: [
-          ...commonPayment,
-          { l: "💳 Bayar di Loket",  v: "BAYAR DI LOKET: Diterima pada hari keberangkatan." },
-        ],
-        showPayment: true,
-        catalogLabel: "rute",
+        paymentPills: [...commonPayment, { l: "💳 Bayar di Loket", v: "BAYAR DI LOKET: Diterima pada hari keberangkatan." }],
+        showPayment: true, catalogLabel: "rute", showCod: true,
       };
 
     case "health":
       return {
         descLabel: "2. Layanan kesehatan apa yang Anda tawarkan? 🏥",
         descPills: [
-          { l: "🩺 Klinik Umum",      v: "Klinik umum, konsultasi medis." },
-          { l: "💊 Apotek",           v: "Apotek, obat-obatan dan produk kesehatan." },
-          { l: "🔬 Laboratorium",     v: "Laboratorium analisis medis dan pemeriksaan." },
-          { l: "👁️ Oftalmologi",      v: "Klinik mata, kacamata dan pemeriksaan." },
-          { l: "🦷 Dokter Gigi",      v: "Klinik gigi, perawatan dan bedah gigi." },
-          { l: "🤱 Kebidanan",        v: "Kebidanan, pemantauan kehamilan dan persalinan." },
+          { l: "🩺 Klinik Umum", v: "Klinik umum, konsultasi medis." },
+          { l: "💊 Apotek",      v: "Apotek, obat-obatan dan produk kesehatan." },
+          { l: "🦷 Dokter Gigi", v: "Klinik gigi, perawatan dan bedah gigi." },
         ],
-        faqPills: [
-          ...commonFaq,
-          { l: "🚨 UGD",              v: "UGD tersedia 24 jam sehari, 7 hari seminggu." },
-          { l: "📋 Dokumen",          v: "Bawa kartu kesehatan dan KTP Anda." },
-          { l: "💳 Asuransi",         v: "Kami menerima BPJS dan asuransi swasta utama." },
+        faqPills: [...commonFaq,
+          { l: "🚨 UGD",      v: "UGD tersedia 24 jam sehari, 7 hari seminggu." },
+          { l: "💳 Asuransi", v: "Kami menerima BPJS dan asuransi swasta utama." },
         ],
-        paymentPills: [
-          ...commonPayment,
-          { l: "🏥 BPJS",            v: "ASURANSI: BPJS Kesehatan diterima." },
-        ],
-        showPayment: true,
-        catalogLabel: "layanan medis",
+        paymentPills: [...commonPayment, { l: "🏥 BPJS", v: "ASURANSI: BPJS Kesehatan diterima." }],
+        showPayment: true, catalogLabel: "layanan medis", showCod: true,
       };
 
     case "education":
       return {
         descLabel: "2. Kursus atau pelatihan apa yang Anda tawarkan? 📚",
         descPills: [
-          { l: "🏫 Sekolah Dasar",    v: "Sekolah dasar, kelas 1 hingga 6." },
-          { l: "🏛️ SMA",             v: "SMA pendidikan umum dan kejuruan." },
-          { l: "🎓 Universitas",      v: "Universitas, program sarjana dan diploma." },
-          { l: "💻 Pelatihan Kerja",  v: "Pelatihan profesional: IT, akuntansi, bahasa." },
-          { l: "📖 Les Privat",       v: "Les privat di rumah, semua mata pelajaran." },
-          { l: "🌍 Bahasa",           v: "Kursus bahasa: Inggris, Mandarin, Arab, Jepang." },
+          { l: "💻 Pelatihan Kerja", v: "Pelatihan profesional: IT, akuntansi, bahasa." },
+          { l: "📖 Les Privat",      v: "Les privat di rumah, semua mata pelajaran." },
+          { l: "🌍 Bahasa",          v: "Kursus bahasa: Inggris, Mandarin, Arab, Jepang." },
         ],
-        faqPills: [
-          ...commonFaq,
-          { l: "📅 Tahun Ajaran",     v: "Tahun ajaran baru dimulai bulan Juli." },
-          { l: "📝 Pendaftaran",      v: "Pendaftaran dibuka. Bawa akta lahir dan foto." },
-          { l: "🏆 Hasil Ujian",      v: "Hasil ujian diumumkan di papan pengumuman dan WhatsApp." },
+        faqPills: [...commonFaq,
+          { l: "📅 Tahun Ajaran", v: "Tahun ajaran baru dimulai bulan Juli." },
+          { l: "📝 Pendaftaran",  v: "Pendaftaran dibuka. Bawa akta lahir dan foto." },
         ],
-        paymentPills: [
-          ...commonPayment,
-          { l: "📅 Bayar Bulanan",    v: "PEMBAYARAN BULANAN: SPP dibayar setiap bulan." },
-          { l: "🎓 Beasiswa",         v: "Beasiswa parsial tersedia atas permintaan." },
-        ],
-        showPayment: true,
-        catalogLabel: "kursus dan pelatihan",
+        paymentPills: [...commonPayment, { l: "📅 Bayar Bulanan", v: "PEMBAYARAN BULANAN: SPP dibayar setiap bulan." }],
+        showPayment: true, catalogLabel: "kursus dan pelatihan", showCod: true,
       };
 
     case "real_estate":
       return {
         descLabel: "2. Properti apa yang Anda tawarkan? 🏠",
         descPills: [
-          { l: "🏠 Sewa Rumah",       v: "Sewa rumah dan apartemen." },
-          { l: "🏢 Sewa Kantor",      v: "Sewa kantor dan ruang komersial." },
-          { l: "🌳 Jual Tanah",       v: "Jual tanah siap bangun dan non-kavling." },
-          { l: "🏗️ Jual Gedung",     v: "Jual gedung, rumah, dan apartemen." },
-          { l: "🔑 Manajemen Sewa",   v: "Manajemen sewa dan layanan properti." },
+          { l: "🏠 Sewa Rumah",  v: "Sewa rumah dan apartemen." },
+          { l: "🌳 Jual Tanah",  v: "Jual tanah siap bangun dan non-kavling." },
+          { l: "🏗️ Jual Gedung", v: "Jual gedung, rumah, dan apartemen." },
         ],
-        faqPills: [
-          ...commonFaq,
-          { l: "📄 Dokumen",          v: "KTP dan slip gaji diperlukan." },
-          { l: "🤝 Komisi Agen",      v: "Komisi agen: 1 bulan sewa untuk kontrak sewa." },
-          { l: "🔍 Survei Gratis",    v: "Survei gratis tanpa kewajiban." },
-        ],
-        paymentPills: [
-          ...commonPayment,
-          { l: "📅 Sewa Bulanan",     v: "SEWA: Pembayaran bulanan di muka." },
-          { l: "🔐 Deposit",          v: "DEPOSIT: 2 bulan sewa, dikembalikan saat keluar." },
-        ],
-        showPayment: false,
-        catalogLabel: "properti",
+        faqPills: [...commonFaq, { l: "🔍 Survei Gratis", v: "Survei gratis tanpa kewajiban." }],
+        paymentPills: [...commonPayment, { l: "📅 Sewa Bulanan", v: "SEWA: Pembayaran bulanan di muka." }],
+        showPayment: false, catalogLabel: "properti", showCod: false,
       };
 
     case "events":
@@ -382,23 +680,11 @@ function getTypeConfig(type: BusinessType): TypeConfig {
         descPills: [
           { l: "🎵 DJ / Sound System", v: "DJ profesional, sound system dan pencahayaan acara." },
           { l: "📸 Foto / Video",      v: "Fotografi dan videografi untuk pernikahan dan acara." },
-          { l: "💐 Dekorasi",          v: "Dekorasi bunga dan tematik untuk semua acara." },
-          { l: "🍽️ Katering Acara",   v: "Katering untuk pernikahan, akikah, dan upacara." },
           { l: "🎪 Organizer Lengkap", v: "Penyelenggaraan acara lengkap siap pakai." },
-          { l: "🎤 MC / Hiburan",     v: "Hiburan, MC, dan pembawa acara." },
         ],
-        faqPills: [
-          ...commonFaq,
-          { l: "📅 Reservasi",        v: "Reservasi minimal 2 minggu sebelumnya." },
-          { l: "💰 DP",               v: "DP 50% diperlukan untuk mengkonfirmasi reservasi." },
-          { l: "🔄 Pembatalan",       v: "Pembatalan: DP tidak dikembalikan dalam 7 hari." },
-        ],
-        paymentPills: [
-          ...commonPayment,
-          { l: "💰 DP 50%",           v: "DP: 50% saat reservasi, pelunasan pada hari H." },
-        ],
-        showPayment: true,
-        catalogLabel: "layanan",
+        faqPills: [...commonFaq, { l: "💰 DP", v: "DP 50% diperlukan untuk mengkonfirmasi reservasi." }],
+        paymentPills: [...commonPayment, { l: "💰 DP 50%", v: "DP: 50% saat reservasi, pelunasan pada hari H." }],
+        showPayment: true, catalogLabel: "layanan", showCod: false,
       };
 
     case "service_information":
@@ -406,51 +692,37 @@ function getTypeConfig(type: BusinessType): TypeConfig {
         descLabel: "2. Layanan apa yang Anda tawarkan? 🛠️",
         descPills: [
           { l: "✂️ Salon/Kecantikan", v: "Saya adalah penata rambut dan menawarkan layanan kecantikan." },
-          { l: "👗 Jahit/Permak",     v: "Saya melayani jahit dan permak pakaian." },
           { l: "🔧 Servis",           v: "Saya memperbaiki ponsel, elektronik, dan perangkat." },
-          { l: "🩺 Konsultasi",       v: "Saya menawarkan konsultasi medis atau kesehatan." },
-          { l: "🏋️ Olahraga/Coaching",v: "Saya menawarkan sesi olahraga dan pelatihan." },
           { l: "📚 Les Privat",       v: "Saya memberikan les privat di rumah." },
         ],
-        faqPills: [
-          ...commonFaq,
-          { l: "📅 Janji Temu",       v: "Hanya dengan janji. Hubungi kami untuk reservasi." },
-          { l: "⏱️ Durasi Sesi",      v: "Durasi sesi sekitar 1 jam." },
-        ],
+        faqPills: [...commonFaq, { l: "📅 Janji Temu", v: "Hanya dengan janji. Hubungi kami untuk reservasi." }],
         paymentPills: commonPayment,
-        showPayment: false,
-        catalogLabel: "layanan",
+        showPayment: false, catalogLabel: "layanan", showCod: false,
       };
 
     default:
       return {
         descLabel: "2. Apa yang dilakukan organisasi Anda?",
-        descPills: [
-          { l: "ℹ️ Informasi",   v: "Saya memberikan informasi tentang layanan saya." },
-          { l: "🏢 Perusahaan",  v: "Saya adalah perusahaan yang menjawab pertanyaan pelanggan." },
-          { l: "📋 Organisasi",  v: "Saya adalah organisasi yang menginformasikan publik." },
-          { l: "🏛️ Institusi",  v: "Saya adalah institusi publik atau swasta." },
-        ],
-        faqPills: commonFaq,
-        paymentPills: commonPayment,
-        showPayment: false,
-        catalogLabel: "layanan",
+        descPills: [{ l: "ℹ️ Informasi", v: "Saya memberikan informasi tentang layanan saya." }],
+        faqPills: commonFaq, paymentPills: commonPayment,
+        showPayment: false, catalogLabel: "layanan", showCod: false,
       };
   }
 }
 
-// ── Form pengaturan AI ────────────────────────────────────────────────────────
+// ── AI Settings Form ──────────────────────────────────────────────────────────
 function AiSettingsForm({
   business, aiForm, setAiForm, onSave, saving,
 }: {
   business: Business;
-  aiForm: { description: string; faq: string; payment_instructions: string; ai_tone: string };
+  aiForm: any;
   setAiForm: (f: any) => void;
   onSave: (e: React.FormEvent) => void;
   saving: boolean;
 }) {
-  const type   = business.business_type;
-  const config = getTypeConfig(type);
+  const type     = business.business_type;
+  const config   = getTypeConfig(type);
+  const isTravel = type === "travel_packages";
 
   const inputStyle: React.CSSProperties = {
     width: "100%", padding: 16, borderRadius: 16,
@@ -459,7 +731,7 @@ function AiSettingsForm({
     resize: "vertical" as const, boxSizing: "border-box",
   };
 
-  const TYPE_LABELS: Record<BusinessType, string> = {
+  const TYPE_LABELS: Record<string, string> = {
     products_seller:     "🛒 Toko",
     fnb:                 "🍽️ Restoran",
     transport:           "🚌 Transportasi",
@@ -468,6 +740,7 @@ function AiSettingsForm({
     real_estate:         "🏠 Properti",
     events:              "🎉 Acara",
     service_information: "✂️ Layanan",
+    travel_packages:     "✈️ Haji & Umrah",
     custom:              "🤖 Bot Info",
   };
 
@@ -477,32 +750,40 @@ function AiSettingsForm({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
           <SectionTitle icon="🤖" title="Pengaturan Asisten" />
           <span style={{
-            background: "#F0FDF4", color: "#1B4332", border: "1px solid #BBF7D0",
+            background: isTravel ? "#EDE9FE" : "#F0FDF4",
+            color: isTravel ? "#6D28D9" : "#1B4332",
+            border: `1px solid ${isTravel ? "#DDD6FE" : "#BBF7D0"}`,
             borderRadius: 100, padding: "4px 12px", fontSize: 12, fontWeight: 700,
           }}>
             {TYPE_LABELS[type] || type}
           </span>
         </div>
 
-        {/* Nada bicara */}
+        {isTravel && (
+          <div style={{ background: "#EDE9FE", border: "1px solid #DDD6FE", borderRadius: 14, padding: "14px 18px", marginBottom: 28 }}>
+            <p style={{ fontSize: 13, color: "#6D28D9", fontWeight: 700, margin: "0 0 4px" }}>🕌 Mode Haji & Umrah Aktif</p>
+            <p style={{ fontSize: 12, color: "#7C3AED", margin: 0, lineHeight: 1.6 }}>
+              Bot akan menjalankan alur pendaftaran lengkap: konsultasi paket → pengumpulan data jamaah →
+              pengumpulan dokumen (paspor, KTP, BPJS) → konfirmasi DP → verifikasi agen.
+              COD tidak tersedia — semua pembayaran via transfer bank.
+            </p>
+          </div>
+        )}
+
+        {/* Tone */}
         <div style={{ marginBottom: 32 }}>
           <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 8, fontSize: 16 }}>
-            1. Bagaimana AI harus berbicara kepada pelanggan Anda?
+            1. Bagaimana AI harus berbicara kepada {isTravel ? "jamaah" : "pelanggan"} Anda?
           </label>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 10 }}>
             {TONE_OPTIONS.map(tone => (
-              <div
-                key={tone.id}
-                onClick={() => setAiForm({ ...aiForm, ai_tone: tone.id })}
-                style={{
-                  padding: "14px 12px", borderRadius: 18, border: "2px solid",
-                  borderColor: aiForm.ai_tone === tone.id ? "#D4AF37" : "#F3F4F6",
-                  background: aiForm.ai_tone === tone.id ? "#FFFCF5" : "white",
-                  cursor: "pointer", textAlign: "center",
-                  transform: aiForm.ai_tone === tone.id ? "translateY(-2px)" : "none",
-                  transition: "all 0.2s",
-                }}
-              >
+              <div key={tone.id} onClick={() => setAiForm({ ...aiForm, ai_tone: tone.id })} style={{
+                padding: "14px 12px", borderRadius: 18, border: "2px solid",
+                borderColor: aiForm.ai_tone === tone.id ? "#D4AF37" : "#F3F4F6",
+                background: aiForm.ai_tone === tone.id ? "#FFFCF5" : "white",
+                cursor: "pointer", textAlign: "center",
+                transform: aiForm.ai_tone === tone.id ? "translateY(-2px)" : "none", transition: "all 0.2s",
+              }}>
                 <span style={{ fontSize: 28, display: "block" }}>{tone.emoji}</span>
                 <span style={{ fontWeight: 800, display: "block", fontSize: 13, marginTop: 4 }}>{tone.title}</span>
                 <span style={{ fontSize: 11, color: "#6B7280" }}>{tone.desc}</span>
@@ -511,76 +792,103 @@ function AiSettingsForm({
           </div>
         </div>
 
-        {/* Deskripsi */}
+        {/* Description */}
         <div style={{ marginBottom: 32 }}>
-          <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
-            {config.descLabel}
-          </label>
+          <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>{config.descLabel}</label>
           <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik untuk menambahkan dengan cepat:</p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-            {config.descPills.map(ex => (
-              <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, description: appendText(aiForm.description, ex.v) })} />
-            ))}
+            {config.descPills.map(ex => <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, description: appendText(aiForm.description, ex.v) })} />)}
           </div>
-          <textarea
-            style={inputStyle}
-            value={aiForm.description}
-            onChange={e => setAiForm({ ...aiForm, description: e.target.value })}
-            placeholder={`Deskripsikan ${config.catalogLabel} Anda di sini…`}
-          />
+          <textarea style={inputStyle} value={aiForm.description} onChange={e => setAiForm({ ...aiForm, description: e.target.value })} placeholder={`Deskripsikan ${config.catalogLabel} Anda di sini…`} />
         </div>
 
         {/* FAQ */}
         <div style={{ marginBottom: 32 }}>
           <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
-            3. Pertanyaan umum dari pelanggan Anda ❓
+            3. Pertanyaan umum dari {isTravel ? "calon jamaah" : "pelanggan"} Anda ❓
           </label>
           <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik untuk menambahkan jawaban tipikal:</p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-            {config.faqPills.map(ex => (
-              <Pill key={ex.l} label={`+ ${ex.l}`} onClick={() => setAiForm({ ...aiForm, faq: appendText(aiForm.faq, ex.v) })} />
-            ))}
+            {config.faqPills.map(ex => <Pill key={ex.l} label={`+ ${ex.l}`} onClick={() => setAiForm({ ...aiForm, faq: appendText(aiForm.faq, ex.v) })} />)}
           </div>
-          <textarea
-            style={inputStyle}
-            value={aiForm.faq}
-            onChange={e => setAiForm({ ...aiForm, faq: e.target.value })}
-            placeholder="Contoh: Jam buka, alamat, syarat, estimasi waktu…"
-          />
+          <textarea style={inputStyle} value={aiForm.faq} onChange={e => setAiForm({ ...aiForm, faq: e.target.value })} placeholder="Contoh: Jam buka, alamat, syarat, estimasi waktu…" />
         </div>
 
-        {/* Pembayaran */}
+        {/* Payment */}
         {config.showPayment && (
           <div style={{ marginBottom: 32 }}>
             <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
-              4. Bagaimana pelanggan bisa membayar? 💰
+              4. Bagaimana {isTravel ? "jamaah" : "pelanggan"} bisa membayar? 💰
             </label>
             <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik metode pembayaran Anda:</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-              {config.paymentPills.map(ex => (
-                <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, payment_instructions: appendText(aiForm.payment_instructions, ex.v) })} />
-              ))}
+              {config.paymentPills.map(ex => <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, payment_instructions: appendText(aiForm.payment_instructions, ex.v) })} />)}
             </div>
             <textarea
               style={{ ...inputStyle, minHeight: 130, border: "3px solid #D4AF37", background: "#FFFCF5", fontWeight: 700, fontSize: 15 }}
               value={aiForm.payment_instructions}
               onChange={e => setAiForm({ ...aiForm, payment_instructions: e.target.value })}
-              placeholder="Contoh: OVO di 0812-3456-7890"
+              placeholder={isTravel ? "Rekening tujuan transfer, ketentuan DP…" : "Contoh: OVO di 0812-3456-7890"}
             />
+
+            {config.showCod && (
+              <div style={{ marginTop: 20 }}>
+                <p style={{ fontSize: 13, fontWeight: 800, color: "#1B4332", marginBottom: 10 }}>Opsi Pembayaran Saat Bertemu (COD)</p>
+                <Toggle
+                  checked={aiForm.accept_cod}
+                  onChange={(v) => setAiForm({ ...aiForm, accept_cod: v })}
+                  label="Terima COD (Bayar di Tempat)"
+                  desc={aiForm.accept_cod ? "✅ AI akan menawarkan COD sebagai opsi." : "AI hanya menerima transfer. Pelanggan wajib kirim bukti bayar."}
+                />
+                {aiForm.accept_cod && (
+                  <div style={{ marginTop: 12, padding: "12px 16px", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 12 }}>
+                    <p style={{ fontSize: 12, color: "#92400E", margin: 0, lineHeight: 1.6 }}>
+                      ⚠️ Dengan COD aktif, AI akan mengkonfirmasi booking tanpa meminta bukti pembayaran.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isTravel && (
+              <div style={{ marginTop: 16, padding: "12px 16px", background: "#EDE9FE", border: "1px solid #DDD6FE", borderRadius: 12 }}>
+                <p style={{ fontSize: 12, color: "#6D28D9", margin: 0, lineHeight: 1.6, fontWeight: 600 }}>
+                  🔒 Untuk paket haji/umrah, COD tidak tersedia. Semua pembayaran harus via transfer bank
+                  dan jamaah wajib mengirim bukti transfer sebelum tempat dikonfirmasi.
+                </p>
+              </div>
+            )}
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={saving}
-          style={{
-            width: "100%", background: "#1B4332", color: "white",
-            padding: 20, borderRadius: 100, border: "none",
-            fontWeight: 900, cursor: saving ? "not-allowed" : "pointer",
-            fontSize: 17, boxShadow: "0 8px 20px rgba(27,67,50,0.2)",
-            opacity: saving ? 0.7 : 1,
-          }}
-        >
+        {/* Travel extra sections */}
+        {isTravel && config.extraSections?.map((section) => (
+          <div key={section.key} style={{ marginBottom: 32 }}>
+            <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>{section.label}</label>
+            <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik untuk menambahkan:</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+              {section.pills.map(ex => <Pill key={ex.l} label={`+ ${ex.l}`} onClick={() => setAiForm({ ...aiForm, [section.key]: appendText(aiForm[section.key] || "", ex.v) })} />)}
+            </div>
+            <textarea
+              style={{
+                ...inputStyle,
+                minHeight: section.key === "document_checklist" ? 160 : 120,
+                border: section.key === "dp_instructions" ? "3px solid #D4AF37" : "2px solid #DDD6FE",
+                background: section.key === "dp_instructions" ? "#FFFCF5" : "#F5F3FF",
+              }}
+              value={aiForm[section.key] || ""}
+              onChange={e => setAiForm({ ...aiForm, [section.key]: e.target.value })}
+              placeholder={section.placeholder}
+            />
+          </div>
+        ))}
+
+        <button type="submit" disabled={saving} style={{
+          width: "100%", background: "#1B4332", color: "white",
+          padding: 20, borderRadius: 100, border: "none",
+          fontWeight: 900, cursor: saving ? "not-allowed" : "pointer",
+          fontSize: 17, boxShadow: "0 8px 20px rgba(27,67,50,0.2)", opacity: saving ? 0.7 : 1,
+        }}>
           {saving ? "Menyimpan…" : "💾 Simpan Semua"}
         </button>
       </Card>
@@ -588,11 +896,12 @@ function AiSettingsForm({
   );
 }
 
-// ── Halaman utama ─────────────────────────────────────────────────────────────
+// ── Main page ─────────────────────────────────────────────────────────────────
 export default function SettingsPage() {
   const [business, setBusiness] = useState<Business | null>(null);
-  const [aiForm, setAiForm] = useState({
-    description: "", faq: "", payment_instructions: "", ai_tone: "professional",
+  const [aiForm, setAiForm] = useState<any>({
+    description: "", faq: "", payment_instructions: "", ai_tone: "professional", accept_cod: false,
+    document_checklist: "", dp_instructions: "",
   });
   const [saving, setSaving] = useState(false);
 
@@ -604,6 +913,9 @@ export default function SettingsPage() {
         faq:                  r.data.faq                  || "",
         payment_instructions: r.data.payment_instructions || "",
         ai_tone:              r.data.ai_tone              || "professional",
+        accept_cod:           r.data.accept_cod           ?? false,
+        document_checklist:   parseSection(r.data.faq, "DOKUMEN_CHECKLIST") || "",
+        dp_instructions:      parseSection(r.data.faq, "DP_INSTRUCTIONS")   || "",
       });
     });
 
@@ -613,27 +925,47 @@ export default function SettingsPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      await authApi.updateSettings(aiForm);
+      let faqToSave = aiForm.faq;
+      if (business?.business_type === "travel_packages") {
+        faqToSave = packTravelFaq(aiForm.faq, aiForm.document_checklist, aiForm.dp_instructions);
+      }
+      await authApi.updateSettings({ ...aiForm, faq: faqToSave });
       toast.success("✅ Pengaturan berhasil disimpan!");
-    } catch {
-      toast.error("Gagal menyimpan");
-    } finally {
-      setSaving(false);
-    }
+    } catch { toast.error("Gagal menyimpan"); }
+    finally { setSaving(false); }
   };
 
   if (!business) return null;
 
   return (
     <div style={{ maxWidth: 860, margin: "0 auto" }}>
+      {/* ── Subscription Card — always first ── */}
+      <SubscriptionCard />
+      {/* ── WhatsApp ── */}
       <WhatsAppSection business={business} onReload={loadBusiness} />
-      <AiSettingsForm
-        business={business}
-        aiForm={aiForm}
-        setAiForm={setAiForm}
-        onSave={handleSaveAI}
-        saving={saving}
-      />
+      {APPOINTMENT_BUSINESS_TYPES.has(business.business_type) && (
+        <RemindersCard business={business} onSaved={loadBusiness} />
+      )}
+      <AiSettingsForm business={business} aiForm={aiForm} setAiForm={setAiForm} onSave={handleSaveAI} saving={saving} />
     </div>
   );
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function packTravelFaq(faq: string, docChecklist: string, dpInstructions: string): string {
+  const parts: string[] = [];
+  if (faq.trim())           parts.push(faq.trim());
+  if (docChecklist.trim())  parts.push(`[DOKUMEN_CHECKLIST]\n${docChecklist.trim()}`);
+  if (dpInstructions.trim())parts.push(`[DP_INSTRUCTIONS]\n${dpInstructions.trim()}`);
+  return parts.join("\n\n");
+}
+
+function parseSection(raw: string | undefined | null, key: string): string {
+  if (!raw) return "";
+  const marker = `[${key}]`;
+  const idx = raw.indexOf(marker);
+  if (idx === -1) return "";
+  const after = raw.slice(idx + marker.length);
+  const nextMarker = after.search(/\[([A-Z_]+)\]/);
+  return (nextMarker === -1 ? after : after.slice(0, nextMarker)).trim();
 }

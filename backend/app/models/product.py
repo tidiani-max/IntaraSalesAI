@@ -1,19 +1,17 @@
 """
 app/models/product.py
-──────────────────────
-Product + ProductVariant models.
-
-ProductVariant: a color/design/flavor option linked to a Product.
-Each variant has its own name, image, and stock.
-The product's total stock = sum of variant stocks (if variants exist)
-                          = product.stock field (if no variants).
-
-This logic is enforced at the API layer, not the DB layer, for flexibility.
+Intarasale.ai — v2
+Changes:
+  - Added travel package fields: departure_date, return_date, departure_city,
+    hotel_makkah, hotel_madinah, airline, quota_total, quota_remaining, dp_minimum
+  - All new fields nullable so existing product types are unaffected
+  - effective_stock uses quota_remaining when set (travel context)
+  - unit default changed to "pax" (more natural for service/travel context)
 """
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
-from sqlalchemy import String, DateTime, Text, Numeric, Integer, Boolean, ForeignKey
+from sqlalchemy import String, DateTime, Text, Numeric, Integer, Boolean, ForeignKey, Date
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -27,73 +25,64 @@ def _now():
 class ProductVariant(Base):
     __tablename__ = "product_variants"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id:         Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     product_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("products.id", ondelete="CASCADE"),
-        nullable=False,
+        UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), nullable=False
     )
 
-    # e.g. "Rouge", "Bleu nuit", "Design floral", "Taille L", "Vanille"
-    name: Mapped[str] = mapped_column(String(100), nullable=False)
-
-    # Optional hex color hint for UI (e.g. "#E53E3E") — not required
-    color_hex: Mapped[str] = mapped_column(String(10), nullable=True)
-
-    # Each variant can have its own photo
-    image_url: Mapped[str] = mapped_column(String(500), nullable=True)
-
-    # Stock for this specific variant
-    stock: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-
-    # Display order in UI
-    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    name:       Mapped[str]  = mapped_column(String(100), nullable=False)
+    color_hex:  Mapped[str]  = mapped_column(String(10),  nullable=True)
+    image_url:  Mapped[str]  = mapped_column(String(500), nullable=True)
+    stock:      Mapped[int]  = mapped_column(Integer, default=0, nullable=False)
+    sort_order: Mapped[int]  = mapped_column(Integer, default=0, nullable=False)
+    is_active:  Mapped[bool] = mapped_column(Boolean, default=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
 
-    # Relationship back to parent product
     product: Mapped["Product"] = relationship("Product", back_populates="variants")
 
 
 class Product(Base):
     __tablename__ = "products"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id:          Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     business_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("businesses.id", ondelete="CASCADE"),
-        nullable=False,
+        UUID(as_uuid=True), ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False
     )
 
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=True)
-    price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    name:        Mapped[str]     = mapped_column(String(255), nullable=False)
+    description: Mapped[str]     = mapped_column(Text, nullable=True)
+    price:       Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    stock:       Mapped[int]     = mapped_column(Integer, default=0, nullable=False)
+    unit:        Mapped[str]     = mapped_column(String(50), default="pax", nullable=True)
+    image_url:   Mapped[str]     = mapped_column(String(500), nullable=True)
+    is_active:   Mapped[bool]    = mapped_column(Boolean, default=True)
 
-    # Global stock — used when no variants exist.
-    # When variants exist, this field is auto-synced to sum(variant.stock).
-    stock: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # ── Travel package fields (all nullable — only for TRAVEL_PACKAGES) ───
+    departure_date: Mapped[datetime] = mapped_column(Date, nullable=True)
+    return_date:    Mapped[datetime] = mapped_column(Date, nullable=True)
+    departure_city: Mapped[str]      = mapped_column(String(100), nullable=True)
+    destination:    Mapped[str]      = mapped_column(String(100), nullable=True)
+    duration_days:  Mapped[int]      = mapped_column(Integer, nullable=True)
 
-    unit: Mapped[str] = mapped_column(String(50), default="unité", nullable=True)
+    hotel_makkah:         Mapped[str] = mapped_column(String(255), nullable=True)
+    hotel_makkah_rating:  Mapped[int] = mapped_column(Integer, nullable=True)
+    hotel_madinah:        Mapped[str] = mapped_column(String(255), nullable=True)
+    hotel_madinah_rating: Mapped[int] = mapped_column(Integer, nullable=True)
 
-    # Main product image (shown when no variant is selected)
-    image_url: Mapped[str] = mapped_column(String(500), nullable=True)
+    airline: Mapped[str] = mapped_column(String(100), nullable=True)
 
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    quota_total:     Mapped[int]     = mapped_column(Integer, nullable=True)
+    quota_remaining: Mapped[int]     = mapped_column(Integer, nullable=True)
+    dp_minimum:      Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
 
-    # Relationships
-    business: Mapped["Business"] = relationship("Business", back_populates="products")
-    order_items: Mapped[list["OrderItem"]] = relationship("OrderItem", back_populates="product")
-    variants: Mapped[list["ProductVariant"]] = relationship(
+    business:    Mapped["Business"]            = relationship("Business", back_populates="products")
+    order_items: Mapped[list["OrderItem"]]     = relationship("OrderItem", back_populates="product")
+    variants:    Mapped[list["ProductVariant"]] = relationship(
         "ProductVariant",
         back_populates="product",
         cascade="all, delete-orphan",
@@ -102,7 +91,8 @@ class Product(Base):
 
     @property
     def effective_stock(self) -> int:
-        """Total stock: sum of active variant stocks, or global stock if no variants."""
+        if self.quota_remaining is not None:
+            return self.quota_remaining
         active = [v for v in self.variants if v.is_active]
         if active:
             return sum(v.stock for v in active)

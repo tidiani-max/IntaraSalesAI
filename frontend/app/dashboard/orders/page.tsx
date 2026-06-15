@@ -4,6 +4,7 @@ import { ordersApi, authApi } from "@/lib/api";
 import { Order, OrderStatus, Business, BusinessType } from "@/types";
 import toast from "react-hot-toast";
 import Cookies from "js-cookie";
+import { FULFILLMENT_STATUS_CONFIG as FULFILLMENT_STATUS, FULFILLMENT_OPTIONS } from "@/lib/status-config";
 
 function getBusinessId(): string | null {
   try {
@@ -183,14 +184,14 @@ function LogoUploader({ current, onLogo }: { current?: string; onLogo: (url: str
 // ── Payment proof modal ───────────────────────────────────────────────────────
 function PaymentProofModal({ url, onClose }: { url: string; onClose: () => void }) {
   return (
-    <div onClick={onClose} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.75)", zIndex:1000, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background:C.white, borderRadius:20, overflow:"hidden", maxWidth:520, width:"100%", boxShadow:"0 20px 60px rgba(0,0,0,0.4)" }}>
-        <div style={{ padding:"16px 20px", borderBottom:`1px solid ${C.border}`, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-          <span style={{ fontWeight:800, fontSize:15, color:C.text }}>📷 Bukti Pembayaran</span>
+    <div onClick={onClose} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.85)", zIndex:2000, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
+      <div onClick={e => e.stopPropagation()} style={{ background:C.white, borderRadius:20, overflow:"hidden", maxWidth:520, width:"100%", boxShadow:"0 20px 60px rgba(0,0,0,0.5)" }}>
+        <div style={{ padding:"16px 20px", borderBottom:`1px solid ${C.border}`, display:"flex", justifyContent:"space-between", alignItems:"center", background:"#EFF6FF" }}>
+          <span style={{ fontWeight:800, fontSize:15, color:"#1E40AF" }}>📷 Bukti Pembayaran dari Pelanggan</span>
           <button onClick={onClose} style={{ background:C.border, border:"none", borderRadius:"50%", width:30, height:30, cursor:"pointer", fontSize:16, color:C.muted }}>✕</button>
         </div>
         <div style={{ padding:20 }}>
-          <img src={url} alt="Bukti Pembayaran" style={{ width:"100%", borderRadius:12, objectFit:"contain", maxHeight:480 }}
+          <img src={url} alt="Bukti Pembayaran" style={{ width:"100%", borderRadius:12, objectFit:"contain", maxHeight:500, display:"block" }}
             onError={e => { (e.target as HTMLImageElement).style.display="none"; }} />
           <a href={url} target="_blank" rel="noopener noreferrer"
             style={{ display:"block", marginTop:12, textAlign:"center", padding:"10px", background:C.green, color:C.white, borderRadius:10, fontWeight:700, fontSize:13, textDecoration:"none" }}>
@@ -214,6 +215,7 @@ interface DetailPanelProps {
 
 function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid, onConfirm, onStatusChange, markingPaid, confirming, updating }: DetailPanelProps) {
   const [showProof, setShowProof] = useState(false);
+  const [imgError, setImgError]   = useState(false);
   const paid = isPaid(order);
   const canConfirm = order.status === "pending_payment" || order.status === "paid";
   const showFulfillmentDropdown = ["processing","shipped","delivered","cancelled"].includes(order.status);
@@ -221,13 +223,14 @@ function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid,
   const ffOverride = { ...FULFILLMENT_STATUS, shipped: { ...FULFILLMENT_STATUS.shipped, label: vocab.shippedLabel } };
   const ffLabel = (ffOverride as any)[order.status]?.label || ff.label;
   const hasProof = !!order.payment_screenshot_url;
+  const proofNeedsAction = hasProof && !paid;
 
   return (
     <>
       {showProof && order.payment_screenshot_url && (
         <PaymentProofModal url={order.payment_screenshot_url} onClose={() => setShowProof(false)} />
       )}
-      <div style={{ width:390, flexShrink:0, background:C.white, border:`1px solid ${C.border}`, borderRadius:20, boxShadow:"0 8px 32px rgba(0,0,0,0.08)", position:"sticky", top:20, display:"flex", flexDirection:"column", overflow:"hidden", maxHeight:"calc(100vh - 40px)" }}>
+      <div style={{ width:400, flexShrink:0, background:C.white, border:`1px solid ${C.border}`, borderRadius:20, boxShadow:"0 8px 32px rgba(0,0,0,0.08)", position:"sticky", top:20, display:"flex", flexDirection:"column", overflow:"hidden", maxHeight:"calc(100vh - 40px)" }}>
         {/* Header */}
         <div style={{ padding:"20px 24px", borderBottom:`1px solid ${C.border}`, display:"flex", justifyContent:"space-between", alignItems:"center", background:C.goldLight, flexShrink:0 }}>
           <div>
@@ -247,6 +250,69 @@ function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid,
         )}
 
         <div style={{ padding:24, overflowY:"auto", flex:1, display:"flex", flexDirection:"column", gap:20 }}>
+
+          {/* ── PAYMENT PROOF CARD — always first if exists ── */}
+          {hasProof && (
+            <div style={{ border:`2px solid ${proofNeedsAction ? "#3B82F6" : "#6EE7B7"}`, borderRadius:16, overflow:"hidden", background: proofNeedsAction ? "#EFF6FF" : "#F0FDF4" }}>
+              {/* Banner */}
+              <div style={{ padding:"12px 16px", background: proofNeedsAction ? "#3B82F6" : "#059669", display:"flex", alignItems:"center", gap:8 }}>
+                <span style={{ fontSize:18 }}>📷</span>
+                <div style={{ flex:1 }}>
+                  <p style={{ margin:0, fontWeight:800, color:"white", fontSize:13 }}>Bukti Pembayaran Diterima</p>
+                  <p style={{ margin:0, fontSize:11, color:"rgba(255,255,255,0.8)" }}>Dikirim pelanggan via WhatsApp</p>
+                </div>
+                {proofNeedsAction && (
+                  <span style={{ background:"#FCD34D", color:"#92400E", fontSize:10, fontWeight:800, padding:"3px 8px", borderRadius:100, whiteSpace:"nowrap" }}>
+                    PERLU KONFIRMASI
+                  </span>
+                )}
+                {!proofNeedsAction && (
+                  <span style={{ background:"rgba(255,255,255,0.25)", color:"white", fontSize:10, fontWeight:800, padding:"3px 8px", borderRadius:100 }}>
+                    ✅ LUNAS
+                  </span>
+                )}
+              </div>
+
+              {/* Image preview OR fallback */}
+              <div style={{ padding:12 }}>
+                {!imgError ? (
+                  <div style={{ cursor:"pointer" }} onClick={() => setShowProof(true)}>
+                    <img
+                      src={order.payment_screenshot_url!}
+                      alt="Bukti Transfer"
+                      style={{ width:"100%", maxHeight:220, objectFit:"cover", borderRadius:10, display:"block", border:"1px solid #BFDBFE" }}
+                      onError={() => setImgError(true)}
+                    />
+                    <p style={{ textAlign:"center", fontSize:12, color: proofNeedsAction ? "#1E40AF" : "#065F46", fontWeight:700, marginTop:8 }}>
+                      🔍 Klik untuk lihat penuh
+                    </p>
+                  </div>
+                ) : (
+                  /* Fallback when image can't render */
+                  <div style={{ background: proofNeedsAction ? "#DBEAFE" : "#D1FAE5", borderRadius:10, padding:"20px 16px", textAlign:"center", border:`1px dashed ${proofNeedsAction ? "#93C5FD" : "#6EE7B7"}` }}>
+                    <div style={{ fontSize:40, marginBottom:8 }}>🖼️</div>
+                    <p style={{ fontSize:13, fontWeight:700, color: proofNeedsAction ? "#1E40AF" : "#065F46", margin:"0 0 4px" }}>Bukti pembayaran tersedia</p>
+                    <p style={{ fontSize:11, color: proofNeedsAction ? "#3B82F6" : "#059669", margin:0 }}>Klik tombol di bawah untuk membuka gambar</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Action buttons — always visible regardless of image state */}
+              <div style={{ padding:"0 12px 12px", display:"flex", gap:8 }}>
+                <button onClick={() => setShowProof(true)}
+                  style={{ flex:1, padding:"10px", background:C.white, color: proofNeedsAction ? "#1E40AF" : "#065F46", border:`1px solid ${proofNeedsAction ? "#BFDBFE" : "#6EE7B7"}`, borderRadius:10, fontWeight:700, fontSize:13, cursor:"pointer" }}>
+                  🔍 Lihat Bukti
+                </button>
+                {proofNeedsAction && (
+                  <button onClick={() => onMarkPaid(order.id)} disabled={markingPaid===order.id}
+                    style={{ flex:1, padding:"10px", background:markingPaid===order.id?"#9CA3AF":"#059669", color:C.white, border:"none", borderRadius:10, fontWeight:800, fontSize:13, cursor:markingPaid===order.id?"not-allowed":"pointer" }}>
+                    {markingPaid===order.id ? "..." : "💳 Konfirmasi Bayar"}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Status grid */}
           <div>
             <p style={{ fontSize:11, fontWeight:700, color:C.muted, textTransform:"uppercase", letterSpacing:1, marginBottom:10 }}>Status</p>
@@ -323,47 +389,23 @@ function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid,
             )}
           </div>
 
-          {/* Payment proof — prominent section */}
-          <div style={{ background: hasProof ? "#F0FDF4" : "#FFFBEB", border:`1px solid ${hasProof ? "#BBF7D0" : "#FDE68A"}`, borderRadius:14, padding:16 }}>
-            <p style={{ fontSize:11, fontWeight:700, color:C.muted, textTransform:"uppercase", letterSpacing:1, marginBottom:10 }}>Bukti Pembayaran</p>
-            {hasProof ? (
-              <div>
-                <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12 }}>
-                  <span style={{ fontSize:24 }}>✅</span>
-                  <div>
-                    <p style={{ fontSize:13, fontWeight:800, color:"#065F46", margin:0 }}>Bukti diterima</p>
-                    <p style={{ fontSize:11, color:C.muted, margin:0 }}>Pelanggan mengirim bukti via WhatsApp</p>
-                  </div>
-                </div>
-                <div style={{ display:"flex", gap:8 }}>
-                  <button onClick={() => setShowProof(true)}
-                    style={{ flex:1, padding:"10px", background:C.green, color:C.white, border:"none", borderRadius:10, fontWeight:700, fontSize:13, cursor:"pointer" }}>
-                    🔍 Lihat Bukti
-                  </button>
-                  {!paid && (
-                    <button onClick={() => onMarkPaid(order.id)} disabled={markingPaid===order.id}
-                      style={{ flex:1, padding:"10px", background:markingPaid===order.id?"#9CA3AF":"#059669", color:C.white, border:"none", borderRadius:10, fontWeight:700, fontSize:13, cursor:markingPaid===order.id?"not-allowed":"pointer" }}>
-                      {markingPaid===order.id ? "..." : "💳 Konfirmasi"}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div>
-                <p style={{ fontSize:13, color:"#92400E", marginBottom:12, lineHeight:1.5 }}>
-                  Belum ada bukti pembayaran. Pelanggan bisa kirim screenshot transfer via WhatsApp.
-                </p>
-                {!paid && Number(order.total_amount) > 0 && (
-                  <button onClick={() => onMarkPaid(order.id)} disabled={markingPaid===order.id}
-                    style={{ width:"100%", padding:"11px", borderRadius:10, background:markingPaid===order.id?"#9CA3AF":"#D97706", color:C.white, border:"none", fontWeight:700, fontSize:13, cursor:markingPaid===order.id?"not-allowed":"pointer" }}>
-                    {markingPaid===order.id ? "Memproses..." : "💳 Tandai Dibayar Manual"}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+          {/* No proof yet — manual pay button */}
+          {!hasProof && (
+            <div style={{ background:"#FFFBEB", border:`1px solid #FDE68A`, borderRadius:14, padding:16 }}>
+              <p style={{ fontSize:11, fontWeight:700, color:C.muted, textTransform:"uppercase", letterSpacing:1, marginBottom:10 }}>Bukti Pembayaran</p>
+              <p style={{ fontSize:13, color:"#92400E", marginBottom:12, lineHeight:1.5 }}>
+                Belum ada bukti pembayaran. Pelanggan bisa kirim screenshot transfer via WhatsApp — akan muncul otomatis di sini.
+              </p>
+              {!paid && Number(order.total_amount) > 0 && (
+                <button onClick={() => onMarkPaid(order.id)} disabled={markingPaid===order.id}
+                  style={{ width:"100%", padding:"11px", borderRadius:10, background:markingPaid===order.id?"#9CA3AF":"#D97706", color:C.white, border:"none", fontWeight:700, fontSize:13, cursor:markingPaid===order.id?"not-allowed":"pointer" }}>
+                  {markingPaid===order.id ? "Memproses..." : "💳 Tandai Dibayar Manual"}
+                </button>
+              )}
+            </div>
+          )}
 
-          {/* Confirm button */}
+          {/* Confirm order button */}
           {canConfirm && (
             <div style={{ background:C.greenLight, border:`1px solid ${C.greenBorder}`, borderRadius:14, padding:16 }}>
               <p style={{ fontSize:12, color:"#065F46", marginBottom:4, fontWeight:700 }}>{vocab.confirmLabel}</p>
@@ -411,6 +453,7 @@ export default function OrdersPage() {
   const [search, setSearch]           = useState<string>("");
   const [showSearch, setShowSearch]   = useState(false);
   const [logoDataUrl, setLogoDataUrl] = useState<string | undefined>(undefined);
+  const [quickProof, setQuickProof]   = useState<string | null>(null);
 
   const bizId = getBusinessId();
   const vocab = getVocab(business?.business_type ?? null);
@@ -488,6 +531,9 @@ export default function OrdersPage() {
 
   return (
     <div style={{ maxWidth:1280, margin:"0 auto", padding:"24px 20px" }}>
+      {/* Quick full-screen proof viewer */}
+      {quickProof && <PaymentProofModal url={quickProof} onClose={() => setQuickProof(null)} />}
+
       <style>{`
         .order-row{transition:background 0.15s;cursor:pointer;}
         .order-row:hover{background:${C.goldLight}!important;}
@@ -496,6 +542,8 @@ export default function OrdersPage() {
         .ftab:hover{border-color:${C.gold};color:${C.gold};}
         .ftab.on{background:${C.gold};color:white;border-color:${C.gold};}
         .badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:100px;font-size:11px;font-weight:700;}
+        .proof-thumb{width:40px;height:40px;object-fit:cover;border-radius:6px;border:2px solid #3B82F6;cursor:pointer;transition:transform 0.15s;display:block;}
+        .proof-thumb:hover{transform:scale(1.12);}
       `}</style>
 
       <div style={{ marginBottom:28 }}>
@@ -511,8 +559,8 @@ export default function OrdersPage() {
               🔍 {showSearch?"Tutup":"Cari"}
             </button>
             {proofCount > 0 && (
-              <div style={{ background:"#F0FDF4", border:"1px solid #BBF7D0", borderRadius:12, padding:"10px 16px", cursor:"pointer" }} onClick={() => setFilter("proof")}>
-                <span style={{ fontSize:13, color:"#065F46", fontWeight:700 }}>📷 {proofCount} bukti pembayaran menunggu konfirmasi</span>
+              <div style={{ background:"#EFF6FF", border:"2px solid #3B82F6", borderRadius:12, padding:"10px 16px", cursor:"pointer" }} onClick={() => setFilter("proof")}>
+                <span style={{ fontSize:13, color:"#1E40AF", fontWeight:800 }}>📷 {proofCount} bukti pembayaran menunggu konfirmasi →</span>
               </div>
             )}
             {unpaidCount > 0 && proofCount === 0 && (
@@ -571,8 +619,11 @@ export default function OrdersPage() {
                       const ff = FULFILLMENT_STATUS[o.status] || FULFILLMENT_STATUS.pending_payment;
                       const isSel = selected?.id === o.id;
                       const hasProof = !!o.payment_screenshot_url;
+                      const proofUnconfirmed = hasProof && !paid;
                       return (
-                        <tr key={o.id} className={`order-row${isSel?" sel":""}`} onClick={() => setSelected(isSel?null:o)} style={{ borderBottom:`1px solid ${C.border}` }}>
+                        <tr key={o.id} className={`order-row${isSel?" sel":""}`}
+                          onClick={() => setSelected(isSel?null:o)}
+                          style={{ borderBottom:`1px solid ${C.border}`, background: proofUnconfirmed ? "#F0F9FF" : "transparent" }}>
                           <td style={{ padding:"14px 16px" }}><p style={{ fontWeight:800, color:C.green, fontSize:14 }}>#{o.order_number}</p></td>
                           <td style={{ padding:"14px 16px" }}>
                             {o.customer_name
@@ -588,10 +639,31 @@ export default function OrdersPage() {
                               ? <p style={{ fontWeight:900, color:C.gold, fontSize:14 }}>{Number(o.total_amount).toLocaleString("id-ID")}</p>
                               : <span style={{ color:C.muted, fontSize:13 }}>—</span>}
                           </td>
+                          {/* BUKTI column — thumbnail or icon fallback */}
                           <td style={{ padding:"14px 16px" }}>
-                            {hasProof
-                              ? <span className="badge" style={{ color:"#065F46", background:"#ECFDF5", border:"1px solid #6EE7B7" }}>📷 Ada</span>
-                              : <span style={{ color:C.muted, fontSize:13 }}>—</span>}
+                            {hasProof ? (
+                              <div
+                                onClick={e => { e.stopPropagation(); setQuickProof(o.payment_screenshot_url!); }}
+                                style={{ cursor:"pointer" }}
+                              >
+                                <img
+                                  src={o.payment_screenshot_url!}
+                                  alt="bukti"
+                                  className="proof-thumb"
+                                  onError={e => {
+                                    const target = e.target as HTMLImageElement;
+                                    target.style.display = "none";
+                                    if (target.nextSibling) (target.nextSibling as HTMLElement).style.display = "flex";
+                                  }}
+                                />
+                                {/* Fallback icon when image broken */}
+                                <div style={{ display:"none", width:40, height:40, borderRadius:6, background:"#DBEAFE", border:"2px solid #3B82F6", alignItems:"center", justifyContent:"center", fontSize:18 }}>
+                                  🖼️
+                                </div>
+                              </div>
+                            ) : (
+                              <span style={{ color:C.muted, fontSize:13 }}>—</span>
+                            )}
                           </td>
                           <td style={{ padding:"14px 16px" }}>
                             <span className="badge" style={{ color:paid?"#065F46":"#92400E", background:paid?"#ECFDF5":"#FFFBEB", border:`1px solid ${paid?"#6EE7B7":"#FDE68A"}` }}>

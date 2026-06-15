@@ -1,5 +1,11 @@
 """
-backend/app/models/business.py
+app/models/business.py
+Intarasale.ai — v2
+Changes:
+  - Added BusinessType.TRAVEL_PACKAGES for Hajj/Umrah agencies
+  - customer_language default corrected to "indonesian"
+  - Added subscription fields: trial_ends_at, subscription_status,
+    subscription_expires_at, midtrans_order_id
 """
 import uuid
 from datetime import datetime
@@ -10,24 +16,33 @@ from sqlalchemy import Enum as SAEnum
 import enum
 
 from app.database import Base
-
+from app.database import Base
+from app.models.password_reset import PasswordReset  # 👈 ADD THIS LINE
 
 class BusinessType(str, enum.Enum):
-    PRODUCTS_SELLER     = "products_seller"      # Vente produits / e-commerce
-    SERVICE_INFORMATION = "service_information"   # Services / rendez-vous (salon, réparation…)
-    FNB                 = "fnb"                   # Restaurant / café / traiteur
-    TRANSPORT           = "transport"             # Bus, taxi, agence de voyage, moto
-    HEALTH              = "health"                # Clinique, pharmacie, médecin, laboratoire
-    EDUCATION           = "education"             # École, cours particuliers, formation, université
-    REAL_ESTATE         = "real_estate"           # Immobilier, location, vente de terrain/maison
-    EVENTS              = "events"                # Événementiel, DJ, photographe, décoration
-    CUSTOM              = "custom"                # Autre / bot d'information seulement
+    PRODUCTS_SELLER     = "products_seller"
+    SERVICE_INFORMATION = "service_information"
+    FNB                 = "fnb"
+    TRANSPORT           = "transport"
+    HEALTH              = "health"
+    EDUCATION           = "education"
+    REAL_ESTATE         = "real_estate"
+    EVENTS              = "events"
+    TRAVEL_PACKAGES     = "travel_packages"
+    CUSTOM              = "custom"
 
 
 class BusinessStatus(str, enum.Enum):
     NOT_CONNECTED = "not_connected"
     CONNECTED     = "connected"
     SUSPENDED     = "suspended"
+
+
+class SubscriptionStatus(str, enum.Enum):
+    TRIAL      = "trial"       # within 7-day free trial
+    ACTIVE     = "active"      # paid and active
+    EXPIRED    = "expired"     # trial or subscription ended, not paid
+    SUSPENDED  = "suspended"   # payment failed / overdue
 
 
 class Business(Base):
@@ -45,10 +60,8 @@ class Business(Base):
         nullable=False,
     )
 
-    # Evolution API instance (one per business, holds their WhatsApp connection)
     evolution_instance_id: Mapped[str] = mapped_column(String(255), nullable=True, unique=True)
 
-    # WhatsApp info populated after QR scan
     whatsapp_phone_number_id: Mapped[str] = mapped_column(String(255), nullable=True, unique=True)
     whatsapp_access_token: Mapped[str] = mapped_column(Text, nullable=True)
     whatsapp_connected: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -64,13 +77,37 @@ class Business(Base):
     faq: Mapped[str] = mapped_column(Text, nullable=True)
     payment_instructions: Mapped[str] = mapped_column(Text, nullable=True)
     ai_tone: Mapped[str] = mapped_column(String(100), default="professional", nullable=True)
+
+    # ── Payment settings ──────────────────────────────────────────────────────
+    accept_cod: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    # ── Subscription fields ───────────────────────────────────────────────────
+    subscription_status: Mapped[SubscriptionStatus] = mapped_column(
+        SAEnum(SubscriptionStatus, values_callable=lambda x: [e.value for e in x], name="subscriptionstatus"),
+        default=SubscriptionStatus.TRIAL,
+        nullable=False,
+    )
+
+
+    # ── Appointment reminders ─────────────────────────────────────────────────
+    reminders_enabled:    Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    reminder_24h_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    reminder_1h_enabled:  Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    trial_ends_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    subscription_expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    # Last Midtrans order_id so we can track payment status
+    midtrans_order_id: Mapped[str] = mapped_column(String(255), nullable=True)
+
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-
-    products: Mapped[list["Product"]] = relationship("Product", back_populates="business", cascade="all, delete-orphan")
-    customers: Mapped[list["Customer"]] = relationship("Customer", back_populates="business", cascade="all, delete-orphan")
-    orders: Mapped[list["Order"]] = relationship("Order", back_populates="business", cascade="all, delete-orphan")
-    conversations: Mapped[list["Conversation"]] = relationship("Conversation", back_populates="business", cascade="all, delete-orphan")
-    appointments: Mapped[list["Appointment"]] = relationship("Appointment", back_populates="business", cascade="all, delete-orphan")
-    promotions: Mapped[list["Promotion"]] = relationship("Promotion", back_populates="business", cascade="all, delete-orphan")
+# ── Relationships ─────────────────────────────────────────────────────────
+    products:       Mapped[list["Product"]]          = relationship("Product",          back_populates="business", cascade="all, delete-orphan")
+    customers:      Mapped[list["Customer"]]         = relationship("Customer",         back_populates="business", cascade="all, delete-orphan")
+    orders:         Mapped[list["Order"]]            = relationship("Order",            back_populates="business", cascade="all, delete-orphan")
+    conversations:  Mapped[list["Conversation"]]     = relationship("Conversation",     back_populates="business", cascade="all, delete-orphan")
+    appointments:   Mapped[list["Appointment"]]      = relationship("Appointment",      back_populates="business", cascade="all, delete-orphan")
+    promotions:     Mapped[list["Promotion"]]        = relationship("Promotion",        back_populates="business", cascade="all, delete-orphan")
+    documents:      Mapped[list["CustomerDocument"]] = relationship("CustomerDocument", back_populates="business", cascade="all, delete-orphan")
+    password_resets: Mapped[list["PasswordReset"]]   = relationship("PasswordReset",   back_populates="business", cascade="all, delete-orphan")  # 👈 ADD THIS LINE

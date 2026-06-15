@@ -3,8 +3,9 @@ app/config.py
 ──────────────
 Application settings loaded from environment variables / .env file.
 
-CHANGES vs old version:
+CHANGES:
   - REDIS_URL added (required for OTP, QR store, rate limiting).
+  - MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, MIDTRANS_IS_PRODUCTION added.
   - Non-critical vars given empty string defaults so app boots even if unset.
 """
 from pydantic_settings import BaseSettings
@@ -87,7 +88,27 @@ class Settings(BaseSettings):
     # ===============================
     # OTP WhatsApp Instance
     # ===============================
-    OTP_EVOLUTION_INSTANCE: str = ""  # ex: "suguai-otp"
+    OTP_EVOLUTION_INSTANCE: str = ""
+
+    # ===============================
+    # MIDTRANS
+    # ===============================
+    MIDTRANS_SERVER_KEY: str = ""       # e.g. SB-Mid-server-xxxx  (sandbox)
+    MIDTRANS_CLIENT_KEY: str = ""       # e.g. SB-Mid-client-xxxx  (sandbox)
+    MIDTRANS_IS_PRODUCTION: bool = False  # False = sandbox, True = production
+
+    # ===============================
+    # SUBSCRIPTION
+    # ===============================
+    SUBSCRIPTION_PRICE_IDR: int = 350000   # Rp 350.000 / month
+    SUBSCRIPTION_TRIAL_DAYS: int = 7
+
+    # ===============================
+    # CLOUDINARY
+    # ===============================
+    CLOUDINARY_CLOUD_NAME: str = ""
+    CLOUDINARY_API_KEY:    str = ""
+    CLOUDINARY_API_SECRET: str = ""
 
     class Config:
         env_file = ".env"

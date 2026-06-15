@@ -1,18 +1,11 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
-import { promotionsApi, customersApi, productsApi } from "@/lib/api";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Promotion, Customer, Product } from "@/types";
+import { promotionsApi, customersApi, productsApi, uploadApi } from "@/lib/api";
+import { PROMOTION_STATUS_CONFIG as STATUS_CONFIG } from "@/lib/status-config";
 
 const G    = "#1B4332";
 const GOLD = "#D4AF37";
-
-const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
-  draft:     { label: "Draf",           color: "#6B7280", bg: "#F3F4F6" },
-  scheduled: { label: "Dijadwalkan",    color: "#2563EB", bg: "#EFF6FF" },
-  sending:   { label: "Mengirim…",      color: "#D97706", bg: "#FFFBEB" },
-  sent:      { label: "Terkirim ✓",     color: "#059669", bg: "#F0FDF4" },
-  cancelled: { label: "Dibatalkan",     color: "#DC2626", bg: "#FEF2F2" },
-};
 
 function isExpired(expires_at: string | null): boolean {
   if (!expires_at) return false;
@@ -253,6 +246,182 @@ function VideoThumbnail({ url }: { url: string }) {
   );
 }
 
+function ImportSection({ onImported }: { onImported: () => void }) {
+  const [file, setFile]       = useState<File | null>(null);
+  const [result, setResult]   = useState<{ created: number; skipped: number } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError]     = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const handleImport = async () => {
+    if (!file) { setError("Pilih file CSV terlebih dahulu."); return; }
+    setLoading(true); setError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await (customersApi as any).import(fd);
+      setResult(res.data);
+      onImported();
+    } catch (e: any) {
+      setError(e?.response?.data?.detail || "Gagal mengimpor kontak.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return result ? (
+    <div style={{ textAlign: "center", padding: "20px 0" }}>
+      <p style={{ fontSize: 32, margin: "0 0 8px" }}>✅</p>
+      <p style={{ fontWeight: 800, color: G, margin: "0 0 4px" }}>{result.created} kontak baru ditambahkan</p>
+      <p style={{ color: "#9CA3AF", fontSize: 13 }}>{result.skipped} sudah ada (dilewati)</p>
+    </div>
+  ) : (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <p style={{ margin: 0, fontSize: 13, color: "#6B7280" }}>
+        Upload file CSV dengan kolom <strong>name</strong> dan <strong>phone</strong> (atau <strong>nama</strong> / <strong>nomor</strong>).
+        Nomor 08xx otomatis dikonversi. Duplikat dilewati.
+      </p>
+      <div onClick={() => fileRef.current?.click()}
+        style={{ border: "2px dashed #D1D5DB", borderRadius: 12, padding: "24px", textAlign: "center", cursor: "pointer", background: file ? "#F0FDF4" : "#F9FAFB" }}>
+        <input ref={fileRef} type="file" accept=".csv" style={{ display: "none" }}
+          onChange={e => setFile(e.target.files?.[0] || null)} />
+        {file
+          ? <p style={{ margin: 0, fontWeight: 700, color: G }}>📄 {file.name}</p>
+          : <p style={{ margin: 0, color: "#9CA3AF" }}>Klik untuk pilih file CSV</p>}
+      </div>
+      <a href="data:text/csv;charset=utf-8,name,phone%0ABudi%20Santoso,08123456789"
+        download="template_kontak.csv"
+        style={{ fontSize: 12, color: G }}>⬇ Download template CSV</a>
+      {error && <p style={{ color: "#DC2626", fontSize: 13, margin: 0 }}>{error}</p>}
+      <button onClick={handleImport} disabled={loading}
+        style={{ background: G, color: "#fff", padding: "10px 24px", borderRadius: 10, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 14, alignSelf: "flex-start", opacity: loading ? 0.6 : 1 }}>
+        {loading ? "Mengimpor…" : "Import Sekarang"}
+      </button>
+    </div>
+  );
+}
+
+function ImageUploadField({ value, onChange }: { value: string; onChange: (url: string) => void }) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const ref = useRef<HTMLInputElement>(null);
+
+  const handle = async (file: File) => {
+    if (!file.type.startsWith("image/")) { setError("File harus berupa gambar."); return; }
+    if (file.size > 5 * 1024 * 1024) { setError("Gambar maksimal 5MB."); return; }
+    setUploading(true); setError("");
+    try {
+      const res = await uploadApi.uploadImage(file);
+      onChange(res.data.url);
+    } catch {
+      setError("Gagal upload gambar.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div>
+      <input ref={ref} type="file" accept="image/*" style={{ display: "none" }}
+        onChange={e => e.target.files?.[0] && handle(e.target.files[0])} />
+      <div
+        onClick={() => ref.current?.click()}
+        style={{
+          border: "2px dashed #D1D5DB", borderRadius: 12, padding: "20px",
+          textAlign: "center", cursor: "pointer",
+          background: value ? "#F0FDF4" : "#F9FAFB",
+        }}>
+        {uploading ? (
+          <p style={{ margin: 0, color: "#9CA3AF", fontSize: 13 }}>Mengupload…</p>
+        ) : value ? (
+          <div>
+            <img src={value} alt="preview"
+              style={{ maxHeight: 120, borderRadius: 8, objectFit: "cover", marginBottom: 8 }} />
+            <p style={{ margin: 0, fontSize: 12, color: G, fontWeight: 700 }}>Klik untuk ganti foto</p>
+          </div>
+        ) : (
+          <div>
+            <p style={{ margin: "0 0 4px", fontWeight: 700, color: "#374151" }}>📸 Klik untuk upload foto</p>
+            <p style={{ margin: 0, fontSize: 12, color: "#9CA3AF" }}>JPG, PNG, WebP — maks 5MB</p>
+          </div>
+        )}
+      </div>
+      {error && <p style={{ color: "#DC2626", fontSize: 12, margin: "4px 0 0" }}>{error}</p>}
+    </div>
+  );
+}
+
+function VideoUploadField({ value, onChange }: { value: string; onChange: (url: string) => void }) {
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState("");
+  const ref = useRef<HTMLInputElement>(null);
+
+  const handle = async (file: File) => {
+    const allowed = ["video/mp4", "video/quicktime", "video/webm"];
+    if (!allowed.includes(file.type)) { setError("Gunakan format MP4, MOV, atau WebM."); return; }
+    if (file.size > 50 * 1024 * 1024) { setError("Video maksimal 50MB."); return; }
+    setUploading(true); setError(""); setProgress(0);
+
+    // Fake progress while uploading (real progress needs axios onUploadProgress)
+    const interval = setInterval(() => setProgress(p => Math.min(p + 8, 85)), 300);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await uploadApi.uploadVideo(file);
+      setProgress(100);
+      onChange(res.data.url);
+    } catch {
+      setError("Gagal upload video. Coba lagi.");
+    } finally {
+      clearInterval(interval);
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div>
+      <input ref={ref} type="file" accept="video/mp4,video/quicktime,video/webm" style={{ display: "none" }}
+        onChange={e => e.target.files?.[0] && handle(e.target.files[0])} />
+      <div
+        onClick={() => !uploading && ref.current?.click()}
+        style={{
+          border: "2px dashed #D1D5DB", borderRadius: 12, padding: "24px",
+          textAlign: "center", cursor: uploading ? "default" : "pointer",
+          background: value ? "#F0FDF4" : "#F9FAFB",
+        }}>
+        {uploading ? (
+          <div>
+            <p style={{ margin: "0 0 10px", fontWeight: 700, color: "#374151" }}>Mengupload video…</p>
+            <div style={{ background: "#E5E7EB", borderRadius: 100, height: 8, overflow: "hidden" }}>
+              <div style={{
+                height: "100%", borderRadius: 100, background: G,
+                width: `${progress}%`, transition: "width 0.3s",
+              }} />
+            </div>
+            <p style={{ margin: "6px 0 0", fontSize: 12, color: "#9CA3AF" }}>{progress}%</p>
+          </div>
+        ) : value ? (
+          <div>
+            <p style={{ margin: "0 0 6px", fontSize: 28 }}>🎬</p>
+            <p style={{ margin: "0 0 4px", fontWeight: 700, color: G, fontSize: 13 }}>Video siap dikirim</p>
+            <p style={{ margin: 0, fontSize: 12, color: "#9CA3AF", wordBreak: "break-all" }}>
+              {value.split("/").pop()}
+            </p>
+            <p style={{ margin: "6px 0 0", fontSize: 12, color: G, fontWeight: 700 }}>Klik untuk ganti video</p>
+          </div>
+        ) : (
+          <div>
+            <p style={{ margin: "0 0 4px", fontWeight: 700, color: "#374151" }}>🎬 Klik untuk upload video</p>
+            <p style={{ margin: 0, fontSize: 12, color: "#9CA3AF" }}>MP4, MOV, WebM — maks 50MB</p>
+          </div>
+        )}
+      </div>
+      {error && <p style={{ color: "#DC2626", fontSize: 12, margin: "4px 0 0" }}>{error}</p>}
+    </div>
+  );
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function PromotionsPage() {
   const [promotions, setPromotions] = useState<Promotion[]>([]);
@@ -261,6 +430,8 @@ export default function PromotionsPage() {
   const [loading,    setLoading]    = useState(true);
   const [showForm,   setShowForm]   = useState(false);
   const [sending,    setSending]    = useState<string | null>(null);
+  const [showImport,   setShowImport]   = useState(false);
+  const [personalize,  setPersonalize]  = useState(false);
 
   const [form, setForm] = useState({
     title:        "",
@@ -324,7 +495,7 @@ export default function PromotionsPage() {
   const handleSendNow = async (id: string) => {
     setSending(id);
     try {
-      await promotionsApi.sendNow(id);
+      await promotionsApi.sendNow(id, personalize);
       fetchAll();
     } catch (err: any) {
       alert(err?.response?.data?.detail || "Gagal mengirim promosi");
@@ -359,11 +530,35 @@ export default function PromotionsPage() {
             Kirim penawaran personalisasi ke pelanggan WhatsApp Anda — teks, foto, atau video
           </p>
         </div>
-        <button onClick={() => setShowForm(!showForm)}
-          style={{ background: G, color: "#fff", padding: "12px 22px", borderRadius: 12, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 14 }}>
-          + Promosi Baru
-        </button>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button onClick={() => setShowImport(!showImport)}
+            style={{
+              background: "#F0FDF4",
+              color: G,
+              padding: "12px 18px",
+              borderRadius: 12,
+              border: "none",
+              cursor: "pointer",
+              fontWeight: 700,
+              fontSize: 14
+            }}>
+            📋 Import Kontak
+          </button>
+          <button onClick={() => setShowForm(!showForm)}
+            style={{ background: G, color: "#fff", padding: "12px 22px", borderRadius: 12, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 14 }}>
+            + Promosi Baru
+          </button>
+        </div>
       </div>
+
+      {showImport && (
+        <div style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 20, padding: 28, marginBottom: 24 }}>
+          <h2 style={{ fontFamily: "'Baloo 2'", fontSize: 18, fontWeight: 800, color: G, margin: "0 0 20px" }}>
+            📋 Import Kontak
+          </h2>
+          <ImportSection onImported={fetchAll} />
+        </div>
+      )}
 
       {/* Form */}
       {showForm && (
@@ -371,6 +566,34 @@ export default function PromotionsPage() {
           <h2 style={{ fontFamily: "'Baloo 2'", fontSize: 18, fontWeight: 800, color: G, margin: "0 0 24px" }}>
             Buat Promosi
           </h2>
+          <div onClick={() => setPersonalize(!personalize)}
+            style={{
+              border: `2px solid ${personalize ? G : "#E5E7EB"}`,
+              borderRadius: 14, padding: "14px 18px",
+              background: personalize ? "#F0FDF4" : "#F9FAFB",
+              cursor: "pointer", marginBottom: 4,
+            }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div style={{
+                width: 42, height: 24, borderRadius: 12,
+                background: personalize ? G : "#D1D5DB", position: "relative", flexShrink: 0,
+              }}>
+                <div style={{
+                  position: "absolute", top: 3, left: personalize ? 20 : 3,
+                  width: 18, height: 18, borderRadius: "50%", background: "white",
+                  transition: "left 0.2s",
+                }} />
+              </div>
+              <div>
+                <p style={{ margin: 0, fontWeight: 800, fontSize: 14, color: personalize ? G : "#374151" }}>
+                  ✨ Personalisasi AI per Pelanggan
+                </p>
+                <p style={{ margin: "2px 0 0", fontSize: 12, color: "#6B7280" }}>
+                  Claude menulis pesan unik untuk setiap penerima berdasarkan status pendaftaran mereka
+                </p>
+              </div>
+            </div>
+          </div>
           <form onSubmit={handleCreate}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 320px", gap: 28 }}>
 
@@ -442,37 +665,17 @@ export default function PromotionsPage() {
                   </div>
 
                   {mediaType === "image" && (
-                    <div>
-                      <p style={{ margin: "0 0 6px", fontSize: 12, color: "#6B7280" }}>
-                        URL foto (HTTPS). Kosongkan untuk pakai foto produk otomatis.
-                      </p>
-                      <input style={inputStyle}
-                        placeholder="https://example.com/promo-foto.jpg"
-                        value={form.image_url} onChange={e => setForm({ ...form, image_url: e.target.value })} />
-                    </div>
+                    <ImageUploadField
+                      value={form.image_url}
+                      onChange={url => setForm({ ...form, image_url: url })}
+                    />
                   )}
 
                   {mediaType === "video" && (
-                    <div>
-                      <p style={{ margin: "0 0 6px", fontSize: 12, color: "#6B7280" }}>
-                        URL video — YouTube, Vimeo, atau MP4 langsung (HTTPS).
-                      </p>
-                      <input style={inputStyle}
-                        placeholder="https://youtube.com/watch?v=... atau https://example.com/video.mp4"
-                        value={form.video_url} onChange={e => setForm({ ...form, video_url: e.target.value })}
-                        required={mediaType === "video"} />
-                      {form.video_url && (
-                        <p style={{ margin: "4px 0 0", fontSize: 12, color: "#6B7280" }}>
-                          Terdeteksi:{" "}
-                          <strong>
-                            {detectVideoType(form.video_url) === "youtube" ? "✅ YouTube" :
-                             detectVideoType(form.video_url) === "vimeo"   ? "✅ Vimeo" :
-                             detectVideoType(form.video_url) === "direct"  ? "✅ MP4/Video Langsung" :
-                             "⚠️ Format tidak dikenali (akan dikirim sebagai tautan)"}
-                          </strong>
-                        </p>
-                      )}
-                    </div>
+                    <VideoUploadField
+                      value={form.video_url}
+                      onChange={url => setForm({ ...form, video_url: url })}
+                    />
                   )}
                 </div>
 

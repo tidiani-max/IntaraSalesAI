@@ -68,3 +68,4 @@ uvloop==0.22.1
 watchfiles==1.1.1
 websockets==16.0
 redis>=5.0.0
+cloudinary>=1.40.0

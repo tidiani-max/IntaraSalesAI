@@ -3,11 +3,9 @@ app/main.py
 ────────────
 FastAPI application entry point.
 
-CHANGES vs old version:
+CHANGES:
+  - Added subscription router
   - Redis initialized on startup and closed on shutdown via lifespan.
-  - If Redis is unavailable at startup, the app logs the error and exits
-    immediately (fail-fast) rather than serving broken requests.
-  - No other changes.
 """
 import logging
 import os
@@ -19,12 +17,18 @@ from fastapi.staticfiles import StaticFiles
 from app.config import settings
 from app.database import engine, Base
 from app.redis_client import init_redis, close_redis
-from app.routes import auth, webhook, products, orders, conversations, dashboard
+from app.routes import auth, webhook, products, orders, conversations, dashboard 
 from app.routes import agent
 from app.routes.appointments import router as appointments_router
 from app.routes import promotions
 from app.routes import customers
 from app.routes import admin
+from app.routes import subscription   # ← NEW
+from app.routes import password_reset
+
+from app.routes.documents import router as documents_router
+import asyncio
+from app.services.appointment_reminder_service import reminder_loop
 
 logging.basicConfig(
     level=logging.INFO if settings.ENVIRONMENT == "development" else logging.WARNING,
@@ -40,28 +44,24 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 async def lifespan(app: FastAPI):
     logger.info("Starting SuguAI backend...")
 
-    # ── Redis ─────────────────────────────────────────────────────────────
-    # Must connect before any request is served:
-    #   - OTP verification (auth routes)
-    #   - QR code storage (webhook + auth/qr-stream)
-    #   - Rate limiting (auth routes)
     try:
         await init_redis()
     except Exception as e:
         logger.critical(f"Redis connection failed at startup: {e}. Aborting.")
-        raise   # fail-fast: don't serve requests without Redis
+        raise
 
-    # ── Database (dev only) ───────────────────────────────────────────────
     if settings.ENVIRONMENT == "development":
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         logger.info("Database tables verified/created")
 
+    reminder_task = asyncio.create_task(reminder_loop())
+
     logger.info("SuguAI backend ready ✓")
     yield
 
-    # ── Shutdown ──────────────────────────────────────────────────────────
     logger.info("Shutting down...")
+    reminder_task.cancel()
     await close_redis()
     await engine.dispose()
     logger.info("Shutdown complete")
@@ -69,7 +69,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="SuguAI API",
-    description="Multi-tenant WhatsApp AI business automation for Mali",
+    description="Multi-tenant WhatsApp AI business automation",
     version="2.0.0",
     lifespan=lifespan,
 )
@@ -95,7 +95,7 @@ app.add_middleware(
 
 logger.info(f"CORS allowed origins: {ALLOWED_ORIGINS}")
 
-# ── Static files (uploaded product images) ────────────────────────────────────
+# ── Static files ───────────────────────────────────────────────────────────────
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
 # ── Routes ─────────────────────────────────────────────────────────────────────
@@ -109,8 +109,10 @@ app.include_router(agent.router)
 app.include_router(appointments_router)
 app.include_router(promotions.router)
 app.include_router(customers.router)
-app.include_router(admin.router) 
-
+app.include_router(admin.router)
+app.include_router(subscription.router)   # ← NEW
+app.include_router(documents_router)
+app.include_router(password_reset.router)
 
 @app.get("/health")
 async def health_check():
