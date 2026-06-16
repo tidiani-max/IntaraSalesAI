@@ -201,11 +201,13 @@ async def verify_otp_route(request: Request, data: VerifyOTPRequest):
 async def register(data: BusinessCreate, db: AsyncSession = Depends(get_db)):
     phone = _normalize_phone(data.phone_number)
 
-    if not await is_phone_verified(phone):
-        raise HTTPException(
-            status_code=403,
-            detail="Numéro non vérifié. Validez d'abord votre OTP WhatsApp.",
-        )
+    # --- BYPASSED: The OTP verification check is disabled ---
+    # if not await is_phone_verified(phone):
+    #     raise HTTPException(
+    #         status_code=403,
+    #         detail="Numéro non vérifié. Validez d'abord votre OTP WhatsApp.",
+    #     )
+    # ---------------------------------------------------------
 
     result = await db.execute(select(Business).where(Business.phone_number == phone))
     if result.scalar_one_or_none():
@@ -227,14 +229,15 @@ async def register(data: BusinessCreate, db: AsyncSession = Depends(get_db)):
     await db.flush()
     await db.refresh(business)
     await db.commit()
-    await clear_otp(phone)
+    
+    # Optional: You can comment this out as well if you aren't using OTPs
+    # await clear_otp(phone)
 
     token = create_access_token(business.id)
     return TokenResponse(
         access_token=token,
         business=BusinessResponse.model_validate(business),
     )
-
 
 @router.post("/login", response_model=TokenResponse)
 async def login(
