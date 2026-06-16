@@ -47,14 +47,21 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/subscription", tags=["Subscription"])
 
 # ── Payment Bridge base URL ────────────────────────────────────────────────────
-PAYMENT_BRIDGE_API_URL = settings.PAYMENT_BRIDGE_API_URL or "https://paymentbridge.intaraai.com"
+PAYMENT_BRIDGE_API_URL = (settings.PAYMENT_BRIDGE_API_URL or "https://paymentbridge.intaraai.com").rstrip("/")
 
 
 def _payment_bridge_headers() -> dict:
     """Headers for Payment Bridge API requests"""
+    api_key = settings.PAYMENT_BRIDGE_API_KEY.strip()
+    product_code = settings.PAYMENT_BRIDGE_PRODUCT_CODE.strip()
+    logger.info(
+        f"[PAYMENT_BRIDGE] Using headers — "
+        f"X-Product-Code='{product_code}', "
+        f"X-Api-Key='{api_key[:12]}...' (len={len(api_key)})"
+    )
     return {
-        "X-Product-Code": settings.PAYMENT_BRIDGE_PRODUCT_CODE,
-        "X-Api-Key": settings.PAYMENT_BRIDGE_API_KEY,
+        "X-Product-Code": product_code,
+        "X-Api-Key": api_key,
         "Content-Type": "application/json",
     }
 
@@ -69,25 +76,22 @@ def _make_order_id(business_id) -> str:
 def _verify_bridge_signature(payload: bytes, signature_header: str) -> bool:
     """
     Verify Payment Bridge webhook signature.
-    
-    Calculation:
     signature = HMAC-SHA256(payload, webhook_secret).hexdigest()
-    
-    Then compare with X-Bridge-Signature header using constant-time comparison.
+    Compare with X-Bridge-Signature header using constant-time comparison.
     """
     secret = settings.PAYMENT_BRIDGE_WEBHOOK_SECRET
+    # Normalise: always work with bytes
+    if isinstance(secret, str):
+        secret = secret.strip().encode()
+    elif isinstance(secret, bytes):
+        secret = secret.strip()
+
     if not secret:
-        logger.warning("[PAYMENT_BRIDGE] Webhook secret not configured!")
+        logger.warning("[PAYMENT_BRIDGE] Webhook secret not configured — skipping signature check!")
         return False
-    
-    calculated_signature = hmac.new(
-        secret,
-        payload,
-        hashlib.sha256
-    ).hexdigest()
-    
-    # Use constant-time comparison to prevent timing attacks
-    return hmac.compare_digest(calculated_signature, signature_header)
+
+    calculated = hmac.new(secret, payload, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(calculated, signature_header.strip())
 
 
 # ── Schemas ────────────────────────────────────────────────────────────────────
@@ -109,7 +113,7 @@ async def create_transaction(
     Creates a Payment Bridge transaction for the monthly subscription.
     Returns the payment URL the frontend redirects to.
     """
-    if not settings.PAYMENT_BRIDGE_API_KEY or not settings.PAYMENT_BRIDGE_PRODUCT_CODE:
+    if not settings.PAYMENT_BRIDGE_API_KEY.strip() or not settings.PAYMENT_BRIDGE_PRODUCT_CODE.strip():
         raise HTTPException(
             status_code=503,
             detail="Payment Bridge belum dikonfigurasi. Hubungi administrator.",
@@ -119,7 +123,7 @@ async def create_transaction(
     amount_idr = settings.SUBSCRIPTION_PRICE_IDR
 
     payload = {
-        "gatewayId": settings.PAYMENT_BRIDGE_GATEWAY_ID,
+        "gatewayId": settings.PAYMENT_BRIDGE_GATEWAY_ID.strip(),
         "internalOrderId": order_id,
         "grossAmount": amount_idr,
         "callbackTarget": f"{settings.BACKEND_URL}/subscription/notification",
@@ -139,6 +143,13 @@ async def create_transaction(
         ],
     }
 
+    logger.info(
+        f"[PAYMENT_BRIDGE] Creating transaction — "
+        f"business='{business.name}', order={order_id}, "
+        f"gatewayId='{settings.PAYMENT_BRIDGE_GATEWAY_ID.strip()}', "
+        f"url='{PAYMENT_BRIDGE_API_URL}/api/v1/payments/create'"
+    )
+
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             resp = await client.post(
@@ -146,6 +157,8 @@ async def create_transaction(
                 json=payload,
                 headers=_payment_bridge_headers(),
             )
+
+        logger.info(f"[PAYMENT_BRIDGE] Response status: {resp.status_code}, body: {resp.text[:300]}")
 
         if resp.status_code not in (200, 201):
             logger.error(
@@ -158,9 +171,10 @@ async def create_transaction(
 
         data = resp.json()
         snap_token = data.get("snapToken") or data.get("token", "")
-        redirect_url = data.get("redirectUrl") or ""
+        redirect_url = data.get("redirectUrl") or data.get("paymentUrl") or ""
 
         if not snap_token:
+            logger.error(f"[PAYMENT_BRIDGE] No token in response: {data}")
             raise HTTPException(
                 status_code=502,
                 detail="Payment Bridge tidak mengembalikan token.",
@@ -172,7 +186,7 @@ async def create_transaction(
         await db.commit()
 
         logger.info(
-            f"[PAYMENT_BRIDGE] Transaction created for '{business.name}': "
+            f"[PAYMENT_BRIDGE] ✅ Transaction created for '{business.name}': "
             f"order={order_id}, snap_token={snap_token[:20]}..."
         )
 
@@ -195,19 +209,17 @@ async def payment_bridge_notification(request: Request, db: AsyncSession = Depen
     """
     Payment Bridge webhook endpoint.
     Receives POST with payment notification after transaction.
-    
+
     Headers:
     - X-Bridge-Signature: HMAC-SHA256 signature for verification
-    
+
     Body contains:
     - event: payment event type
     - internal_order_id: our order ID
     - transaction_status: settlement, pending, deny, etc.
     """
-    # Get raw body for signature verification
     raw_body = await request.body()
 
-    # Verify signature from header
     signature_header = request.headers.get("X-Bridge-Signature", "")
     if not signature_header:
         logger.warning("[PAYMENT_BRIDGE] Missing X-Bridge-Signature header")
@@ -226,7 +238,6 @@ async def payment_bridge_notification(request: Request, db: AsyncSession = Depen
     logger.info(f"[PAYMENT_BRIDGE] Notification received: {body}")
 
     order_id = body.get("internal_order_id", "")
-    event = body.get("event", "")
     transaction_status = body.get("transaction_status", "")
 
     # ── Find the business by order_id ──────────────────────────────────────
@@ -237,14 +248,12 @@ async def payment_bridge_notification(request: Request, db: AsyncSession = Depen
 
     if not business:
         logger.warning(f"[PAYMENT_BRIDGE] No business found for order {order_id}")
-        # Return 200 so Payment Bridge doesn't keep retrying
         return {"status": "ignored", "reason": "business not found"}
 
     now = datetime.now(timezone.utc)
 
-    # ── Payment success (settlement) ────────────────────────────────────────
+    # ── Payment success ────────────────────────────────────────────────────
     if transaction_status in ("settlement", "capture"):
-        # Extend 30 days from now (or from current expiry if still active)
         base = business.subscription_expires_at
         if base and base > now:
             new_expiry = base + timedelta(days=30)
@@ -253,7 +262,6 @@ async def payment_bridge_notification(request: Request, db: AsyncSession = Depen
 
         business.subscription_status = SubscriptionStatus.ACTIVE
         business.subscription_expires_at = new_expiry
-        # Re-enable business if it was suspended
         business.is_active = True
         await db.flush()
         await db.commit()
@@ -262,10 +270,7 @@ async def payment_bridge_notification(request: Request, db: AsyncSession = Depen
             f"[PAYMENT_BRIDGE] ✅ Payment confirmed for '{business.name}' "
             f"— subscription active until {new_expiry.date()}"
         )
-        return {
-            "status": "ok",
-            "subscription_until": str(new_expiry.date()),
-        }
+        return {"status": "ok", "subscription_until": str(new_expiry.date())}
 
     # ── Payment pending ────────────────────────────────────────────────────
     if transaction_status == "pending":
@@ -275,10 +280,8 @@ async def payment_bridge_notification(request: Request, db: AsyncSession = Depen
     # ── Payment failed / cancelled / expired ───────────────────────────────
     if transaction_status in ("deny", "cancel", "expire", "failure"):
         logger.info(
-            f"[PAYMENT_BRIDGE] Payment failed/cancelled for order {order_id}: "
-            f"{transaction_status}"
+            f"[PAYMENT_BRIDGE] Payment failed/cancelled for order {order_id}: {transaction_status}"
         )
-        # Don't immediately suspend — let the scheduler handle it when subscription expires
         return {"status": "failed", "transaction_status": transaction_status}
 
     logger.warning(f"[PAYMENT_BRIDGE] Unknown transaction_status: {transaction_status}")
@@ -293,7 +296,6 @@ async def get_subscription_status(business: Business = Depends(get_current_busin
     """
     now = datetime.now(timezone.utc)
 
-    # Calculate days remaining
     days_remaining = None
     if business.subscription_status == SubscriptionStatus.TRIAL and business.trial_ends_at:
         delta = business.trial_ends_at - now
@@ -303,8 +305,7 @@ async def get_subscription_status(business: Business = Depends(get_current_busin
         days_remaining = max(0, delta.days)
 
     is_expired = (
-        business.subscription_status
-        in (SubscriptionStatus.EXPIRED, SubscriptionStatus.SUSPENDED)
+        business.subscription_status in (SubscriptionStatus.EXPIRED, SubscriptionStatus.SUSPENDED)
         or (
             business.subscription_status == SubscriptionStatus.TRIAL
             and business.trial_ends_at
@@ -342,10 +343,6 @@ async def check_expiry(
     """
     Internal endpoint — called daily by a cron job or scheduler.
     Protected by ADMIN_SECRET_KEY header.
-
-    Scans all businesses:
-    - Trial expired  → mark EXPIRED, disconnect WhatsApp
-    - Subscription expired → mark EXPIRED, disconnect WhatsApp
     """
     admin_key = request.headers.get("X-Admin-Key", "")
     if admin_key != settings.ADMIN_SECRET_KEY:
@@ -364,7 +361,6 @@ async def check_expiry(
         if biz.subscription_status == SubscriptionStatus.TRIAL:
             if biz.trial_ends_at and biz.trial_ends_at < now:
                 should_suspend = True
-
         elif biz.subscription_status == SubscriptionStatus.ACTIVE:
             if biz.subscription_expires_at and biz.subscription_expires_at < now:
                 should_suspend = True
@@ -373,10 +369,8 @@ async def check_expiry(
             skipped_count += 1
             continue
 
-        # ── Suspend this business ──────────────────────────────────────────
         biz.subscription_status = SubscriptionStatus.EXPIRED
 
-        # Disconnect WhatsApp if connected
         if biz.whatsapp_connected and biz.evolution_instance_id:
             try:
                 async with httpx.AsyncClient(timeout=10) as client:
@@ -384,21 +378,11 @@ async def check_expiry(
                     evo_key = settings.EVOLUTION_API_KEY
                     headers = {"apikey": evo_key}
                     inst = biz.evolution_instance_id
-
-                    await client.delete(
-                        f"{evo_base}/instance/logout/{inst}", headers=headers
-                    )
-                    await client.delete(
-                        f"{evo_base}/instance/delete/{inst}", headers=headers
-                    )
-
-                logger.info(
-                    f"[EXPIRY] Disconnected WhatsApp for '{biz.name}'"
-                )
+                    await client.delete(f"{evo_base}/instance/logout/{inst}", headers=headers)
+                    await client.delete(f"{evo_base}/instance/delete/{inst}", headers=headers)
+                logger.info(f"[EXPIRY] Disconnected WhatsApp for '{biz.name}'")
             except Exception as e:
-                logger.warning(
-                    f"[EXPIRY] Could not disconnect '{biz.name}': {e}"
-                )
+                logger.warning(f"[EXPIRY] Could not disconnect '{biz.name}': {e}")
 
         biz.whatsapp_connected = False
         biz.evolution_instance_id = None
@@ -407,9 +391,7 @@ async def check_expiry(
         biz.status = BusinessStatus.SUSPENDED
 
         suspended_count += 1
-        logger.info(
-            f"[EXPIRY] Suspended '{biz.name}' — subscription expired"
-        )
+        logger.info(f"[EXPIRY] Suspended '{biz.name}' — subscription expired")
 
     await db.flush()
     await db.commit()
