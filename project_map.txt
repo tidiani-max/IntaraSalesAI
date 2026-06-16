@@ -26,7 +26,6 @@ function RiskBar({ score, level }: { score: number; level: string }) {
 export default function AdminPage() {
 
 === FILE: ./frontend/app/dashboard/settings/page.tsx ===
-function loadSnapScript(clientKey: string) {
 const TONE_OPTIONS = [
 const appendText = (current: string, addition: string) => {
 function Card({ children }: { children: React.ReactNode }) {
@@ -38,6 +37,7 @@ type QrPhase = "idle" | "loading" | "qr" | "connecting" | "connected" | "error";
 function WhatsAppSection({ business, onReload }: { business: Business; onReload: () => void }) {
 const APPOINTMENT_BUSINESS_TYPES = new Set([
 function RemindersCard({ business, onSaved }: { business: Business; onSaved: () => void }) {
+interface TypeConfig {
 
 === FILE: ./frontend/app/dashboard/products/page.tsx ===
 const C = {

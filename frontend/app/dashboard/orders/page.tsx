@@ -5,6 +5,7 @@ import { Order, OrderStatus, Business, BusinessType } from "@/types";
 import toast from "react-hot-toast";
 import Cookies from "js-cookie";
 import { FULFILLMENT_STATUS_CONFIG as FULFILLMENT_STATUS, FULFILLMENT_OPTIONS } from "@/lib/status-config";
+import { usePolling } from "@/hooks/usePolling";
 
 function getBusinessId(): string | null {
   try {
@@ -449,18 +450,31 @@ export default function OrdersPage() {
   const bizId = getBusinessId();
   const vocab = getVocab(business?.business_type ?? null);
 
-  useEffect(() => {
-    const saved = localStorage.getItem(logoKey(bizId));
-    if (saved) setLogoDataUrl(saved);
-    Promise.all([ordersApi.list(), authApi.me()])
-      .then(([ordRes, bizRes]) => {
-        setOrders(ordRes.data); setBusiness(bizRes.data);
-        const serverLogo = bizRes.data?.logo_url;
-        if (serverLogo && !saved) { setLogoDataUrl(serverLogo); localStorage.setItem(logoKey(bizId), serverLogo); }
-      })
-      .catch(() => toast.error("Tidak dapat memuat data."))
-      .finally(() => setLoading(false));
-  }, []); // eslint-disable-line
+  // REPLACE with this:
+const loadOrders = () => {
+  ordersApi.list()
+    .then((ordRes) => {
+      setOrders(ordRes.data);
+    })
+    .catch(() => toast.error("Tidak dapat memuat data."))
+    .finally(() => setLoading(false));
+};
+
+// One-time init: logo + business info (no need to re-fetch these every 10s)
+useEffect(() => {
+  const saved = localStorage.getItem(logoKey(bizId));
+  if (saved) setLogoDataUrl(saved);
+  authApi.me().then((bizRes) => {
+    setBusiness(bizRes.data);
+    const serverLogo = bizRes.data?.logo_url;
+    if (serverLogo && !saved) {
+      setLogoDataUrl(serverLogo);
+      localStorage.setItem(logoKey(bizId), serverLogo);
+    }
+  });
+}, []); // eslint-disable-line
+
+usePolling(loadOrders, 10000); // refresh orders every 10 seconds
 
   const handleLogo = (url: string) => { setLogoDataUrl(url); localStorage.setItem(logoKey(bizId), url); };
 

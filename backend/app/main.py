@@ -9,6 +9,7 @@ CHANGES:
 """
 import logging
 import os
+
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,6 +26,7 @@ from app.routes import customers
 from app.routes import admin
 from app.routes import subscription   # ← NEW
 from app.routes import password_reset
+from app.routes import qr as qr_routes
 
 from app.routes.documents import router as documents_router
 import asyncio
@@ -113,6 +115,7 @@ app.include_router(admin.router)
 app.include_router(subscription.router)   # ← NEW
 app.include_router(documents_router)
 app.include_router(password_reset.router)
+app.include_router(qr_routes.router)
 
 @app.get("/health")
 async def health_check():

@@ -6,6 +6,7 @@ v4 — Added documentMessage handling (PDF passport etc.)
 """
 import logging
 import httpx
+import json
 from fastapi import APIRouter, Request, BackgroundTasks, Response
 from sqlalchemy import select
 from app.database import AsyncSessionLocal as SessionLocal
@@ -233,7 +234,37 @@ async def webhook_receiver(request: Request, background_tasks: BackgroundTasks):
                 logger.info(f"QR stored in Redis for '{instance}'")
             return {"status": "ok"}
 
+        # Replace the connection.update handler:
         if event in ("connection.update", "CONNECTION_UPDATE"):
+            data = body.get("data", {})
+            state = data.get("state", "")
+            instance = body.get("instance") 
+
+            if instance and state:
+                async with SessionLocal() as db:
+                    res = await db.execute(
+                        select(Business).where(Business.evolution_instance_id == instance)
+                    )
+                    business = res.scalars().first()
+
+                if business:
+                    channel = f"ws:{str(business.id)}"
+                    r = await get_redis()
+                    payload = json.dumps({"state": state})
+                    await r.publish(channel, payload)
+                    logger.info(f"[webhook] Published state='{state}' to {channel}")
+
+                    # If connected, update the DB flag
+                    if state == "open":
+                        async with SessionLocal() as db:
+                            res = await db.execute(
+                                select(Business).where(Business.id == business.id)
+                            )
+                            biz = res.scalars().first()
+                            if biz:
+                                biz.whatsapp_connected = True
+                                await db.commit()
+
             return {"status": "ok"}
 
         if event != "messages.upsert":

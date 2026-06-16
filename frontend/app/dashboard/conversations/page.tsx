@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from "react";
 import { conversationsApi } from "@/lib/api";
 import { Conversation, Message } from "@/types";
 import toast from "react-hot-toast";
+import { usePolling } from "@/hooks/usePolling";
 
 // ── All states including travel funnel ────────────────────────────────────────
 const STATE_LABEL: Record<string, string> = {
@@ -296,7 +297,7 @@ export default function ConversationsPage() {
       .catch(() => toast.error("Gagal memuat data percakapan"))
       .finally(() => setLoading(false));
 
-  useEffect(() => { load(); }, []);
+  usePolling(load, 8000); // refresh every 8 seconds
 
   useEffect(() => {
     if (scrollRef.current && activeTab === "messages") {
