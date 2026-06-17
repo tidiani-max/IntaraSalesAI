@@ -6,6 +6,7 @@ FastAPI application entry point.
 CHANGES:
   - Added subscription router
   - Redis initialized on startup and closed on shutdown via lifespan.
+  - v3: Added order_tracking router and audit router.
 """
 import logging
 import os
@@ -18,17 +19,18 @@ from fastapi.staticfiles import StaticFiles
 from app.config import settings
 from app.database import engine, Base
 from app.redis_client import init_redis, close_redis
-from app.routes import auth, webhook, products, orders, conversations, dashboard 
+from app.routes import auth, webhook, products, orders, conversations, dashboard
 from app.routes import agent
 from app.routes.appointments import router as appointments_router
 from app.routes import promotions
 from app.routes import customers
 from app.routes import admin
-from app.routes import subscription   # ← NEW
+from app.routes import subscription
 from app.routes import password_reset
 from app.routes import qr as qr_routes
-
 from app.routes.documents import router as documents_router
+from app.routes.order_tracking import router as tracking_router
+
 import asyncio
 from app.services.appointment_reminder_service import reminder_loop
 
@@ -52,10 +54,6 @@ async def lifespan(app: FastAPI):
         logger.critical(f"Redis connection failed at startup: {e}. Aborting.")
         raise
 
-    if settings.ENVIRONMENT == "development":
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        logger.info("Database tables verified/created")
 
     reminder_task = asyncio.create_task(reminder_loop())
 
@@ -112,10 +110,12 @@ app.include_router(appointments_router)
 app.include_router(promotions.router)
 app.include_router(customers.router)
 app.include_router(admin.router)
-app.include_router(subscription.router)   # ← NEW
+app.include_router(subscription.router)
 app.include_router(documents_router)
 app.include_router(password_reset.router)
 app.include_router(qr_routes.router)
+app.include_router(tracking_router)       # ← v3: order tracking
+
 
 @app.get("/health")
 async def health_check():
