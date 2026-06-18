@@ -1,10 +1,10 @@
 """
 app/models/coupon_redemption.py
-Tracks when and where coupons are redeemed.
+Tracks coupon redemptions by customers.
 """
 import uuid
 from datetime import datetime
-from sqlalchemy import DateTime, ForeignKey
+from sqlalchemy import DateTime, ForeignKey, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -24,7 +24,10 @@ class CouponRedemption(Base):
     order_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("orders.id", ondelete="SET NULL"), nullable=True
     )
-    redeemed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    
+    redeemed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+    )
 
     # Relationships
     coupon: Mapped["Coupon"] = relationship("Coupon", back_populates="redemptions")

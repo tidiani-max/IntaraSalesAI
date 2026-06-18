@@ -1,9 +1,8 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Business, Coupon } from "@/types";
-import { authApi } from "@/lib/api";
+import { authApi, couponsApi } from "@/lib/api";
 import toast from "react-hot-toast";
-
 const NAVY = "#1B2A6B";
 const TEAL = "#2A9D8F";
 const GOLD = "#D4AF37";
@@ -161,6 +160,7 @@ function CouponModal({
     referral_threshold: "",
   });
   const [generatingCode, setGeneratingCode] = useState(false);
+  const [sendToCustomer, setSendToCustomer] = useState<any | null>(null);
 
   const handleGenerateCode = async () => {
     setGeneratingCode(true);
@@ -229,181 +229,129 @@ function CouponModal({
         padding: 32,
         width: "100%",
         maxWidth: 500,
-        boxShadow: "0 20px 25px -5px rgba(0,0,0,0.1)",
         maxHeight: "90vh",
         overflowY: "auto",
       }}>
-        <h2 style={{
-          fontSize: 20,
-          fontWeight: 800,
-          color: GREEN,
-          marginBottom: 24,
-          margin: 0,
-        }}>
-          {editingId ? "✏️ Edit Kupon" : "🎟️ Buat Kupon Baru"}
-        </h2>
+        <h3 style={{ margin: "0 0 24px", color: GREEN, fontSize: 18, fontWeight: 800 }}>
+          {editingId ? "Edit Kupon" : "Kupon Baru"}
+        </h3>
 
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          {/* Kode kupon */}
-          <div>
-            <label style={labelStyle}>Kode Kupon</label>
-            <div style={{ display: "flex", gap: 10 }}>
+        <form onSubmit={handleSubmit}>
+          <div style={{ marginBottom: 20 }}>
+            <label style={labelStyle}>Kode Kupon *</label>
+            <div style={{ display: "flex", gap: 8 }}>
               <input
                 type="text"
-                placeholder="SUMMER2024"
                 value={form.code}
-                onChange={(e) => setForm({ ...form, code: e.target.value })}
-                style={{ ...inputStyle, flex: 1 }}
+                onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
+                placeholder="PROMO2024"
+                style={inputStyle}
               />
               <button
                 type="button"
                 onClick={handleGenerateCode}
                 disabled={generatingCode}
                 style={{
-                  padding: "10px 16px",
-                  background: GOLD,
+                  padding: "10px 14px",
+                  background: TEAL,
                   color: "white",
                   border: "none",
                   borderRadius: 10,
+                  fontSize: 12,
                   fontWeight: 700,
                   cursor: generatingCode ? "not-allowed" : "pointer",
-                  opacity: generatingCode ? 0.6 : 1,
                   whiteSpace: "nowrap",
+                  opacity: generatingCode ? 0.6 : 1,
                 }}
               >
-                {generatingCode ? "..." : "🎲 Generate"}
+                {generatingCode ? "..." : "🎲 Acak"}
               </button>
             </div>
           </div>
 
-          {/* Tipe kupon */}
-          <div>
-            <label style={labelStyle}>Tipe Kupon</label>
-            <div style={{ display: "flex", gap: 10 }}>
-              {(["loyalty", "referral"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setForm({ ...form, coupon_type: t })}
-                  style={{
-                    flex: 1,
-                    padding: "10px 16px",
-                    borderRadius: 10,
-                    border: "2px solid",
-                    borderColor: form.coupon_type === t ? GREEN : "#D1D5DB",
-                    background: form.coupon_type === t ? GREEN : "white",
-                    color: form.coupon_type === t ? "white" : "#374151",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
-                >
-                  {t === "loyalty" ? "🎁 Loyalitas" : "👥 Referral"}
-                </button>
-              ))}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+            <div>
+              <label style={labelStyle}>Tipe Kupon *</label>
+              <select
+                value={form.coupon_type}
+                onChange={(e) => setForm({ ...form, coupon_type: e.target.value as any })}
+                style={inputStyle as any}
+              >
+                <option value="loyalty">🎁 Loyalitas</option>
+                <option value="referral">👥 Referral</option>
+              </select>
+            </div>
+            <div>
+              <label style={labelStyle}>Tipe Diskon *</label>
+              <select
+                value={form.discount_type}
+                onChange={(e) => setForm({ ...form, discount_type: e.target.value as any })}
+                style={inputStyle as any}
+              >
+                <option value="amount">Rp Jumlah</option>
+                <option value="percentage">% Persen</option>
+              </select>
             </div>
           </div>
 
-          {/* Tipe diskon */}
-          <div>
-            <label style={labelStyle}>Tipe Diskon</label>
-            <div style={{ display: "flex", gap: 10 }}>
-              {(["amount", "percentage"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setForm({ ...form, discount_type: t })}
-                  style={{
-                    flex: 1,
-                    padding: "10px 16px",
-                    borderRadius: 10,
-                    border: "2px solid",
-                    borderColor: form.discount_type === t ? TEAL : "#D1D5DB",
-                    background: form.discount_type === t ? TEAL : "white",
-                    color: form.discount_type === t ? "white" : "#374151",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
-                >
-                  {t === "amount" ? "💰 Rp" : "%"}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Nilai diskon */}
-          <div>
-            <label style={labelStyle}>
-              Nilai Diskon {form.discount_type === "percentage" ? "(%)" : "(Rp)"}
-            </label>
+          <div style={{ marginBottom: 20 }}>
+            <label style={labelStyle}>Nilai Diskon *</label>
             <input
               type="number"
-              placeholder="10000"
               value={form.discount_value}
               onChange={(e) => setForm({ ...form, discount_value: e.target.value })}
+              placeholder={form.discount_type === "percentage" ? "15" : "50000"}
               style={inputStyle}
-              required
             />
           </div>
 
-          {/* Pembelian minimum */}
-          <div>
-            <label style={labelStyle}>Pembelian Minimum (Rp) — Opsional</label>
+          <div style={{ marginBottom: 20 }}>
+            <label style={labelStyle}>Minimum Pembelian (Rp)</label>
             <input
               type="number"
-              placeholder="50000"
               value={form.minimum_purchase}
               onChange={(e) => setForm({ ...form, minimum_purchase: e.target.value })}
+              placeholder="100000"
               style={inputStyle}
             />
           </div>
 
-          {/* Tanggal kadaluarsa */}
-          <div>
-            <label style={labelStyle}>Tanggal Kadaluarsa — Opsional</label>
-            <input
-              type="datetime-local"
-              value={form.expiry_date}
-              onChange={(e) => setForm({ ...form, expiry_date: e.target.value })}
-              style={inputStyle}
-            />
-          </div>
-
-          {/* Max uses */}
-          <div>
-            <label style={labelStyle}>Maksimal Penggunaan — Opsional</label>
-            <input
-              type="number"
-              placeholder="100"
-              value={form.max_uses}
-              onChange={(e) => setForm({ ...form, max_uses: e.target.value })}
-              style={inputStyle}
-            />
-          </div>
-
-          {/* Referral threshold */}
-          {form.coupon_type === "referral" && (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
             <div>
-              <label style={labelStyle}>Jumlah Referral Dibutuhkan</label>
+              <label style={labelStyle}>Tanggal Kadaluarsa</label>
+              <input
+                type="date"
+                value={form.expiry_date}
+                onChange={(e) => setForm({ ...form, expiry_date: e.target.value })}
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <label style={labelStyle}>Maksimal Penggunaan</label>
               <input
                 type="number"
-                placeholder="5"
+                value={form.max_uses}
+                onChange={(e) => setForm({ ...form, max_uses: e.target.value })}
+                placeholder="Tidak terbatas"
+                style={inputStyle}
+              />
+            </div>
+          </div>
+
+          {form.coupon_type === "referral" && (
+            <div style={{ marginBottom: 20 }}>
+              <label style={labelStyle}>Threshold Referral (jumlah referral)</label>
+              <input
+                type="number"
                 value={form.referral_threshold}
                 onChange={(e) => setForm({ ...form, referral_threshold: e.target.value })}
+                placeholder="5"
                 style={inputStyle}
               />
             </div>
           )}
 
-          {/* Status */}
-          <Toggle
-            checked={form.is_active}
-            onChange={(v) => setForm({ ...form, is_active: v })}
-            label="Kupon Aktif"
-            desc={form.is_active ? "✅ Dapat digunakan" : "❌ Tidak dapat digunakan"}
-          />
-
-          {/* Buttons */}
-          <div style={{ display: "flex", gap: 12, marginTop: 20 }}>
+          <div style={{ display: "flex", gap: 12 }}>
             <button
               type="submit"
               disabled={saving}
@@ -444,7 +392,7 @@ function CouponModal({
   );
 }
 
-// ── Send coupon modal ─────────────────────────────────────────────────────────
+// ── Send Coupon Modal ─────────────────────────────────────────────────────────
 function SendCouponModal({
   coupon,
   customers,
@@ -458,23 +406,32 @@ function SendCouponModal({
   onClose: () => void;
   sending: boolean;
 }) {
-  const [selected, setSelected] = useState<string[]>([]);
-  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const filtered = customers.filter((c) =>
-    (c.name?.toLowerCase().includes(search.toLowerCase()) || "") ||
-    c.phone.includes(search)
-  );
+  const toggleCustomer = (id: string) => {
+    const newSelected = new Set(selected);
+    if (newSelected.has(id)) {
+      newSelected.delete(id);
+    } else {
+      newSelected.add(id);
+    }
+    setSelected(newSelected);
+  };
 
-  const toggle = (id: string) =>
-    setSelected(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
+  const toggleAll = () => {
+    if (selected.size === customers.length) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(customers.map((c) => c.id)));
+    }
+  };
 
   const handleSend = () => {
-    if (selected.length === 0) {
+    if (selected.size === 0) {
       toast.error("Pilih minimal 1 pelanggan");
       return;
     }
-    onSend(selected);
+    onSend(Array.from(selected));
   };
 
   return (
@@ -486,117 +443,79 @@ function SendCouponModal({
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
-      zIndex: 101,
+      zIndex: 100,
     }}>
       <div style={{
         background: "white",
         borderRadius: 24,
         padding: 32,
         width: "100%",
-        maxWidth: 450,
-        boxShadow: "0 20px 25px -5px rgba(0,0,0,0.1)",
-        maxHeight: "80vh",
+        maxWidth: 500,
+        maxHeight: "90vh",
         overflowY: "auto",
       }}>
-        <h2 style={{
-          fontSize: 18,
-          fontWeight: 800,
-          color: GREEN,
-          marginBottom: 4,
-          margin: 0,
-        }}>
-          📨 Kirim Kupon {coupon.code}
-        </h2>
-        <p style={{ fontSize: 12, color: "#6B7280", marginBottom: 20 }}>
-          Pilih pelanggan untuk menerima kupon ini
+        <h3 style={{ margin: "0 0 8px", color: GREEN, fontSize: 18, fontWeight: 800 }}>
+          📨 Kirim "{coupon.code}"
+        </h3>
+        <p style={{ margin: "0 0 20px", color: "#6B7280", fontSize: 13 }}>
+          Pilih pelanggan penerima kupon ini
         </p>
 
-        <input
-          placeholder="Cari nama atau nomor…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          style={{
-            width: "100%",
-            padding: "10px 14px",
-            borderRadius: 10,
-            border: "1px solid #D1D5DB",
-            marginBottom: 16,
-            fontSize: 13,
-            outline: "none",
-            boxSizing: "border-box",
-          }}
-        />
-
         <div style={{
-          maxHeight: 300,
-          overflowY: "auto",
-          border: "1px solid #E5E7EB",
+          padding: "12px 14px",
+          background: "#F9FAFB",
           borderRadius: 12,
-          marginBottom: 20,
+          marginBottom: 16,
+          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
         }}>
-          {filtered.length === 0 ? (
-            <p style={{
-              textAlign: "center",
-              padding: 20,
-              color: "#9CA3AF",
-              margin: 0,
-              fontSize: 13,
-            }}>
-              Tidak ada pelanggan
-            </p>
-          ) : (
-            filtered.map((c) => {
-              const checked = selected.includes(c.id);
-              return (
-                <div
-                  key={c.id}
-                  onClick={() => toggle(c.id)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    padding: "12px 14px",
-                    borderBottom: "1px solid #F3F4F6",
-                    cursor: "pointer",
-                    background: checked ? "#F0FDF4" : "white",
-                  }}
-                >
-                  <div style={{
-                    width: 18,
-                    height: 18,
-                    borderRadius: 5,
-                    border: `2px solid ${checked ? GREEN : "#D1D5DB"}`,
-                    background: checked ? GREEN : "white",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                  }}>
-                    {checked && <span style={{ color: "white", fontSize: 11, fontWeight: 900 }}>✓</span>}
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <p style={{ margin: 0, fontWeight: 700, fontSize: 13, color: GREEN }}>
-                      {c.name || "Tanpa Nama"}
-                    </p>
-                    <p style={{ margin: 0, fontSize: 11, color: "#9CA3AF" }}>
-                      +{c.phone}
-                    </p>
-                  </div>
-                </div>
-              );
-            })
-          )}
+          <input
+            type="checkbox"
+            checked={selected.size === customers.length && customers.length > 0}
+            onChange={toggleAll}
+            style={{ cursor: "pointer" }}
+          />
+          <label style={{ flex: 1, margin: 0, fontWeight: 700, cursor: "pointer" }}>
+            Pilih Semua ({customers.length})
+          </label>
         </div>
 
-        <div style={{
-          display: "flex",
-          gap: 12,
-          alignItems: "center",
-          marginBottom: 20,
-        }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: "#6B7280" }}>
-            {selected.length} dipilih
-          </span>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 20, maxHeight: 300, overflowY: "auto" }}>
+          {customers.map((customer) => (
+            <div
+              key={customer.id}
+              style={{
+                padding: "12px 14px",
+                background: "#F9FAFB",
+                borderRadius: 12,
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                border: selected.has(customer.id) ? "2px solid " + GREEN : "1px solid #E5E7EB",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={selected.has(customer.id)}
+                onChange={() => toggleCustomer(customer.id)}
+                style={{ cursor: "pointer" }}
+              />
+              <div style={{ flex: 1 }}>
+                <p style={{ fontWeight: 700, color: GREEN, margin: 0, fontSize: 13 }}>
+                  {customer.name || "Tanpa Nama"}
+                </p>
+                <p style={{ fontSize: 11, color: "#9CA3AF", margin: "2px 0 0" }}>
+                  +{customer.phone}
+                </p>
+              </div>
+              <span style={{ fontSize: 11, color: "#6B7280" }}>
+                {customer.order_count} pesanan
+              </span>
+            </div>
+          ))}
         </div>
 
         <div style={{ display: "flex", gap: 12 }}>
@@ -650,34 +569,48 @@ export default function CouponsPage() {
   const [sendingCouponId, setSendingCouponId] = useState<string | null>(null);
   const [showSendModal, setShowSendModal] = useState<string | null>(null);
 
-  // Load business
+  // ✅ FIX #1: Load business AND coupons in proper sequence
   useEffect(() => {
-    authApi
-      .me()
-      .then((res) => setBusiness(res.data))
-      .catch(() => toast.error("Gagal memuat data bisnis"))
-      .finally(() => setLoading(false));
+    const loadInitialData = async () => {
+      try {
+        // Step 1: Load business data first
+        const businessRes = await authApi.me();
+        const businessData = businessRes.data as Business;
+        setBusiness(businessData);
+
+        // Step 2: Load coupons (now business data exists)
+        if (businessData?.id) {
+          const [couponsRes, customersRes] = await Promise.all([
+            couponsApi.list(),
+            couponsApi.loyalCustomers(),
+          ]);
+          setCoupons(couponsRes.data);
+          setLoyalCustomers(customersRes.data);
+        }
+      } catch (err) {
+        console.error("Failed to load initial data:", err);
+        toast.error("Gagal memuat data bisnis");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadInitialData();
   }, []);
 
-  // Load coupons & loyal customers
   const loadCoupons = useCallback(async () => {
-    if (!business) return;
     try {
-      // TODO: Replace with actual API calls when routes are ready
-      // const couponsRes = await api.get("/coupons/");
-      // const customersRes = await api.get("/coupons/loyal/customers");
-      // setCoupons(couponsRes.data);
-      // setLoyalCustomers(customersRes.data);
-      setCoupons([]);
-      setLoyalCustomers([]);
+      const [couponsRes, customersRes] = await Promise.all([
+        couponsApi.list(),
+        couponsApi.loyalCustomers(),
+      ]);
+      setCoupons(couponsRes.data);
+      setLoyalCustomers(customersRes.data);
     } catch (err) {
+      console.error("Failed to load coupons:", err);
       toast.error("Gagal memuat kupon");
     }
-  }, [business]);
-
-  useEffect(() => {
-    loadCoupons();
-  }, [loadCoupons]);
+  }, []);
 
   const handleToggleCoupons = async (enabled: boolean) => {
     if (!business) return;
@@ -685,33 +618,33 @@ export default function CouponsPage() {
       await authApi.updateSettings({ coupons_enabled: enabled });
       setBusiness({ ...business, coupons_enabled: enabled });
       toast.success(enabled ? "✅ Kupon diaktifkan" : "❌ Kupon dinonaktifkan");
-    } catch {
+    } catch (err) {
+      console.error("Failed to toggle coupons:", err);
       toast.error("Gagal mengubah pengaturan");
     }
   };
 
   const handleSaveCoupon = async (data: any) => {
-    SetSaving(true);
+    setSaving(true);
     try {
-      // TODO: Replace with actual API calls
-      // if (editingId) {
-      //   await api.patch(`/coupons/${editingId}`, data);
-      // } else {
-      //   await api.post("/coupons/", data);
-      // }
+      if (editingId) {
+        await couponsApi.update(editingId, data);
+      } else {
+        await couponsApi.create(data);
+      }
       toast.success("Kupon berhasil disimpan!");
       setShowForm(false);
       setEditingId(null);
-      loadCoupons();
+      await loadCoupons();
     } catch (err: any) {
+      console.error("Failed to save coupon:", err);
       toast.error(err?.response?.data?.detail || "Gagal menyimpan kupon");
     } finally {
-      SetSaving(false);
+      setSaving(false);
     }
   };
 
   const handleGenerateCode = async (): Promise<string> => {
-    // Generate random code
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     let code = "";
     for (let i = 0; i < 8; i++) {
@@ -720,25 +653,34 @@ export default function CouponsPage() {
     return code;
   };
 
+  // ✅ FIX #2: Enhanced delete with better error handling
   const handleDeleteCoupon = async (id: string) => {
-    if (!confirm("Hapus kupon ini?")) return;
+    if (!confirm("Hapus kupon ini?")) {
+      console.log("Delete cancelled by user");
+      return;
+    }
+
     try {
-      // TODO: await api.delete(`/coupons/${id}`);
+      console.log("Deleting coupon:", id);
+      await couponsApi.delete(id);
       toast.success("Kupon dihapus");
-      loadCoupons();
-    } catch {
-      toast.error("Gagal menghapus kupon");
+      await loadCoupons();
+    } catch (err: any) {
+      console.error("Delete failed:", err);
+      const errorMsg = err?.response?.data?.detail || err?.message || "Gagal menghapus kupon";
+      toast.error(`Gagal menghapus kupon: ${errorMsg}`);
     }
   };
 
   const handleSendCoupon = async (couponId: string, customerIds: string[]) => {
     setSendingCouponId(couponId);
     try {
-      // TODO: await api.post(`/coupons/${couponId}/send`, { customer_ids: customerIds });
+      await couponsApi.send(couponId, customerIds);
       toast.success(`Kupon dikirim ke ${customerIds.length} pelanggan`);
       setShowSendModal(null);
-      loadCoupons();
+      await loadCoupons();
     } catch (err: any) {
+      console.error("Failed to send coupon:", err);
       toast.error(err?.response?.data?.detail || "Gagal mengirim kupon");
     } finally {
       setSendingCouponId(null);
@@ -764,186 +706,183 @@ export default function CouponsPage() {
           }
         />
       </Card>
+      <>
+        {/* Coupon list */}
+        <Card>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+            <SectionTitle icon="📋" title="Daftar Kupon" />
+            <button
+              onClick={() => { setEditingId(null); setShowForm(true); }}
+              style={{
+                padding: "10px 20px",
+                background: GREEN,
+                color: "white",
+                border: "none",
+                borderRadius: 12,
+                fontWeight: 800,
+                cursor: "pointer",
+                fontSize: 14,
+              }}
+            >
+              + Kupon Baru
+            </button>
+          </div>
 
-      {(business.coupons_enabled ?? false) && (
-        <>
-          {/* Coupon list */}
-          <Card>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-              <SectionTitle icon="📋" title="Daftar Kupon" />
-              <button
-                onClick={() => { setEditingId(null); setShowForm(true); }}
-                style={{
-                  padding: "10px 20px",
-                  background: GREEN,
-                  color: "white",
-                  border: "none",
-                  borderRadius: 12,
-                  fontWeight: 800,
-                  cursor: "pointer",
-                  fontSize: 14,
-                }}
-              >
-                + Kupon Baru
-              </button>
-            </div>
-
-            {coupons.length === 0 ? (
-              <div style={{
-                textAlign: "center",
-                padding: 40,
-                background: "#F9FAFB",
-                borderRadius: 16,
-                border: "1px dashed #D1D5DB",
-              }}>
-                <p style={{ fontSize: 32, margin: "0 0 8px" }}>🎟️</p>
-                <p style={{ fontWeight: 700, color: GREEN, margin: "0 0 4px" }}>Belum ada kupon</p>
-                <p style={{ color: "#9CA3AF", fontSize: 13, margin: 0 }}>
-                  Buat kupon pertama Anda untuk mulai program loyalitas
-                </p>
-              </div>
-            ) : (
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                  <thead>
-                    <tr style={{ borderBottom: "2px solid #E5E7EB" }}>
-                      <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Kode</th>
-                      <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Tipe</th>
-                      <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Diskon</th>
-                      <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Min Pembelian</th>
-                      <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Penggunaan</th>
-                      <th style={{ textAlign: "center", padding: 12, fontWeight: 700, color: "#6B7280" }}>Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {coupons.map((coupon) => (
-                      <tr key={coupon.id} style={{ borderBottom: "1px solid #E5E7EB" }}>
-                        <td style={{ padding: 12 }}>
-                          <span style={{ fontWeight: 700, color: GREEN }}>
-                            {coupon.code}
-                          </span>
-                        </td>
-                        <td style={{ padding: 12 }}>
-                          <CouponTypeBadge type={coupon.coupon_type} />
-                        </td>
-                        <td style={{ padding: 12 }}>
-                          <DiscountDisplay type={coupon.discount_type} value={coupon.discount_value} />
-                        </td>
-                        <td style={{ padding: 12, fontSize: 13, color: "#6B7280" }}>
-                          {coupon.minimum_purchase ? formatCurrency(coupon.minimum_purchase) : "—"}
-                        </td>
-                        <td style={{ padding: 12, fontSize: 13, color: "#6B7280" }}>
-                          {coupon.times_used}/{coupon.max_uses || "∞"}
-                        </td>
-                        <td style={{ padding: 12, textAlign: "center" }}>
-                          <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-                            <button
-                              onClick={() => setShowSendModal(coupon.id)}
-                              style={{
-                                padding: "6px 12px",
-                                background: TEAL,
-                                color: "white",
-                                border: "none",
-                                borderRadius: 8,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                cursor: "pointer",
-                              }}
-                            >
-                              📨
-                            </button>
-                            <button
-                              onClick={() => setEditingId(coupon.id as any)}
-                              style={{
-                                padding: "6px 12px",
-                                background: "#F3F4F6",
-                                color: "#374151",
-                                border: "none",
-                                borderRadius: 8,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                cursor: "pointer",
-                              }}
-                            >
-                              ✏️
-                            </button>
-                            <button
-                              onClick={() => handleDeleteCoupon(coupon.id as any)}
-                              style={{
-                                padding: "6px 12px",
-                                background: "#FEE2E2",
-                                color: "#DC2626",
-                                border: "none",
-                                borderRadius: 8,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                cursor: "pointer",
-                              }}
-                            >
-                              🗑️
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-
-          {/* Loyal customers */}
-          <Card>
-            <SectionTitle icon="👥" title="Pelanggan Paling Setia" />
-            {loyalCustomers.length === 0 ? (
-              <p style={{ textAlign: "center", color: "#9CA3AF", margin: 0 }}>
-                Belum ada pelanggan dengan pesanan
+          {coupons.length === 0 ? (
+            <div style={{
+              textAlign: "center",
+              padding: 40,
+              background: "#F9FAFB",
+              borderRadius: 16,
+              border: "1px dashed #D1D5DB",
+            }}>
+              <p style={{ fontSize: 32, margin: "0 0 8px" }}>🎟️</p>
+              <p style={{ fontWeight: 700, color: GREEN, margin: "0 0 4px" }}>Belum ada kupon</p>
+              <p style={{ color: "#9CA3AF", fontSize: 13, margin: 0 }}>
+                Buat kupon pertama Anda untuk mulai program loyalitas
               </p>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {loyalCustomers.map((customer) => (
-                  <div
-                    key={customer.id}
+            </div>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead>
+                  <tr style={{ borderBottom: "2px solid #E5E7EB" }}>
+                    <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Kode</th>
+                    <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Tipe</th>
+                    <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Diskon</th>
+                    <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Min Pembelian</th>
+                    <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Penggunaan</th>
+                    <th style={{ textAlign: "center", padding: 12, fontWeight: 700, color: "#6B7280" }}>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {coupons.map((coupon) => (
+                    <tr key={coupon.id} style={{ borderBottom: "1px solid #E5E7EB" }}>
+                      <td style={{ padding: 12 }}>
+                        <span style={{ fontWeight: 700, color: GREEN }}>
+                          {coupon.code}
+                        </span>
+                      </td>
+                      <td style={{ padding: 12 }}>
+                        <CouponTypeBadge type={coupon.coupon_type} />
+                      </td>
+                      <td style={{ padding: 12 }}>
+                        <DiscountDisplay type={coupon.discount_type} value={coupon.discount_value} />
+                      </td>
+                      <td style={{ padding: 12, fontSize: 13, color: "#6B7280" }}>
+                        {coupon.minimum_purchase ? formatCurrency(coupon.minimum_purchase) : "—"}
+                      </td>
+                      <td style={{ padding: 12, fontSize: 13, color: "#6B7280" }}>
+                        {coupon.times_used}/{coupon.max_uses || "∞"}
+                      </td>
+                      <td style={{ padding: 12, textAlign: "center" }}>
+                        <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                          <button
+                            onClick={() => setShowSendModal(coupon.id)}
+                            style={{
+                              padding: "6px 12px",
+                              background: TEAL,
+                              color: "white",
+                              border: "none",
+                              borderRadius: 8,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: "pointer",
+                            }}
+                          >
+                            📨
+                          </button>
+                          <button
+                            onClick={() => setEditingId(coupon.id as any)}
+                            style={{
+                              padding: "6px 12px",
+                              background: "#F3F4F6",
+                              color: "#374151",
+                              border: "none",
+                              borderRadius: 8,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: "pointer",
+                            }}
+                          >
+                            ✏️
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCoupon(coupon.id as any)}
+                            style={{
+                              padding: "6px 12px",
+                              background: "#FEE2E2",
+                              color: "#DC2626",
+                              border: "none",
+                              borderRadius: 8,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: "pointer",
+                            }}
+                          >
+                            🗑️
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        {/* Loyal customers */}
+        <Card>
+          <SectionTitle icon="👥" title="Pelanggan Paling Setia" />
+          {loyalCustomers.length === 0 ? (
+            <p style={{ textAlign: "center", color: "#9CA3AF", margin: 0 }}>
+              Belum ada pelanggan dengan pesanan
+            </p>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {loyalCustomers.map((customer) => (
+                <div
+                  key={customer.id}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: "12px 14px",
+                    background: "#F9FAFB",
+                    borderRadius: 12,
+                    border: "1px solid #E5E7EB",
+                  }}
+                >
+                  <div style={{ flex: 1 }}>
+                    <p style={{ fontWeight: 700, color: GREEN, margin: 0, fontSize: 13 }}>
+                      {customer.name || "Tanpa Nama"}
+                    </p>
+                    <p style={{ fontSize: 11, color: "#9CA3AF", margin: "2px 0 0" }}>
+                      +{customer.phone} · {customer.order_count} pesanan
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setShowSendModal("loyalty-to-" + customer.id)}
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      padding: "12px 14px",
-                      background: "#F9FAFB",
-                      borderRadius: 12,
-                      border: "1px solid #E5E7EB",
+                      padding: "6px 14px",
+                      background: GOLD,
+                      color: "white",
+                      border: "none",
+                      borderRadius: 8,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: "pointer",
                     }}
                   >
-                    <div style={{ flex: 1 }}>
-                      <p style={{ fontWeight: 700, color: GREEN, margin: 0, fontSize: 13 }}>
-                        {customer.name || "Tanpa Nama"}
-                      </p>
-                      <p style={{ fontSize: 11, color: "#9CA3AF", margin: "2px 0 0" }}>
-                        +{customer.phone} · {customer.order_count} pesanan
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => setShowSendModal("temp")}
-                      style={{
-                        padding: "6px 14px",
-                        background: GOLD,
-                        color: "white",
-                        border: "none",
-                        borderRadius: 8,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                    >
-                      📨 Kirim
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        </>
-      )}
+                    📨 Kirim
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </>
 
       {/* Modals */}
       {showForm && (

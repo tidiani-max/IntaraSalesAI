@@ -330,8 +330,6 @@ class ConversationResponse(BaseModel):
 class ConversationStateUpdate(BaseModel):
 
 === FILE: ./backend/app/schemas/coupon.py ===
-class CouponTypeEnum(str, Enum):
-class DiscountTypeEnum(str, Enum):
 class CouponCreate(BaseModel):
 class CouponUpdate(BaseModel):
 class CouponResponse(BaseModel):
@@ -460,7 +458,7 @@ def _speak(text: str, language: str) -> str:
 === FILE: ./backend/app/routes/qr_store.py ===
 
 === FILE: ./backend/app/routes/coupons.py ===
-def generate_coupon_code() -> str:
+def _generate_code() -> str:
 
 === FILE: ./backend/app/routes/order_tracking.py ===
 class TrackingLinkResponse(BaseModel):

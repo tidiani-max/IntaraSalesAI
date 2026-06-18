@@ -1,5 +1,5 @@
 """
-app/routers/coupons.py
+app/routes/coupons.py
 Coupon management endpoints (loyalty & referral programs).
 """
 import uuid
@@ -8,9 +8,9 @@ import random
 from datetime import datetime, timezone
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from sqlalchemy import func
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func
 
 from app.dependencies import get_current_business
 from app.database import get_db
@@ -30,256 +30,107 @@ from app.schemas.coupon import (
 router = APIRouter(prefix="/coupons", tags=["coupons"])
 
 
-def generate_coupon_code() -> str:
-    """Generate a random 8-character alphanumeric coupon code."""
+def _generate_code() -> str:
     chars = string.ascii_uppercase + string.digits
-    return ''.join(random.choice(chars) for _ in range(8))
+    return "".join(random.choice(chars) for _ in range(8))
 
 
+# ── Create ────────────────────────────────────────────────────────────────────
 @router.post("/", response_model=CouponResponse, status_code=201)
 async def create_coupon(
     coupon: CouponCreate,
-    db: Session = Depends(get_db),
-    current_business: Business = Depends(get_current_business),
+    business: Business = Depends(get_current_business),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Create a new coupon."""
-    # Check if code already exists for this business
-    existing = db.query(Coupon).filter(
-        Coupon.business_id == current_business.id,
-        Coupon.code == coupon.code,
-    ).first()
-
-    if existing:
-        raise HTTPException(
-            status_code=400,
-            detail="Coupon code already exists for this business.",
+    existing = await db.execute(
+        select(Coupon).where(
+            Coupon.business_id == business.id,
+            Coupon.code == coupon.code,
         )
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=400, detail="Coupon code already exists for this business.")
 
     new_coupon = Coupon(
         id=uuid.uuid4(),
-        business_id=current_business.id,
-        **coupon.dict(),
+        business_id=business.id,
+        **coupon.model_dump(),
     )
     db.add(new_coupon)
-    db.commit()
-    db.refresh(new_coupon)
+    await db.commit()
+    await db.refresh(new_coupon)
     return new_coupon
 
 
+# ── List ──────────────────────────────────────────────────────────────────────
 @router.get("/", response_model=List[CouponResponse])
 async def list_coupons(
-    db: Session = Depends(get_db),
-    current_business: Business = Depends(get_current_business),
+    business: Business = Depends(get_current_business),
+    db: AsyncSession = Depends(get_db),
 ):
-    """List all coupons for the current business."""
-    coupons = db.query(Coupon).filter(
-        Coupon.business_id == current_business.id
-    ).order_by(Coupon.created_at.desc()).all()
-    return coupons
+    result = await db.execute(
+        select(Coupon)
+        .where(Coupon.business_id == business.id)
+        .order_by(Coupon.created_at.desc())
+    )
+    return result.scalars().all()
 
 
-@router.get("/{coupon_id}", response_model=CouponResponse)
-async def get_coupon(
-    coupon_id: uuid.UUID,
-    db: Session = Depends(get_db),
-    current_business: Business = Depends(get_current_business),
-):
-    """Get a specific coupon."""
-    coupon = db.query(Coupon).filter(
-        Coupon.id == coupon_id,
-        Coupon.business_id == current_business.id,
-    ).first()
-
-    if not coupon:
-        raise HTTPException(status_code=404, detail="Coupon not found.")
-    return coupon
-
-
-@router.patch("/{coupon_id}", response_model=CouponResponse)
-async def update_coupon(
-    coupon_id: uuid.UUID,
-    update: CouponUpdate,
-    db: Session = Depends(get_db),
-    current_business: Business = Depends(get_current_business),
-):
-    """Update a coupon."""
-    coupon = db.query(Coupon).filter(
-        Coupon.id == coupon_id,
-        Coupon.business_id == current_business.id,
-    ).first()
-
-    if not coupon:
-        raise HTTPException(status_code=404, detail="Coupon not found.")
-
-    update_data = update.dict(exclude_unset=True)
-    for key, value in update_data.items():
-        setattr(coupon, key, value)
-
-    coupon.updated_at = datetime.now(timezone.utc)
-    db.commit()
-    db.refresh(coupon)
-    return coupon
-
-
-@router.delete("/{coupon_id}", status_code=204)
-async def delete_coupon(
-    coupon_id: uuid.UUID,
-    db: Session = Depends(get_db),
-    current_business: Business = Depends(get_current_business),
-):
-    """Delete a coupon."""
-    coupon = db.query(Coupon).filter(
-        Coupon.id == coupon_id,
-        Coupon.business_id == current_business.id,
-    ).first()
-
-    if not coupon:
-        raise HTTPException(status_code=404, detail="Coupon not found.")
-
-    db.delete(coupon)
-    db.commit()
-
-
-@router.post("/{coupon_id}/generate-code")
-async def generate_code(
-    coupon_id: uuid.UUID,
-    db: Session = Depends(get_db),
-    current_business: Business = Depends(get_current_business),
-):
-    """Generate a random code for a coupon."""
-    coupon = db.query(Coupon).filter(
-        Coupon.id == coupon_id,
-        Coupon.business_id == current_business.id,
-    ).first()
-
-    if not coupon:
-        raise HTTPException(status_code=404, detail="Coupon not found.")
-
-    new_code = generate_coupon_code()
-    
-    # Ensure uniqueness
-    while db.query(Coupon).filter(
-        Coupon.business_id == current_business.id,
-        Coupon.code == new_code,
-    ).first():
-        new_code = generate_coupon_code()
-
-    coupon.code = new_code
-    db.commit()
-    db.refresh(coupon)
-    return {"code": new_code}
-
-
-@router.post("/{coupon_id}/send")
-async def send_coupon_to_customers(
-    coupon_id: uuid.UUID,
-    customer_ids: List[str],
-    db: Session = Depends(get_db),
-    current_business: Business = Depends(get_current_business),
-):
-    """Send coupon to selected customers via WhatsApp."""
-    coupon = db.query(Coupon).filter(
-        Coupon.id == coupon_id,
-        Coupon.business_id == current_business.id,
-    ).first()
-
-    if not coupon:
-        raise HTTPException(status_code=404, detail="Coupon not found.")
-
-    # Get customers
-    customers = db.query(Customer).filter(
-        Customer.id.in_(customer_ids),
-        Customer.business_id == current_business.id,
-    ).all()
-
-    if not customers:
-        raise HTTPException(status_code=404, detail="No customers found.")
-
-    # Build message
-    message = f"🎉 Kode kupon spesial untuk Anda: *{coupon.code}*\n"
-    
-    if coupon.discount_type.value == "percentage":
-        message += f"Diskon {coupon.discount_value}%"
-    else:
-        message += f"Diskon Rp {int(coupon.discount_value):,}"
-
-    if coupon.minimum_purchase:
-        message += f"\nMinimum pembelian: Rp {int(coupon.minimum_purchase):,}"
-
-    if coupon.expiry_date:
-        message += f"\nBerlaku sampai: {coupon.expiry_date.strftime('%d/%m/%Y')}"
-
-    # Note: Actual WhatsApp sending would be handled by message_processor
-    # For now, just return success
-    return {
-        "status": "queued",
-        "coupon_code": coupon.code,
-        "recipients": len(customers),
-        "message": message,
-    }
-
-
+# ── Loyal customers ───────────────────────────────────────────────────────────
 @router.get("/loyal/customers", response_model=List[LoyalCustomerResponse])
 async def get_loyal_customers(
     limit: int = 20,
-    db: Session = Depends(get_db),
-    current_business: Business = Depends(get_current_business),
+    business: Business = Depends(get_current_business),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Get top loyal customers by order count."""
-    loyal_customers = db.query(
-        Customer.id,
-        Customer.display_name,
-        Customer.whatsapp_phone,
-        func.count(Order.id).label("order_count"),
-    ).join(Order, Customer.id == Order.customer_id).filter(
-        Customer.business_id == current_business.id
-    ).group_by(Customer.id).order_by(
-        func.count(Order.id).desc()
-    ).limit(limit).all()
-
+    result = await db.execute(
+        select(
+            Customer.id,
+            Customer.display_name,
+            Customer.whatsapp_phone,
+            func.count(Order.id).label("order_count"),
+        )
+        .join(Order, Customer.id == Order.customer_id)
+        .where(Customer.business_id == business.id)
+        .group_by(Customer.id)
+        .order_by(func.count(Order.id).desc())
+        .limit(limit)
+    )
+    rows = result.all()
     return [
         LoyalCustomerResponse(
-            id=c.id,
-            name=c.display_name,
-            phone=c.whatsapp_phone,
-            order_count=c.order_count,
+            id=row.id,
+            name=row.display_name,
+            phone=row.whatsapp_phone,
+            order_count=row.order_count,
         )
-        for c in loyal_customers
+        for row in rows
     ]
 
 
+# ── Validate ──────────────────────────────────────────────────────────────────
 @router.post("/validate")
 async def validate_coupon(
     code: str,
-    db: Session = Depends(get_db),
-    current_business: Business = Depends(get_current_business),
+    business: Business = Depends(get_current_business),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Validate a coupon code (used by AI bot during order processing)."""
-    coupon = db.query(Coupon).filter(
-        Coupon.business_id == current_business.id,
-        Coupon.code == code,
-        Coupon.is_active == True,
-    ).first()
-
+    result = await db.execute(
+        select(Coupon).where(
+            Coupon.business_id == business.id,
+            Coupon.code == code,
+            Coupon.is_active == True,
+        )
+    )
+    coupon = result.scalar_one_or_none()
     if not coupon:
-        raise HTTPException(
-            status_code=404,
-            detail="Coupon not found or inactive.",
-        )
+        raise HTTPException(status_code=404, detail="Coupon not found or inactive.")
 
-    # Check expiry
     if coupon.expiry_date and datetime.now(timezone.utc) > coupon.expiry_date:
-        raise HTTPException(
-            status_code=400,
-            detail="Coupon has expired.",
-        )
+        raise HTTPException(status_code=400, detail="Coupon has expired.")
 
-    # Check max uses
     if coupon.max_uses and coupon.times_used >= coupon.max_uses:
-        raise HTTPException(
-            status_code=400,
-            detail="Coupon usage limit reached.",
-        )
+        raise HTTPException(status_code=400, detail="Coupon usage limit reached.")
 
     return {
         "valid": True,
@@ -287,4 +138,117 @@ async def validate_coupon(
         "discount_type": coupon.discount_type.value,
         "discount_value": coupon.discount_value,
         "minimum_purchase": coupon.minimum_purchase,
+    }
+
+
+# ── Get one ───────────────────────────────────────────────────────────────────
+@router.get("/{coupon_id}", response_model=CouponResponse)
+async def get_coupon(
+    coupon_id: uuid.UUID,
+    business: Business = Depends(get_current_business),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Coupon).where(
+            Coupon.id == coupon_id,
+            Coupon.business_id == business.id,
+        )
+    )
+    coupon = result.scalar_one_or_none()
+    if not coupon:
+        raise HTTPException(status_code=404, detail="Coupon not found.")
+    return coupon
+
+
+# ── Update ────────────────────────────────────────────────────────────────────
+@router.patch("/{coupon_id}", response_model=CouponResponse)
+async def update_coupon(
+    coupon_id: uuid.UUID,
+    update: CouponUpdate,
+    business: Business = Depends(get_current_business),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Coupon).where(
+            Coupon.id == coupon_id,
+            Coupon.business_id == business.id,
+        )
+    )
+    coupon = result.scalar_one_or_none()
+    if not coupon:
+        raise HTTPException(status_code=404, detail="Coupon not found.")
+
+    for key, value in update.model_dump(exclude_unset=True).items():
+        setattr(coupon, key, value)
+
+    coupon.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(coupon)
+    return coupon
+
+
+# ── Delete ────────────────────────────────────────────────────────────────────
+@router.delete("/{coupon_id}", status_code=204)
+async def delete_coupon(
+    coupon_id: uuid.UUID,
+    business: Business = Depends(get_current_business),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Coupon).where(
+            Coupon.id == coupon_id,
+            Coupon.business_id == business.id,
+        )
+    )
+    coupon = result.scalar_one_or_none()
+    if not coupon:
+        raise HTTPException(status_code=404, detail="Coupon not found.")
+
+    await db.delete(coupon)
+    await db.commit()
+
+
+# ── Send to customers ─────────────────────────────────────────────────────────
+@router.post("/{coupon_id}/send")
+async def send_coupon_to_customers(
+    coupon_id: uuid.UUID,
+    customer_ids: List[str],
+    business: Business = Depends(get_current_business),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Coupon).where(
+            Coupon.id == coupon_id,
+            Coupon.business_id == business.id,
+        )
+    )
+    coupon = result.scalar_one_or_none()
+    if not coupon:
+        raise HTTPException(status_code=404, detail="Coupon not found.")
+
+    customers_result = await db.execute(
+        select(Customer).where(
+            Customer.id.in_([uuid.UUID(cid) for cid in customer_ids]),
+            Customer.business_id == business.id,
+        )
+    )
+    customers = customers_result.scalars().all()
+    if not customers:
+        raise HTTPException(status_code=404, detail="No customers found.")
+
+    message = f"🎉 Kode kupon spesial untuk Anda: *{coupon.code}*\n"
+    if coupon.discount_type.value == "percentage":
+        message += f"Diskon {coupon.discount_value}%"
+    else:
+        message += f"Diskon Rp {int(coupon.discount_value):,}"
+    if coupon.minimum_purchase:
+        message += f"\nMinimum pembelian: Rp {int(coupon.minimum_purchase):,}"
+    if coupon.expiry_date:
+        message += f"\nBerlaku sampai: {coupon.expiry_date.strftime('%d/%m/%Y')}"
+
+    return {
+        "status": "queued",
+        "coupon_code": coupon.code,
+        "recipients": len(customers),
+        "message": message,
     }

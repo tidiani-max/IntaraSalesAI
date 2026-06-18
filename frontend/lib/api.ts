@@ -291,12 +291,12 @@ export const couponsApi = {
    * @param customerIds Array of customer UUIDs
    */
   send: (id: string, customerIds: string[]) =>
-    api.post(`/coupons/${id}/send`, { customer_ids: customerIds }),
+    api.post(`/coupons/${id}/send`, customerIds),
 
   /** Top 20 customers sorted by order count DESC */
   loyalCustomers: () =>
     api.get<{ id: string; name: string | null; phone: string; order_count: number }[]>(
-      "/coupons/loyal-customers"
+      "/coupons/loyal/customers"
     ),
 
   /**
