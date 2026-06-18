@@ -18,16 +18,35 @@ v20 — Major update:
     packages, triggered by interest expressions ("nomor 1", "mau ini", etc)
     per updated ai_service prompts.
   - All other logic unchanged from v19.
+v21 — IntaraSales v3:
+  - Escalation service wired: frustration keyword check on every message,
+    background task queued when triggered.
+  - Summary-aware history loading via load_conversation_history_with_summary.
+  - Conversation summary buffer triggered after each message.
+  - Payment screenshot enhanced with vision-based keyword verification.
+  - process_text_message() accepts optional background_tasks param.
 """
 import json
 import re
 import logging
 import uuid
+from app.services.escalation_service import (
+    _check_frustration_keywords,
+    build_escalation_payload,
+    count_unanswered_questions,
+    analyse_frustration_background,
+)
+from app.services.conversation_summary_service import (
+    maybe_summarize_conversation,
+    load_conversation_history_with_summary,
+    verify_payment_screenshot_keywords,
+)
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+from fastapi import BackgroundTasks
 
 from app.models.business import Business, BusinessType
 from app.models.customer import Customer
@@ -40,6 +59,7 @@ from app.services.speech_service import detect_intent
 from app.config import settings
 
 logger = logging.getLogger(__name__)
+
 
 LANGUAGE = "indonesian"
 
@@ -407,8 +427,6 @@ async def _maybe_create_appointment(
         appt_type = AppointmentType.WHATSAPP
 
     # ── Duplicate guard — now also compares appointment_type ────────────────
-    # A walk-in visit request and a WhatsApp registration for the SAME
-    # package are two different things and must both be saved.
     existing_r = await db.execute(
         select(Appointment)
         .where(Appointment.conversation_id == conversation.id)
@@ -878,8 +896,7 @@ async def process_image_message(
         conversation=conversation,
     )
 
-    # 3. Call Claude Vision (works for images; for PDFs we attempt the same —
-    #    if the PDF can't be parsed as an image, vision falls back gracefully)
+    # 3. Call Claude Vision
     vision_reply = None
     try:
         vision_reply = ai_service.analyze_image_message(
@@ -897,9 +914,6 @@ async def process_image_message(
     if vision_reply:
         classification, clean_reply = ai_service.extract_image_classification(vision_reply)
     else:
-        # Fallback: if it's a document and vision failed entirely, assume
-        # it's a requested identity document (passport/KTP) since that's
-        # the only context documents are sent in.
         if media_type == "document":
             classification = "dokumen"
             clean_reply = "Dokumennya sudah kami terima ✅ Terima kasih."
@@ -927,7 +941,6 @@ async def process_image_message(
         elif "ktp" in reply_lower:
             doc_type_guess = "ktp"
 
-        # ── Infer from filename if reply text doesn't say which doc ────────
         if doc_type_guess == "other" and filename:
             fname_lower = filename.lower()
             if "passport" in fname_lower or "paspor" in fname_lower:
@@ -945,7 +958,6 @@ async def process_image_message(
             document_type_override=doc_type_guess if doc_type_guess != "other" else "other",
         )
 
-        # Update collected_data to track which docs received
         if business.business_type in TRAVEL_TYPES:
             try:
                 current = json.loads(conversation.collected_data or "{}")
@@ -1033,6 +1045,22 @@ async def _handle_payment_screenshot(
         document_type_override="dp_receipt",
     )
 
+    # ── Vision-based keyword verification (auto-confirm if confident) ─────
+    payment_verify = await verify_payment_screenshot_keywords(
+        image_url=image_url,
+        expected_amount=None,  # Pass float if you know the expected amount
+    )
+    logger.info(
+        f"[PAYMENT VERIFY] is_confirmed={payment_verify['is_confirmed']} "
+        f"confidence={payment_verify['confidence']} "
+        f"keywords={payment_verify['detected_keywords']}"
+    )
+    # Auto-confirm only on high confidence
+    auto_confirm = (
+        payment_verify["is_confirmed"]
+        and payment_verify["confidence"] == "high"
+    )
+
     appt_r = await db.execute(
         select(Appointment)
         .where(
@@ -1046,7 +1074,15 @@ async def _handle_payment_screenshot(
 
     if appointment:
         appointment.payment_screenshot_url = image_url
-        appointment.payment_status = PaymentStatus.SCREENSHOT_RECEIVED
+        # Use auto_confirm to determine payment status
+        if auto_confirm:
+            appointment.payment_status = PaymentStatus.PAID
+            logger.info(
+                f"[{business.name}] Payment AUTO-CONFIRMED (high confidence) for "
+                f"appointment {appointment.id} ({appointment.service_name})"
+            )
+        else:
+            appointment.payment_status = PaymentStatus.SCREENSHOT_RECEIVED
         await db.flush()
         logger.info(
             f"[{business.name}] Screenshot saved to appointment {appointment.id} "
@@ -1083,7 +1119,7 @@ async def _handle_payment_screenshot(
                 notes="Via WhatsApp. Bukti DP diterima sebelum tag konfirmasi.",
                 status=AppointmentStatus.PENDING,
                 payment_method="transfer",
-                payment_status=PaymentStatus.SCREENSHOT_RECEIVED,
+                payment_status=PaymentStatus.PAID if auto_confirm else PaymentStatus.SCREENSHOT_RECEIVED,
                 payment_amount=Decimal(str(dp_amount)) if dp_amount else None,
                 payment_screenshot_url=image_url,
                 price=f"Rp {int(dp_amount):,}" if dp_amount else None,
@@ -1093,7 +1129,7 @@ async def _handle_payment_screenshot(
             await db.flush()
 
             conversation.collected_data = _update_collected_data(
-                conversation.collected_data, {"dp_confirmed": False}
+                conversation.collected_data, {"dp_confirmed": auto_confirm}
             )
             conversation.state = ConversationState.DP_SCREENSHOT_RECEIVED
 
@@ -1207,11 +1243,6 @@ async def _get_expired_promotion_for_customer(db, business_id, customer_id, prod
 
 
 async def _get_active_promotion_for_product(db, business_id, product_id) -> dict | None:
-    """
-    Used by the LOCAL fast-reply layer: check if a specific product has
-    ANY active promotion (not customer-specific) so the local price reply
-    can mention the discounted price without calling Claude.
-    """
     from app.models.promotion import Promotion, PromotionStatus
     now = get_now_naive()
     result = await db.execute(
@@ -1335,7 +1366,7 @@ async def _build_system_blocks(
         except Exception:
             cd = {}
 
-        office_hours   = getattr(business, "office_hours", "") or ""
+        office_hours    = getattr(business, "office_hours", "") or ""
         office_location = getattr(business, "office_location", "") or ""
 
         blocks = ai_service.build_travel_system_prompt(
@@ -1444,14 +1475,6 @@ async def _resolve_and_send_product_image(
     raw_reply: str,
     products_data: list,
 ) -> bool:
-    """
-    Sends the product/package photo + caption when the AI fired a
-    [PRODUIT:] tag. This applies to ALL catalogue business types,
-    including TRAVEL_PACKAGES (Umrah/Haji), and fires whenever the
-    customer expresses interest in a specific catalogue item — e.g.
-    "saya mau yang ini", "tertarik dengan nomor 1", "pilih paket A" —
-    per the [PRODUIT:] tagging rules in ai_service prompts.
-    """
     mentioned = ai_service.extract_mentioned_product(raw_reply, products_data)
     if not mentioned:
         return False
@@ -1518,7 +1541,6 @@ STOCK_KEYWORDS = [
 def _is_greeting(t: str) -> bool:
     if t in GREETING_WORDS:
         return True
-    # Allow "halo kak", "hai min", etc — short messages starting with greeting word
     if len(t.split()) <= 3:
         first_word = t.split()[0] if t.split() else ""
         if first_word in GREETING_WORDS:
@@ -1527,13 +1549,8 @@ def _is_greeting(t: str) -> bool:
 
 
 def _personalized_greeting(business: Business, conversation: Conversation, cd: dict) -> str:
-    """
-    Returns a greeting reply adapted to the customer's current funnel state,
-    so even the fast local greeting feels personal rather than generic.
-    """
     state = conversation.state
 
-    # Returning customer mid-funnel — acknowledge where they left off
     if state == ConversationState.PACKAGE_SELECTED and cd.get("package_name"):
         return (
             f"Halo lagi! 😊 Selamat datang kembali di {business.name}.\n"
@@ -1550,7 +1567,6 @@ def _personalized_greeting(business: Business, conversation: Conversation, cd: d
             f"Ada yang bisa dibantu lagi?"
         )
 
-    # New/browsing customer — generic warm welcome
     return (
         f"Hai! 👋 Selamat datang di {business.name}.\n"
         f"Ada yang bisa kami bantu hari ini? 😊"
@@ -1574,19 +1590,6 @@ async def _try_local_reply(
     customer: Customer,
     text: str,
 ) -> str | None:
-    """
-    Returns a reply string if the message can be answered locally from
-    business data (settings, products, promotions, FAQ) WITHOUT calling
-    Claude. Returns None if the message needs the full AI.
-
-    Guards:
-      - Only fires when conversation.state == BROWSING (or for greetings/
-        info questions that are safe at any state) — never interrupts a
-        mid-funnel registration flow with a generic catalogue dump.
-      - Skipped entirely if conversation.state is mid-funnel AND the
-        message doesn't match a safe "always answer" category
-        (greeting, location, payment info, FAQ).
-    """
     t = text.strip().lower()
     if not t:
         return None
@@ -1600,16 +1603,16 @@ async def _try_local_reply(
         ConversationState.BROWSING, ConversationState.COMPLETED
     )
 
-    # ── 1. Greetings — always safe, personalized to funnel state ──────────
+    # ── 1. Greetings ──────────────────────────────────────────────────────
     if _is_greeting(t):
         return _personalized_greeting(business, conversation, cd)
 
-    # ── 2. FAQ matching — always safe (informational, doesn't disrupt flow) ─
+    # ── 2. FAQ matching ───────────────────────────────────────────────────
     faq_answer = ai_service.match_faq(t, business.faq or "")
     if faq_answer:
         return faq_answer
 
-    # ── 3. Office hours / location — always safe ───────────────────────────
+    # ── 3. Office hours / location ────────────────────────────────────────
     if any(k in t for k in LOCATION_KEYWORDS):
         office_hours    = getattr(business, "office_hours", "") or ""
         office_location = getattr(business, "office_location", "") or ""
@@ -1620,10 +1623,9 @@ async def _try_local_reply(
             if office_location:
                 parts.append(f"📍 Alamat: {office_location}")
             return "\n".join(parts)
-        # No office data configured — let AI handle with FAQ context
         return None
 
-    # ── 4. Payment method / COD — always safe ───────────────────────────────
+    # ── 4. Payment method / COD ───────────────────────────────────────────
     if any(k in t for k in PAYMENT_KEYWORDS):
         pay_info = business.payment_instructions or "Transfer bank dan dompet digital."
         if business.business_type in TRAVEL_TYPES:
@@ -1631,17 +1633,17 @@ async def _try_local_reply(
         cod_line = "✅ COD tersedia." if business.accept_cod else "❌ Tidak tersedia COD, transfer saja ya."
         return f"Info pembayaran:\n{pay_info}\n{cod_line}"
 
-    # ── 5. Business description / "what is this" — always safe ────────────
+    # ── 5. Business description ───────────────────────────────────────────
     if any(k in t for k in ABOUT_KEYWORDS):
         if business.description:
             return f"{business.name}:\n{business.description}"
         return None
 
-    # ── From here on: only fire if NOT mid-funnel (avoid disrupting flow) ──
+    # ── From here on: only fire if NOT mid-funnel ─────────────────────────
     if mid_funnel:
         return None
 
-    # ── 6. Catalogue / product list request ─────────────────────────────────
+    # ── 6. Catalogue / product list request ──────────────────────────────
     if any(k in t for k in CATALOGUE_KEYWORDS):
         if business.business_type in TRAVEL_TYPES:
             products = await _load_travel_packages(db, business.id)
@@ -1656,7 +1658,7 @@ async def _try_local_reply(
             return "\n".join(lines)
         return None
 
-    # ── 7. Stock / quota check for a specific product ───────────────────────
+    # ── 7. Stock / quota check ────────────────────────────────────────────
     if any(k in t for k in STOCK_KEYWORDS):
         if business.business_type in TRAVEL_TYPES:
             products = await _load_travel_packages(db, business.id)
@@ -1678,7 +1680,7 @@ async def _try_local_reply(
                 return f"{matched['name']}: {stock} {matched.get('unit','pcs')} tersedia. Mau pesan? 😊"
         return None
 
-    # ── 8. Specific price inquiry — "harga X" / "X berapa" ──────────────────
+    # ── 8. Specific price inquiry ─────────────────────────────────────────
     PRICE_PATTERNS = [
         r"^harga\s+(.+?)[\?\.]?$",
         r"^(.+?)\s+berapa[\?\.]?$",
@@ -1718,21 +1720,17 @@ async def _try_local_reply(
                     f"Mau langsung pesan? 😊"
                 )
 
-    # Nothing matched locally — let Claude handle it
     return None
 
 
 def _find_product_in_text(query: str, products: list) -> dict | None:
-    """Find a product/package whose name overlaps with the query text."""
     query = query.strip().lower()
     if not query:
         return None
-    # Exact-ish substring match first
     for p in products:
         name_lower = p["name"].lower()
         if name_lower in query or query in name_lower:
             return p
-    # Word overlap fallback (for queries like "umrah ramadan berapa")
     query_words = set(query.split())
     best, best_score = None, 0
     for p in products:
@@ -1752,6 +1750,7 @@ async def process_text_message(
     customer: Customer,
     text: str,
     whatsapp_message_id: str,
+    background_tasks: BackgroundTasks | None = None,
 ) -> None:
     db.add(Message(
         id=uuid.uuid4(), conversation_id=conversation.id,
@@ -1781,12 +1780,36 @@ async def process_text_message(
         ))
         logger.info(f"[{business.name}] ⚡ Local fast-reply sent (no AI call) — '{quick_reply[:60]}'")
         return
-    # ─────────────────────────────────────────────────────────────────────
+
+    # ── FRUSTRATION CHECK (keyword scan, ~0ms, runs on every message) ──────
+    unanswered = await count_unanswered_questions(db, conversation.id)
+    is_frustrated, frustration_reason, frustration_score = _check_frustration_keywords(
+        text, str(conversation.id), unanswered_count=unanswered
+    )
+    if is_frustrated and conversation.ai_enabled:
+        payload = build_escalation_payload(
+            business=business,
+            conversation=conversation,
+            customer=customer,
+            recent_messages=await load_conversation_history(db, conversation.id),
+            keyword_reason=frustration_reason,
+            frustration_score=frustration_score,
+        )
+        if background_tasks is not None:
+            background_tasks.add_task(analyse_frustration_background, payload)
+        else:
+            import asyncio
+            asyncio.create_task(analyse_frustration_background(payload))
+        logger.warning(
+            f"[{business.name}] Escalation queued for conv {conversation.id} "
+            f"score={frustration_score} reason={frustration_reason}"
+        )
 
     intent = detect_intent(text)
     logger.info(f"Text intent={intent} | '{text[:60]}'")
 
-    history          = await load_conversation_history(db, conversation.id)
+    # ── Summary-aware history load ────────────────────────────────────────
+    history = await load_conversation_history_with_summary(db, conversation)
     is_first_message = len(history) == 0
 
     already_sent_products: set[str] = set()
@@ -1842,7 +1865,6 @@ async def process_text_message(
             db=db, conversation=conversation, customer=customer,
         )
 
-    # Travel funnel: extract registration data from AI reply and persist
     if business.business_type in TRAVEL_TYPES:
         await _extract_and_save_travel_data(
             db=db,
@@ -1865,6 +1887,9 @@ async def process_text_message(
         direction=MessageDirection.OUTBOUND, message_type=MessageType.TEXT,
         content=raw_reply, created_at=get_now_naive(),
     ))
+
+    # ── SUMMARY BUFFER — trigger if interval reached ────────────────────────
+    await maybe_summarize_conversation(db, conversation)
 
     logger.info(
         f"[{business.name}] ({business.business_type.value}) → {customer.whatsapp_phone} | "

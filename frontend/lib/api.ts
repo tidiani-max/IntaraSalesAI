@@ -1,6 +1,6 @@
 import axios from "axios";
 import Cookies from "js-cookie";
-import { DashboardStats } from "@/types";
+import { DashboardStats, Coupon } from "@/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -62,44 +62,12 @@ export const authApi = {
   getWhatsAppFreshQr:  () => api.get("/auth/whatsapp/qr-code"),
   deleteAccount: () => api.delete("/auth/account"),
 
-  // ── Forgot Password / Password Reset ────────────────────────────────────
-  /**
-   * Step 1: Send OTP to phone number via WhatsApp.
-   * 
-   * Returns: { message, phone, phone_masked }
-   * 
-   * Errors:
-   *   - 404: "Ce numéro n'a pas de compte"
-   *   - 429: "Trop de tentatives"
-   *   - 503: "Impossible d'envoyer l'OTP"
-   */
   forgotPassword: (data: { phone_number: string }) =>
     api.post("/auth/forgot-password", data),
 
-  /**
-   * Step 2: Verify OTP code sent to user's WhatsApp.
-   * 
-   * Returns: { message, phone, verified: true }
-   * 
-   * Errors:
-   *   - 400: "Code OTP invalide ou expiré"
-   *   - 404: "Compte non trouvé"
-   *   - 429: "Trop de tentatives"
-   */
   verifyResetOtp: (data: { phone_number: string; code: string }) =>
     api.post("/auth/verify-reset-otp", data),
 
-  /**
-   * Step 3: Set new password after OTP verification.
-   * 
-   * Returns: { success: true, message, phone_number }
-   * 
-   * Errors:
-   *   - 400: "Les mots de passe ne correspondent pas" or other validation
-   *   - 403: "OTP non vérifié"
-   *   - 404: "Compte non trouvé"
-   *   - 429: "Trop de tentatives"
-   */
   resetPassword: (data: {
     phone_number: string;
     otp_code: string;
@@ -107,23 +75,13 @@ export const authApi = {
     new_password_confirm: string;
   }) => api.post("/auth/reset-password", data),
 
-  /**
-   * Helper: Check if OTP verification was completed for a phone.
-   * Used to prevent jumping steps.
-   */
   checkResetOtpStatus: (data: { phone_number: string }) =>
     api.post("/auth/reset-password-check", data),
 };
 
 // ── Subscription ──────────────────────────────────────────────────────────────
 export const subscriptionApi = {
-  /** Get current subscription status (days left, is_expired, etc.) */
   status: () => api.get("/subscription/status"),
-
-  /**
-   * Create a Midtrans Snap transaction.
-   * Returns { snap_token, order_id, client_key }
-   */
   createTransaction: () => api.post("/subscription/create-transaction"),
 };
 
@@ -205,18 +163,12 @@ export const ordersApi = {
   updateStatus: (id: string, status: string) =>
     api.patch(`/orders/${id}/status`, { status }),
 
-  // ── DP confirmation (travel / high-ticket) ─────────────────────────────
   confirmDp: (id: string, data?: { payment_reference?: string }) =>
     api.post(`/orders/${id}/confirm-dp`, data ?? {}),
 };
 
 // ── Appointments ──────────────────────────────────────────────────────────────
 export const appointmentsApi = {
-  /**
-   * List all appointments.
-   * @param status   filter by AppointmentStatus ("pending" | "confirmed" | "done" | "cancelled")
-   * @param type     filter by AppointmentType  ("whatsapp" | "walk_in")
-   */
   list: (status?: string, type?: string) =>
     api.get("/appointments/", {
       params: {
@@ -227,10 +179,6 @@ export const appointmentsApi = {
 
   get: (id: string) => api.get(`/appointments/${id}`),
 
-  /**
-   * Create a manual walk-in appointment from the dashboard.
-   * payload should match AppointmentCreate schema.
-   */
   create: (data: {
     service_name: string;
     customer_name: string;
@@ -268,7 +216,6 @@ export const conversationsApi = {
   toggleTakeover: (id: string) =>
     api.post(`/conversations/${id}/takeover`),
 
-  /** Verify a customer document (approve) */
   verifyDocument: (
     docId: string,
     data: { is_verified?: boolean; reject_reason?: string; notes?: string }
@@ -312,6 +259,53 @@ export const customersApi = {
       "/customers/import", formData,
       { headers: { "Content-Type": "multipart/form-data" } }
     ),
+};
+
+// ── Coupons ───────────────────────────────────────────────────────────────────
+export const couponsApi = {
+  /** List all coupons for the current business */
+  list: () => api.get<Coupon[]>("/coupons/"),
+
+  /** Create a new coupon */
+  create: (data: {
+    code: string;
+    coupon_type: "loyalty" | "referral";
+    discount_type: "amount" | "percentage";
+    discount_value: number;
+    minimum_purchase?: number | null;
+    expiry_date?: string | null;
+    max_uses?: number | null;
+    is_active?: boolean;
+    referral_threshold?: number | null;
+  }) => api.post<Coupon>("/coupons/", data),
+
+  /** Update a coupon (partial) */
+  update: (id: string, data: object) => api.patch<Coupon>(`/coupons/${id}`, data),
+
+  /** Delete a coupon */
+  delete: (id: string) => api.delete(`/coupons/${id}`),
+
+  /**
+   * Send a coupon to selected customers via WhatsApp.
+   * @param id          Coupon UUID
+   * @param customerIds Array of customer UUIDs
+   */
+  send: (id: string, customerIds: string[]) =>
+    api.post(`/coupons/${id}/send`, { customer_ids: customerIds }),
+
+  /** Top 20 customers sorted by order count DESC */
+  loyalCustomers: () =>
+    api.get<{ id: string; name: string | null; phone: string; order_count: number }[]>(
+      "/coupons/loyal-customers"
+    ),
+
+  /**
+   * Validate a coupon code (used by AI bot).
+   * @param code        Coupon code string
+   * @param orderTotal  Optional order total to check minimum_purchase
+   */
+  validate: (code: string, orderTotal?: number) =>
+    api.post("/coupons/validate", { code, order_total: orderTotal }),
 };
 
 // ── Analytics ─────────────────────────────────────────────────────────────────

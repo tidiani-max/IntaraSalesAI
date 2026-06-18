@@ -10,7 +10,15 @@ import { Business } from "@/types";
 
 const BUSINESS_TYPE_LABELS: Record<string, string> = {
   products_seller:     "🛒 Penjualan Produk",
-  service_information: "💼 Layanan / Informasi",
+  service_information: "💼 Jasa / Layanan",
+  fnb:                 "🍽️ Restoran / Kafe",
+  transport:           "🚌 Transportasi",
+  health:              "🏥 Kesehatan / Klinik",
+  education:           "📚 Pendidikan / Kursus",
+  real_estate:         "🏠 Properti",
+  events:              "🎉 Event / Organizer",
+  travel_packages:     "🕌 Travel Haji & Umrah",
+  custom:              "🤖 Bot Kustom",
 };
 
 const STATUS_THEME: Record<string, { label: string; color: string; bg: string }> = {

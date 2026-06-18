@@ -7,6 +7,9 @@
 //   - Added dp_paid, dp_amount fields to Order (DP tracking)
 //   - OrderStatus includes "dp_paid"
 //   - Added SubscriptionStatus + SubscriptionInfo (subscription billing)
+//   - Added CouponType, DiscountType, Coupon, CouponRedemption (coupon system)
+//   - Updated Promotion with coupon_id, resulted_in_purchase, customers_acquired
+//   - Updated Business with coupons_enabled
 
 export type BusinessType =
   | "products_seller"
@@ -52,6 +55,34 @@ export type ConversationState =
 export type MessageDirection = "inbound" | "outbound";
 export type PromotionStatus  = "draft" | "scheduled" | "sending" | "sent" | "cancelled";
 
+// ── Coupon ────────────────────────────────────────────────────────────────────
+export type CouponType    = "loyalty" | "referral";
+export type DiscountType  = "amount" | "percentage";
+
+export interface Coupon {
+  id: string;
+  business_id: string;
+  code: string;
+  coupon_type: CouponType;
+  discount_type: DiscountType;
+  discount_value: number;
+  minimum_purchase?: number | null;
+  expiry_date?: string | null;
+  max_uses?: number | null;
+  times_used: number;
+  is_active: boolean;
+  referral_threshold?: number | null;
+  created_at: string;
+}
+
+export interface CouponRedemption {
+  id: string;
+  coupon_id: string;
+  customer_id: string;
+  order_id?: string | null;
+  redeemed_at: string;
+}
+
 // ── Subscription ──────────────────────────────────────────────────────────────
 export type SubscriptionStatus = "trial" | "active" | "expired" | "suspended";
 
@@ -90,6 +121,9 @@ export interface Business {
   reminders_enabled?:    boolean;
   reminder_24h_enabled?: boolean;
   reminder_1h_enabled?:  boolean;
+
+  // ── Coupon system ────────────────────────────────────────────────────────
+  coupons_enabled?: boolean;
 }
 
 export interface TokenResponse {
@@ -337,6 +371,10 @@ export interface Promotion {
   delivered_count: number;
   created_at: string;
   product: PromotionProduct | null;
+  // ── Coupon analytics ──────────────────────────────────────────────────
+  coupon_id?: string | null;
+  resulted_in_purchase?: number;
+  customers_acquired?: number;
 }
 
 export interface Customer {

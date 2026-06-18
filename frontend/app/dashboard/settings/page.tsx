@@ -517,7 +517,7 @@ function getTypeConfig(type: BusinessType): TypeConfig {
           { l: "💰 DP 25%",             v: "DP awal: 25% dari harga paket untuk konfirmasi tempat." },
           { l: "📅 Cicilan 3x",         v: "Pembayaran bisa dicicil 3x hingga sebelum keberangkatan." },
         ],
-        showPayment: true,
+        showPayment: false,
         catalogLabel: "paket perjalanan",
         showCod: false,
         extraSections: [
@@ -612,7 +612,9 @@ function getTypeConfig(type: BusinessType): TypeConfig {
           { l: "💳 Asuransi", v: "Kami menerima BPJS dan asuransi swasta utama." },
         ],
         paymentPills: [...commonPayment, { l: "🏥 BPJS", v: "ASURANSI: BPJS Kesehatan diterima." }],
-        showPayment: true, catalogLabel: "layanan medis", showCod: true,
+        showPayment: false,
+        catalogLabel: "layanan medis",
+        showCod: false,
       };
 
     case "education":
@@ -785,51 +787,51 @@ function AiSettingsForm({
         </div>
 
         {/* Payment */}
-        {config.showPayment && (
-          <div style={{ marginBottom: 32 }}>
-            <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
-              4. Bagaimana {isTravel ? "jamaah" : "pelanggan"} bisa membayar? 💰
-            </label>
-            <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik metode pembayaran Anda:</p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-              {config.paymentPills.map(ex => <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, payment_instructions: appendText(aiForm.payment_instructions, ex.v) })} />)}
-            </div>
-            <textarea
-              style={{ ...inputStyle, minHeight: 130, border: "3px solid #D4AF37", background: "#FFFCF5", fontWeight: 700, fontSize: 15 }}
-              value={aiForm.payment_instructions}
-              onChange={e => setAiForm({ ...aiForm, payment_instructions: e.target.value })}
-              placeholder={isTravel ? "Rekening tujuan transfer, ketentuan DP…" : "Contoh: OVO di 0812-3456-7890"}
-            />
+        {config.showPayment && business.business_type !== 'health' && business.business_type !== 'travel_packages' && (
+  <div style={{ marginBottom: 32 }}>
+    <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
+      4. Bagaimana {isTravel ? "jamaah" : "pelanggan"} bisa membayar? 💰
+    </label>
+    <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik metode pembayaran Anda:</p>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+      {config.paymentPills.map(ex => <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, payment_instructions: appendText(aiForm.payment_instructions, ex.v) })} />)}
+    </div>
+    <textarea
+      style={{ ...inputStyle, minHeight: 130, border: "3px solid #D4AF37", background: "#FFFCF5", fontWeight: 700, fontSize: 15 }}
+      value={aiForm.payment_instructions}
+      onChange={e => setAiForm({ ...aiForm, payment_instructions: e.target.value })}
+      placeholder={isTravel ? "Rekening tujuan transfer, ketentuan DP…" : "Contoh: OVO di 0812-3456-7890"}
+    />
 
-            {config.showCod && (
-              <div style={{ marginTop: 20 }}>
-                <p style={{ fontSize: 13, fontWeight: 800, color: "#1B4332", marginBottom: 10 }}>Opsi Pembayaran Saat Bertemu (COD)</p>
-                <Toggle
-                  checked={aiForm.accept_cod}
-                  onChange={(v) => setAiForm({ ...aiForm, accept_cod: v })}
-                  label="Terima COD (Bayar di Tempat)"
-                  desc={aiForm.accept_cod ? "✅ AI akan menawarkan COD sebagai opsi." : "AI hanya menerima transfer. Pelanggan wajib kirim bukti bayar."}
-                />
-                {aiForm.accept_cod && (
-                  <div style={{ marginTop: 12, padding: "12px 16px", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 12 }}>
-                    <p style={{ fontSize: 12, color: "#92400E", margin: 0, lineHeight: 1.6 }}>
-                      ⚠️ Dengan COD aktif, AI akan mengkonfirmasi booking tanpa meminta bukti pembayaran.
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {isTravel && (
-              <div style={{ marginTop: 16, padding: "12px 16px", background: "#EDE9FE", border: "1px solid #DDD6FE", borderRadius: 12 }}>
-                <p style={{ fontSize: 12, color: "#6D28D9", margin: 0, lineHeight: 1.6, fontWeight: 600 }}>
-                  🔒 Untuk paket haji/umrah, COD tidak tersedia. Semua pembayaran harus via transfer bank
-                  dan jamaah wajib mengirim bukti transfer sebelum tempat dikonfirmasi.
-                </p>
-              </div>
-            )}
+    {config.showCod && (
+      <div style={{ marginTop: 20 }}>
+        <p style={{ fontSize: 13, fontWeight: 800, color: "#1B4332", marginBottom: 10 }}>Opsi Pembayaran Saat Bertemu (COD)</p>
+        <Toggle
+          checked={aiForm.accept_cod}
+          onChange={(v) => setAiForm({ ...aiForm, accept_cod: v })}
+          label="Terima COD (Bayar di Tempat)"
+          desc={aiForm.accept_cod ? "✅ AI akan menawarkan COD sebagai opsi." : "AI hanya menerima transfer. Pelanggan wajib kirim bukti bayar."}
+        />
+        {aiForm.accept_cod && (
+          <div style={{ marginTop: 12, padding: "12px 16px", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 12 }}>
+            <p style={{ fontSize: 12, color: "#92400E", margin: 0, lineHeight: 1.6 }}>
+              ⚠️ Dengan COD aktif, AI akan mengkonfirmasi booking tanpa meminta bukti pembayaran.
+            </p>
           </div>
         )}
+      </div>
+    )}
+
+    {isTravel && (
+      <div style={{ marginTop: 16, padding: "12px 16px", background: "#EDE9FE", border: "1px solid #DDD6FE", borderRadius: 12 }}>
+        <p style={{ fontSize: 12, color: "#6D28D9", margin: 0, lineHeight: 1.6, fontWeight: 600 }}>
+          🔒 Untuk paket haji/umrah, COD tidak tersedia. Semua pembayaran harus via transfer bank
+          dan jamaah wajib mengirim bukti transfer sebelum tempat dikonfirmasi.
+        </p>
+      </div>
+    )}
+  </div>
+)}
 
         {/* Travel extra sections */}
         {isTravel && config.extraSections?.map((section) => (

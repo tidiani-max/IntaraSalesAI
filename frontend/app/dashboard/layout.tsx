@@ -193,6 +193,9 @@ function SubscriptionBanner() {
 }
 
 // ── Nav items (per business type) ─────────────────────────────────────────────
+// ── Nav items (per business type) ─────────────────────────────────────────────
+// SECTION 6: Added { href: "/dashboard/coupons", label: "Kupon", icon: "🎟️" }
+//            after Promotions in ALL branches.
 interface NavItem {
   href: string;
   label: string;
@@ -205,6 +208,7 @@ function getNavItems(type: BusinessType): NavItem[] {
     { href: "/dashboard/settings",      label: "Pengaturan", icon: "⚙️" },
     { href: "/dashboard/conversations", label: "Pesan",      icon: "💬" },
     { href: "/dashboard/promotions",    label: "Promosi",    icon: "📢" },
+    { href: "/dashboard/coupons",       label: "Kupon",      icon: "🎟️" },  // ← NEW
     { href: "/dashboard/analytics",     label: "Analitik",   icon: "📊" },
     { href: "/dashboard/account",       label: "Akun Saya",  icon: "👤" },
   ];
@@ -280,6 +284,7 @@ function getNavItems(type: BusinessType): NavItem[] {
       { href: "/dashboard/appointments",  label: "Pendaftar",  icon: "📋" },
       { href: "/dashboard/conversations", label: "Pesan",      icon: "💬" },
       { href: "/dashboard/promotions",    label: "Promosi",    icon: "📢" },
+      { href: "/dashboard/coupons",       label: "Kupon",      icon: "🎟️" },  // ← NEW
       { href: "/dashboard/analytics",     label: "Analitik",   icon: "📊" },
       { href: "/dashboard/settings",      label: "Pengaturan", icon: "⚙️" },
       { href: "/dashboard/account",       label: "Akun Saya",  icon: "👤" },

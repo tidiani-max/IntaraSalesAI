@@ -73,7 +73,6 @@ function VideoPlayer({ url, style }: { url: string; style?: React.CSSProperties 
     );
   }
 
-  // Unknown / unsupported — show a clickable link
   return (
     <div style={{
       width: "100%", borderRadius: 8, background: "#1a1a2e",
@@ -246,6 +245,77 @@ function VideoThumbnail({ url }: { url: string }) {
   );
 }
 
+// ── Analytics Row ─────────────────────────────────────────────────────────────
+function PromotionAnalyticsRow({ promotion }: { promotion: Promotion }) {
+  const sent       = promotion.status === "sent" ? promotion.recipient_count : (() => {
+    try { return promotion.recipient_customer_ids ? JSON.parse(promotion.recipient_customer_ids).length : 0; }
+    catch { return 0; }
+  })();
+  const purchases  = promotion.resulted_in_purchase ?? 0;
+  const acquired   = promotion.customers_acquired   ?? 0;
+  const hasCoupon  = !!promotion.coupon_id;
+
+  const convRate = sent > 0 && purchases > 0
+    ? Math.round((purchases / sent) * 100)
+    : null;
+
+  // Only render the analytics row when the promo has been sent OR has any analytics data
+  const hasData = promotion.status === "sent" || purchases > 0 || acquired > 0 || hasCoupon;
+  if (!hasData) return null;
+
+  return (
+    <div style={{
+      display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap",
+      marginTop: 10, paddingTop: 10,
+      borderTop: "1px solid #F3F4F6",
+    }}>
+      {/* Sent count */}
+      <span style={{ fontSize: 12, color: "#6B7280", display: "flex", alignItems: "center", gap: 4 }}>
+        <span>📨</span>
+        <strong style={{ color: "#374151" }}>{sent}</strong> dikirim
+      </span>
+
+      {/* Purchases */}
+      <span style={{ fontSize: 12, color: "#6B7280", display: "flex", alignItems: "center", gap: 4 }}>
+        <span>✅</span>
+        <strong style={{ color: "#059669" }}>{purchases}</strong> pembelian
+      </span>
+
+      {/* New customers */}
+      <span style={{ fontSize: 12, color: "#6B7280", display: "flex", alignItems: "center", gap: 4 }}>
+        <span>👥</span>
+        <strong style={{ color: "#2563EB" }}>{acquired}</strong> pelanggan baru
+      </span>
+
+      {/* Coupon badge */}
+      {hasCoupon && (
+        <span style={{
+          fontSize: 11, fontWeight: 700,
+          background: "#FEF9C3", color: "#854D0E",
+          border: "1px solid #FDE68A",
+          padding: "2px 8px", borderRadius: 100,
+          display: "flex", alignItems: "center", gap: 4,
+        }}>
+          🎟️ Kupon terlampir
+        </span>
+      )}
+
+      {/* Conversion rate badge */}
+      {convRate !== null && (
+        <span style={{
+          fontSize: 11, fontWeight: 800,
+          background: convRate >= 10 ? "#DCFCE7" : convRate >= 5 ? "#FEF9C3" : "#FEE2E2",
+          color:      convRate >= 10 ? "#166534" : convRate >= 5 ? "#854D0E" : "#991B1B",
+          border: `1px solid ${convRate >= 10 ? "#BBF7D0" : convRate >= 5 ? "#FDE68A" : "#FCA5A5"}`,
+          padding: "2px 10px", borderRadius: 100,
+        }}>
+          📈 Konversi {convRate}%
+        </span>
+      )}
+    </div>
+  );
+}
+
 function ImportSection({ onImported }: { onImported: () => void }) {
   const [file, setFile]       = useState<File | null>(null);
   const [result, setResult]   = useState<{ created: number; skipped: number } | null>(null);
@@ -362,12 +432,8 @@ function VideoUploadField({ value, onChange }: { value: string; onChange: (url: 
     if (!allowed.includes(file.type)) { setError("Gunakan format MP4, MOV, atau WebM."); return; }
     if (file.size > 50 * 1024 * 1024) { setError("Video maksimal 50MB."); return; }
     setUploading(true); setError(""); setProgress(0);
-
-    // Fake progress while uploading (real progress needs axios onUploadProgress)
     const interval = setInterval(() => setProgress(p => Math.min(p + 8, 85)), 300);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
       const res = await uploadApi.uploadVideo(file);
       setProgress(100);
       onChange(res.data.url);
@@ -533,14 +599,8 @@ export default function PromotionsPage() {
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button onClick={() => setShowImport(!showImport)}
             style={{
-              background: "#F0FDF4",
-              color: G,
-              padding: "12px 18px",
-              borderRadius: 12,
-              border: "none",
-              cursor: "pointer",
-              fontWeight: 700,
-              fontSize: 14
+              background: "#F0FDF4", color: G, padding: "12px 18px",
+              borderRadius: 12, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 14
             }}>
             📋 Import Kontak
           </button>
@@ -599,7 +659,6 @@ export default function PromotionsPage() {
 
               {/* Left column */}
               <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-
                 <div>
                   <label style={labelStyle}>Judul</label>
                   <input style={inputStyle}
@@ -665,17 +724,10 @@ export default function PromotionsPage() {
                   </div>
 
                   {mediaType === "image" && (
-                    <ImageUploadField
-                      value={form.image_url}
-                      onChange={url => setForm({ ...form, image_url: url })}
-                    />
+                    <ImageUploadField value={form.image_url} onChange={url => setForm({ ...form, image_url: url })} />
                   )}
-
                   {mediaType === "video" && (
-                    <VideoUploadField
-                      value={form.video_url}
-                      onChange={url => setForm({ ...form, video_url: url })}
-                    />
+                    <VideoUploadField value={form.video_url} onChange={url => setForm({ ...form, video_url: url })} />
                   )}
                 </div>
 
@@ -829,6 +881,7 @@ export default function PromotionsPage() {
                     {p.message.length > 100 ? p.message.slice(0, 100) + "…" : p.message}
                   </p>
 
+                  {/* ── Delivery stats (existing) ── */}
                   <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: "#9CA3AF" }}>
                     {p.scheduled_at && (
                       <span>📅 Dikirim: {new Date(p.scheduled_at).toLocaleString("id-ID")}</span>
@@ -847,6 +900,9 @@ export default function PromotionsPage() {
                     )}
                     <span>Dibuat {new Date(p.created_at).toLocaleDateString("id-ID")}</span>
                   </div>
+
+                  {/* ── Analytics row (NEW — Section 5) ── */}
+                  <PromotionAnalyticsRow promotion={p} />
                 </div>
 
                 {p.status !== "sent" && p.status !== "sending" && (

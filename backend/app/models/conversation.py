@@ -8,11 +8,13 @@ Changes:
 """
 import uuid
 from datetime import datetime
-from sqlalchemy import String, DateTime, ForeignKey, Text, Boolean
+from sqlalchemy import String, DateTime, ForeignKey, Text, Boolean, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy import Enum as SAEnum
 import enum
+
+
 
 from app.database import Base
 
@@ -74,6 +76,20 @@ class Conversation(Base):
     #   "dp_confirmed": false
     # }
     collected_data: Mapped[str] = mapped_column(Text, nullable=True)
+
+    # ── Conversation summary buffer ───────────────────────────────────────
+    # Updated every SUMMARY_INTERVAL messages by conversation_summary_service.
+    # Prepended to context so Claude always has full history.
+    summary: Mapped[str] = mapped_column(Text, nullable=True)
+ 
+    # How many messages were in the conv when summary was last generated.
+    # Used to decide when the NEXT summary should trigger.
+    summary_message_count: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
+ 
+
+
 
     # ── Control flags ─────────────────────────────────────────────────────
     ai_enabled: Mapped[bool] = mapped_column(Boolean, default=True)

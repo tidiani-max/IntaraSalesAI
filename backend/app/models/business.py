@@ -73,6 +73,7 @@ class Business(Base):
         default=BusinessStatus.NOT_CONNECTED,
         nullable=False,
     )
+    coupons_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     description: Mapped[str] = mapped_column(Text, nullable=True)
     faq: Mapped[str] = mapped_column(Text, nullable=True)
@@ -94,6 +95,14 @@ class Business(Base):
     reminders_enabled:    Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     reminder_24h_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     reminder_1h_enabled:  Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    # ── Owner contact for escalation alerts ───────────────────────────────
+    # Personal WhatsApp of the business owner (separate from the public
+    # business number). Used only for system alerts (escalations, etc.)
+    # Format: international digits, e.g. "6281234567890"
+    owner_whatsapp_phone: Mapped[str] = mapped_column(
+        String(30), nullable=True
+    )
 
     # NOTE: timezone=True so these compare correctly against
     # datetime.now(timezone.utc) used throughout subscription.py
@@ -120,3 +129,7 @@ class Business(Base):
     promotions:     Mapped[list["Promotion"]]        = relationship("Promotion",        back_populates="business", cascade="all, delete-orphan")
     documents:      Mapped[list["CustomerDocument"]] = relationship("CustomerDocument", back_populates="business", cascade="all, delete-orphan")
     password_resets: Mapped[list["PasswordReset"]]   = relationship("PasswordReset",   back_populates="business", cascade="all, delete-orphan")  # 👈 ADD THIS LINE
+    audit_logs: Mapped[list["AuditLog"]] = relationship(
+        "AuditLog", back_populates="business", cascade="all, delete-orphan"
+    )
+    coupons: Mapped[list["Coupon"]] = relationship("Coupon", back_populates="business", cascade="all, delete-orphan")

@@ -37,7 +37,11 @@ class Promotion(Base):
     # Media — image_url OR video_url (video takes priority if both set)
     image_url:  Mapped[str] = mapped_column(Text, nullable=True)   # override product image
     video_url:  Mapped[str] = mapped_column(Text, nullable=True)   # video promotion
-
+    coupon_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("coupons.id", ondelete="SET NULL"), nullable=True
+    )
+    resulted_in_purchase: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    customers_acquired: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     recipient_customer_ids: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[PromotionStatus] = mapped_column(
         SAEnum(PromotionStatus, values_callable=lambda x: [e.value for e in x], name="promotionstatus"),

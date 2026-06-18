@@ -10,6 +10,10 @@ v4 changes:
   - _classify_video_url() helper added.
   - All user-facing messages are in Indonesian.
   - Robust send pipeline: primary → direct fallback for both image and video.
+
+v5 (IntaraSales v3):
+  - Price sync via promotion_sync_service before broadcast in send_promotion_now.
+  - owner_whatsapp_phone exposed via BusinessUpdate / BusinessResponse schemas.
 """
 import uuid
 import json
@@ -52,26 +56,19 @@ def _classify_video_url(url: str) -> str:
       'youtube'  — YouTube watch/shorts/embed URL → must send as text link
       'vimeo'    — Vimeo URL → must send as text link
       'unknown'  — anything else → send as text link to be safe
-
-    WHY: Evolution API's sendMedia with mediatype=video only works when `media`
-    is a direct, publicly accessible video file URL. YouTube/Vimeo URLs are web
-    pages, not raw video streams — WhatsApp will receive a broken/empty message.
     """
     if not url:
         return "unknown"
 
-    # Direct video file extensions
     if re.search(r"\.(mp4|webm|mov|avi|mkv)(\?.*)?$", url, re.IGNORECASE):
         return "direct"
 
-    # YouTube patterns
     if re.search(
         r"(youtube\.com/(watch|shorts|embed)|youtu\.be/)",
         url, re.IGNORECASE
     ):
         return "youtube"
 
-    # Vimeo
     if re.search(r"vimeo\.com/", url, re.IGNORECASE):
         return "vimeo"
 
@@ -79,10 +76,6 @@ def _classify_video_url(url: str) -> str:
 
 
 def _build_video_link_text(video_url: str, promo_message: str) -> str:
-    """
-    When a video URL cannot be delivered natively (YouTube/Vimeo/unknown),
-    embed the link inside the promotion text so the customer can tap to open it.
-    """
     return f"{promo_message}\n\n🎬 Tonton video: {video_url}"
 
 
@@ -119,7 +112,7 @@ async def _send_media_direct(
     instance_name: str,
     to: str,
     media_url: str,
-    mediatype: str,   # "image" or "video"
+    mediatype: str,
     caption: str = "",
     mimetype: str = "",
 ) -> bool:
@@ -151,10 +144,6 @@ async def _send_direct_video_message(
     video_url: str,
     caption: str = "",
 ) -> bool:
-    """
-    Send a direct MP4/video file via Evolution API.
-    Only call this when _classify_video_url() returns 'direct'.
-    """
     url = f"{settings.EVOLUTION_API_URL}/message/sendMedia/{instance_name}"
     payload = {
         "number":    to,
@@ -188,15 +177,12 @@ def _get_promotion_media(promo: Promotion, product) -> tuple[str | None, str]:
       'link_video'   — YouTube/Vimeo/unknown, must be embedded as a text link
       'image'        — image URL
       'none'         — no media
-
-    Priority: promo.video_url > promo.image_url > product.image_url
     """
     if promo.video_url and not promo.video_url.startswith("http://localhost"):
         video_class = _classify_video_url(promo.video_url)
         if video_class == "direct":
             return promo.video_url, "direct_video"
         else:
-            # YouTube, Vimeo, or unknown — embed link in text
             logger.info(f"Video URL classified as '{video_class}' — will send as text link: {promo.video_url}")
             return promo.video_url, "link_video"
 
@@ -451,10 +437,23 @@ async def send_promotion_now(
     if not promo.recipient_customer_ids:
         raise HTTPException(status_code=400, detail="Belum ada penerima yang dipilih")
 
+    # ── Sync prices for all pending orders before broadcast ──────────────
+    from app.services.promotion_sync_service import sync_promotion_prices
+    sync_result = await sync_promotion_prices(db, promo, business)
+    logger.info(
+        f"[PROMO SEND] Price sync: {sync_result['orders_updated']} orders updated, "
+        f"Rp {sync_result['total_discount_applied']:,.0f} total discount"
+    )
+
     background_tasks.add_task(
         _broadcast, promo.id, business.id, business.evolution_instance_id, personalize
     )
-    return {"message": "Pengiriman dimulai", "personalized": personalize}
+    return {
+        "message": "Pengiriman dimulai",
+        "personalized": personalize,
+        "price_sync": sync_result,
+    }
+
 
 @router.delete("/{promotion_id}")
 async def delete_promotion(

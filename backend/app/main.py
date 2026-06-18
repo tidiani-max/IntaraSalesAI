@@ -11,6 +11,8 @@ CHANGES:
 import logging
 import os
 
+import asyncio
+
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,8 +32,7 @@ from app.routes import password_reset
 from app.routes import qr as qr_routes
 from app.routes.documents import router as documents_router
 from app.routes.order_tracking import router as tracking_router
-
-import asyncio
+from app.routes import coupons
 from app.services.appointment_reminder_service import reminder_loop
 
 logging.basicConfig(
@@ -115,6 +116,7 @@ app.include_router(documents_router)
 app.include_router(password_reset.router)
 app.include_router(qr_routes.router)
 app.include_router(tracking_router)       # ← v3: order tracking
+app.include_router(coupons.router)
 
 
 @app.get("/health")

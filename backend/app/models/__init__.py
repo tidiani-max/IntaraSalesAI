@@ -9,6 +9,9 @@ from app.models.appointment import Appointment, AppointmentStatus
 from app.models.promotion import Promotion
 from app.models.customer_document import CustomerDocument, DocumentType
 from app.models.password_reset import PasswordReset
+from app.models.audit_log import AuditLog, AuditEventType
+from app.models.coupon import Coupon, CouponType, DiscountType
+from app.models.coupon_redemption import CouponRedemption
 
 __all__ = [
     "Business", "BusinessType", "BusinessStatus",
@@ -21,4 +24,7 @@ __all__ = [
     "Promotion",
     "CustomerDocument", "DocumentType",
     "PasswordReset",
+    "AuditLog", "AuditEventType",
+    "Coupon", "CouponType", "DiscountType",
+    "CouponRedemption",
 ]
