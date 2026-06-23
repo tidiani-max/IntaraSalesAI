@@ -164,7 +164,7 @@ function businessTakesPaymentInChat(business: Business): boolean {
   if (business.order_payment_in_chat != null) {
     return !!business.order_payment_in_chat;
   }
-  return business.business_type === "products_seller" || business.business_type === "fnb";
+  return true;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

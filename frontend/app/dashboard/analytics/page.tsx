@@ -203,8 +203,8 @@ useEffect(() => {
   const { totals, charts } = data;
   const isSell    = SELL_TYPES.includes(business.business_type);
   const isService = SERVICE_TYPES.includes(business.business_type);
-  const isCustom  = business.business_type === "custom";
-  const isTravel  = business.business_type === "travel_packages";
+  const isCustom = false;
+  const isTravel = true;
 
   return (
     <div style={{ maxWidth: 1000, margin: "0 auto" }}>
