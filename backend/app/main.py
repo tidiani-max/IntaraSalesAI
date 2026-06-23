@@ -7,7 +7,6 @@ CHANGES:
   - Added subscription router
   - Redis initialized on startup and closed on shutdown via lifespan.
   - v3: Added order_tracking router and audit router.
-  - Added table_bookings router for FnB reservations.
 """
 import logging
 import os
@@ -25,7 +24,6 @@ from app.redis_client import init_redis, close_redis
 from app.routes import auth, webhook, products, orders, conversations, dashboard
 from app.routes import agent
 from app.routes.appointments import router as appointments_router
-from app.routes.table_bookings import router as table_bookings_router
 from app.routes import promotions
 from app.routes import customers
 from app.routes import admin
@@ -36,7 +34,6 @@ from app.routes.documents import router as documents_router
 from app.routes.order_tracking import router as tracking_router
 from app.routes import coupons
 from app.services.appointment_reminder_service import reminder_loop
-from app.routes import complaints
 
 logging.basicConfig(
     level=logging.INFO if settings.ENVIRONMENT == "development" else logging.WARNING,
@@ -111,7 +108,6 @@ app.include_router(conversations.router)
 app.include_router(dashboard.router)
 app.include_router(agent.router)
 app.include_router(appointments_router)
-app.include_router(table_bookings_router)                              # ← NEW
 app.include_router(promotions.router)
 app.include_router(customers.router)
 app.include_router(admin.router)
@@ -119,9 +115,8 @@ app.include_router(subscription.router)
 app.include_router(documents_router)
 app.include_router(password_reset.router)
 app.include_router(qr_routes.router)
-app.include_router(tracking_router)                                     # ← v3: order tracking
+app.include_router(tracking_router)       # ← v3: order tracking
 app.include_router(coupons.router)
-app.include_router(complaints.router)
 
 
 @app.get("/health")

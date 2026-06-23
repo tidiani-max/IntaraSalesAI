@@ -1,20 +1,15 @@
 """
 app/models/business.py
-Intarasale.ai — v3
-Changes vs v2:
-  - Added payment_in_chat_override: nullable bool. Used ONLY for BusinessTypes
-    where capabilities.py marks the relevant payment flow as BUSINESS_CHOICE
-    (service_information, transport, health, education, travel_packages).
-    null = "use the type default from capabilities.CAPABILITY_MATRIX"
-    True/False = explicit business override.
-    For "always ON"/"always OFF" types this column is simply ignored by the
-    resolvers in app/services/capabilities.py — it's not exposed as an
-    editable toggle for those types (enforced in routes/auth.py).
-  - Added complaints relationship (Complaint model).
+Intarasale.ai — v2
+Changes:
+  - Added BusinessType.TRAVEL_PACKAGES for Hajj/Umrah agencies
+  - customer_language default corrected to "indonesian"
+  - Added subscription fields: trial_ends_at, subscription_status,
+    subscription_expires_at, midtrans_order_id
+  - Subscription/audit timestamps are now timezone-aware (UTC)
 """
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
 from sqlalchemy import String, DateTime, Text, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
@@ -22,9 +17,8 @@ from sqlalchemy import Enum as SAEnum
 import enum
 
 from app.database import Base
-from app.models.password_reset import PasswordReset
-from app.models.table_booking import TableBooking
-
+from app.database import Base
+from app.models.password_reset import PasswordReset  # 👈 ADD THIS LINE
 
 class BusinessType(str, enum.Enum):
     PRODUCTS_SELLER     = "products_seller"
@@ -89,20 +83,13 @@ class Business(Base):
     # ── Payment settings ──────────────────────────────────────────────────────
     accept_cod: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
-    # Per-business override of the type-level payment-in-chat default.
-    # Only meaningful (and only exposed via the API) for BusinessTypes whose
-    # capabilities.py policy is BUSINESS_CHOICE for the relevant flow.
-    # null = use type default. See app/services/capabilities.py.
-    payment_in_chat_override: Mapped[Optional[bool]] = mapped_column(
-        Boolean, nullable=True, default=None
-    )
-
     # ── Subscription fields ───────────────────────────────────────────────────
     subscription_status: Mapped[SubscriptionStatus] = mapped_column(
         SAEnum(SubscriptionStatus, values_callable=lambda x: [e.value for e in x], name="subscriptionstatus"),
         default=SubscriptionStatus.TRIAL,
         nullable=False,
     )
+
 
     # ── Appointment reminders ─────────────────────────────────────────────────
     reminders_enabled:    Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -133,17 +120,16 @@ class Business(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
-
-    # ── Relationships ─────────────────────────────────────────────────────────
-    products:        Mapped[list["Product"]]          = relationship("Product",          back_populates="business", cascade="all, delete-orphan")
-    customers:       Mapped[list["Customer"]]         = relationship("Customer",         back_populates="business", cascade="all, delete-orphan")
-    orders:          Mapped[list["Order"]]            = relationship("Order",            back_populates="business", cascade="all, delete-orphan")
-    conversations:   Mapped[list["Conversation"]]     = relationship("Conversation",     back_populates="business", cascade="all, delete-orphan")
-    appointments:    Mapped[list["Appointment"]]      = relationship("Appointment",      back_populates="business", cascade="all, delete-orphan")
-    table_bookings:  Mapped[list["TableBooking"]]     = relationship("TableBooking",     back_populates="business", cascade="all, delete-orphan")
-    promotions:      Mapped[list["Promotion"]]        = relationship("Promotion",        back_populates="business", cascade="all, delete-orphan")
-    documents:       Mapped[list["CustomerDocument"]] = relationship("CustomerDocument", back_populates="business", cascade="all, delete-orphan")
-    password_resets: Mapped[list["PasswordReset"]]    = relationship("PasswordReset",    back_populates="business", cascade="all, delete-orphan")
-    audit_logs:      Mapped[list["AuditLog"]]         = relationship("AuditLog",         back_populates="business", cascade="all, delete-orphan")
-    coupons:         Mapped[list["Coupon"]]           = relationship("Coupon",           back_populates="business", cascade="all, delete-orphan")
-    complaints:      Mapped[list["Complaint"]]        = relationship("Complaint",        back_populates="business", cascade="all, delete-orphan")
+# ── Relationships ─────────────────────────────────────────────────────────
+    products:       Mapped[list["Product"]]          = relationship("Product",          back_populates="business", cascade="all, delete-orphan")
+    customers:      Mapped[list["Customer"]]         = relationship("Customer",         back_populates="business", cascade="all, delete-orphan")
+    orders:         Mapped[list["Order"]]            = relationship("Order",            back_populates="business", cascade="all, delete-orphan")
+    conversations:  Mapped[list["Conversation"]]     = relationship("Conversation",     back_populates="business", cascade="all, delete-orphan")
+    appointments:   Mapped[list["Appointment"]]      = relationship("Appointment",      back_populates="business", cascade="all, delete-orphan")
+    promotions:     Mapped[list["Promotion"]]        = relationship("Promotion",        back_populates="business", cascade="all, delete-orphan")
+    documents:      Mapped[list["CustomerDocument"]] = relationship("CustomerDocument", back_populates="business", cascade="all, delete-orphan")
+    password_resets: Mapped[list["PasswordReset"]]   = relationship("PasswordReset",   back_populates="business", cascade="all, delete-orphan")  # 👈 ADD THIS LINE
+    audit_logs: Mapped[list["AuditLog"]] = relationship(
+        "AuditLog", back_populates="business", cascade="all, delete-orphan"
+    )
+    coupons: Mapped[list["Coupon"]] = relationship("Coupon", back_populates="business", cascade="all, delete-orphan")

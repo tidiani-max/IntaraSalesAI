@@ -103,4 +103,3 @@ class Conversation(Base):
     messages:  Mapped[list["Message"]] = relationship("Message",   back_populates="conversation", order_by="Message.created_at")
     orders:    Mapped[list["Order"]]   = relationship("Order",     back_populates="conversation")
     documents: Mapped[list["CustomerDocument"]] = relationship("CustomerDocument", back_populates="conversation")
-    complaints: Mapped[list["Complaint"]] = relationship("Complaint", back_populates="conversation")

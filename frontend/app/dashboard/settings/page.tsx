@@ -1,20 +1,39 @@
 "use client";
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { authApi, subscriptionApi } from "@/lib/api";
 import { Business, BusinessType, SubscriptionInfo } from "@/types";
 import toast from "react-hot-toast";
+import {
+  Briefcase, Smile, TrendingUp, MessageCircle, CreditCard, Smartphone, Clock, Bot,
+  Gift, CheckCircle, XCircle, AlertTriangle, Loader2, RefreshCw, MapPin, Phone,
+  ShoppingBag, Shirt, Monitor, Utensils, Sofa, Car, Wrench, Banknote, Truck,
+  Handshake, Coffee, Package, Bus, Plane, Building2, Pill as PillIcon,
+  Stethoscope, GraduationCap, BookOpen, Globe, Calendar, FileText, Home, Trees,
+  Music, Camera, PartyPopper, Ticket, Scissors, Info, Megaphone, Shield,
+  QrCode, Unplug, Check, X, Save,
+  Search
+} from "lucide-react";
 
-
-
-
+// ── Color Palette ────────────────────────────────────────────────────────────
+const C = {
+  text: "#0F172A", muted: "#64748B", border: "#E2E8F0",
+  bg: "#F8FAFC", white: "#FFFFFF",
+  teal: "#0D9488", tealLight: "#F0FDFA", tealBorder: "#CCFBF1",
+  navy: "#1E293B", navyLight: "#F1F5F9", navyBorder: "#E2E8F0",
+  blue: "#3B82F6", blueLight: "#EFF6FF", blueBorder: "#BFDBFE",
+  purple: "#8B5CF6", purpleLight: "#F5F3FF", purpleBorder: "#DDD6FE",
+  red: "#DC2626", redLight: "#FEF2F2", redBorder: "#FECACA",
+  orange: "#D97706", orangeLight: "#FFFBEB", orangeBorder: "#FDE68A",
+  emerald: "#10B981", emeraldLight: "#ECFDF5", emeraldBorder: "#A7F3D0",
+};
 
 // ── Shared UI helpers ─────────────────────────────────────────────────────────
 const TONE_OPTIONS = [
-  { id: "professional",  emoji: "👔", title: "Formal",       desc: "Sopan dan profesional" },
-  { id: "friendly",      emoji: "😊", title: "Ramah",        desc: "Seperti teman" },
-  { id: "persuasive",    emoji: "💰", title: "Penjual",      desc: "Mendorong pembelian" },
-  { id: "bambara_mixed", emoji: "🇮🇩", title: "Gaya Indo",   desc: "Bahasa santai campur" },
+  { id: "professional",  icon: <Briefcase size={28} color={C.navy} />, title: "Formal",       desc: "Sopan dan profesional" },
+  { id: "friendly",      icon: <Smile size={28} color={C.teal} />,     title: "Ramah",        desc: "Seperti teman" },
+  { id: "persuasive",    icon: <TrendingUp size={28} color={C.orange} />, title: "Penjual",   desc: "Mendorong pembelian" },
+  { id: "bambara_mixed", icon: <MessageCircle size={28} color={C.blue} />,title: "Gaya Indo", desc: "Bahasa santai campur" },
 ];
 
 const appendText = (current: string, addition: string) => {
@@ -26,36 +45,36 @@ const appendText = (current: string, addition: string) => {
 function Card({ children }: { children: React.ReactNode }) {
   return (
     <div style={{
-      background: "white", borderRadius: 24, border: "1px solid #E5E7EB",
-      padding: 32, marginBottom: 24, boxShadow: "0 4px 10px rgba(0,0,0,0.03)",
+      background: C.white, borderRadius: 24, border: `1px solid ${C.border}`,
+      padding: 32, marginBottom: 24, boxShadow: "0 4px 24px rgba(0,0,0,0.02)",
     }}>
       {children}
     </div>
   );
 }
 
-function SectionTitle({ icon, title }: { icon: string; title: string }) {
+function SectionTitle({ icon, title }: { icon: ReactNode; title: string }) {
   return (
     <h2 style={{
-      fontFamily: "var(--font-head)", fontSize: 20, color: "#1B4332",
-      marginBottom: 24, display: "flex", alignItems: "center", gap: 10,
+      fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 22, color: C.text,
+      marginBottom: 24, display: "flex", alignItems: "center", gap: 12, fontWeight: 800
     }}>
-      <span>{icon}</span> {title}
+      {icon} {title}
     </h2>
   );
 }
 
-function Pill({ label, onClick }: { label: string; onClick: () => void }) {
+function Pill({ label, onClick }: { label: ReactNode; onClick: () => void }) {
   return (
     <div
       onClick={onClick}
       style={{
-        background: "#F3F4F6", border: "1px solid #E5E7EB", padding: "10px 16px",
-        borderRadius: 100, fontSize: 13, fontWeight: 600, color: "#4B5563",
-        cursor: "pointer", transition: "all 0.2s", display: "inline-block",
+        background: C.bg, border: `1px solid ${C.border}`, padding: "10px 16px",
+        borderRadius: 100, fontSize: 13, fontWeight: 700, color: C.text,
+        cursor: "pointer", transition: "all 0.2s", display: "inline-flex", alignItems: "center", gap: 6
       }}
-      onMouseEnter={e => { const el = e.currentTarget as HTMLDivElement; el.style.background = "#D4AF37"; el.style.color = "white"; }}
-      onMouseLeave={e => { const el = e.currentTarget as HTMLDivElement; el.style.background = "#F3F4F6"; el.style.color = "#4B5563"; }}
+      onMouseEnter={e => { const el = e.currentTarget as HTMLDivElement; el.style.background = C.tealLight; el.style.borderColor = C.tealBorder; el.style.color = C.teal; }}
+      onMouseLeave={e => { const el = e.currentTarget as HTMLDivElement; el.style.background = C.bg; el.style.borderColor = C.border; el.style.color = C.text; }}
     >
       {label}
     </div>
@@ -71,26 +90,26 @@ function Toggle({ checked, onChange, label, desc }: {
       style={{
         display: "flex", alignItems: "center", justifyContent: "space-between",
         padding: "16px 20px", borderRadius: 16,
-        background: checked ? "#F0FDF4" : "#F9FAFB",
-        border: `2px solid ${checked ? "#BBF7D0" : "#E5E7EB"}`,
+        background: checked ? C.tealLight : C.white,
+        border: `1px solid ${checked ? C.tealBorder : C.border}`,
         cursor: "pointer", transition: "all 0.2s",
       }}
     >
       <div>
-        <p style={{ fontWeight: 700, color: "#111827", fontSize: 14, margin: 0 }}>{label}</p>
-        {desc && <p style={{ fontSize: 12, color: "#6B7280", margin: "3px 0 0" }}>{desc}</p>}
+        <p style={{ fontWeight: 800, color: C.text, fontSize: 14, margin: 0 }}>{label}</p>
+        {desc && <p style={{ fontSize: 13, color: checked ? C.teal : C.muted, margin: "4px 0 0", fontWeight: 500 }}>{desc}</p>}
       </div>
       <div style={{
-        width: 44, height: 24, borderRadius: 100,
-        background: checked ? "#1B4332" : "#D1D5DB",
-        position: "relative", transition: "background 0.2s", flexShrink: 0,
+        width: 48, height: 26, borderRadius: 100,
+        background: checked ? C.teal : C.border,
+        position: "relative", transition: "background 0.3s ease", flexShrink: 0,
       }}>
         <div style={{
           position: "absolute", top: 3,
-          left: checked ? 23 : 3,
-          width: 18, height: 18, borderRadius: "50%",
-          background: "white", transition: "left 0.2s",
-          boxShadow: "0 1px 3px rgba(0,0,0,0.2)",
+          left: checked ? 25 : 3,
+          width: 20, height: 20, borderRadius: "50%",
+          background: C.white, transition: "left 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+          boxShadow: "0 2px 4px rgba(0,0,0,0.1)",
         }} />
       </div>
     </div>
@@ -113,55 +132,51 @@ function SubscriptionCard() {
   useEffect(() => {
     load();
     if (searchParams.get("payment") === "done") {
-      toast.success("✅ Pembayaran berhasil! Langganan Anda aktif.");
+      toast.success("Pembayaran berhasil! Langganan Anda aktif.");
       load();
     }
   }, [load, searchParams]);
 
-   const handlePay = async () => {
-  setPaying(true);
-  try {
-    const r = await subscriptionApi.createTransaction();
-    const { payment_url } = r.data;
-    if (!payment_url) {
-      toast.error("Tidak mendapat URL pembayaran. Coba lagi.");
-      return;
+  const handlePay = async () => {
+    setPaying(true);
+    try {
+      const r = await subscriptionApi.createTransaction();
+      const { payment_url } = r.data;
+      if (!payment_url) {
+        toast.error("Tidak mendapat URL pembayaran. Coba lagi.");
+        return;
+      }
+      window.location.href = payment_url;
+    } catch (e: any) {
+      toast.error(e?.response?.data?.detail || "Gagal membuat transaksi.");
+    } finally {
+      setPaying(false);
     }
-    window.location.href = payment_url;
-  } catch (e: any) {
-    toast.error(e?.response?.data?.detail || "Gagal membuat transaksi.");
-  } finally {
-    setPaying(false);
-  }
-};
+  };
 
   if (!info) return null;
 
-  const statusColor: Record<string, { bg: string; text: string; label: string }> = {
-    trial:    { bg: "#EEF2FF", text: "#1B2A6B", label: "🎁 TRIAL GRATIS" },
-    active:   { bg: "#DCFCE7", text: "#166534", label: "✅ AKTIF"         },
-    expired:  { bg: "#FEE2E2", text: "#991B1B", label: "❌ BERAKHIR"      },
-    suspended:{ bg: "#FEF3C7", text: "#92400E", label: "⚠️ DITANGGUHKAN"  },
+  const statusColor: Record<string, { bg: string; border: string; text: string; icon: ReactNode; label: string }> = {
+    trial:    { bg: C.blueLight, border: C.blueBorder, text: C.blue, icon: <Gift size={14} />, label: "TRIAL GRATIS" },
+    active:   { bg: C.emeraldLight, border: C.emeraldBorder, text: C.emerald, icon: <CheckCircle size={14} />, label: "AKTIF" },
+    expired:  { bg: C.redLight, border: C.redBorder, text: C.red, icon: <XCircle size={14} />, label: "BERAKHIR" },
+    suspended:{ bg: C.orangeLight, border: C.orangeBorder, text: C.orange, icon: <AlertTriangle size={14} />, label: "DITANGGUHKAN" },
   };
   const badge = statusColor[info.subscription_status] || statusColor.expired;
 
-  const expiryDate = info.subscription_status === "trial"
-    ? info.trial_ends_at
-    : info.subscription_expires_at;
-
-  const formattedDate = expiryDate
-    ? new Date(expiryDate).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
-    : null;
+  const expiryDate = info.subscription_status === "trial" ? info.trial_ends_at : info.subscription_expires_at;
+  const formattedDate = expiryDate ? new Date(expiryDate).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : null;
 
   return (
     <Card>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-        <SectionTitle icon="💳" title="Langganan" />
+        <SectionTitle icon={<CreditCard size={24} color={C.teal} />} title="Langganan" />
         <div style={{
-          background: badge.bg, color: badge.text,
-          padding: "6px 16px", borderRadius: 100, fontWeight: 800, fontSize: 12,
+          background: badge.bg, border: `1px solid ${badge.border}`, color: badge.text,
+          padding: "6px 14px", borderRadius: 100, fontWeight: 800, fontSize: 12,
+          display: "flex", alignItems: "center", gap: 6
         }}>
-          {badge.label}
+          {badge.icon} {badge.label}
         </div>
       </div>
 
@@ -170,61 +185,58 @@ function SubscriptionCard() {
         gap: 16, marginBottom: 24,
       }}>
         {/* Plan */}
-        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
-          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>PAKET</p>
-          <p style={{ fontSize: 18, fontWeight: 800, color: "#1B2A6B" }}>Bulanan</p>
-          <p style={{ fontSize: 13, color: "#6B7280", marginTop: 4 }}>Rp 350.000 / bulan</p>
+        <div style={{ background: C.bg, borderRadius: 16, padding: "20px", border: `1px solid ${C.border}` }}>
+          <p style={{ fontSize: 12, color: C.muted, fontWeight: 800, marginBottom: 4, letterSpacing: 0.5 }}>PAKET</p>
+          <p style={{ fontSize: 18, fontWeight: 800, color: C.text }}>Bulanan</p>
+          <p style={{ fontSize: 13, color: C.muted, marginTop: 4, fontWeight: 500 }}>Rp 350.000 / bulan</p>
         </div>
 
         {/* Status */}
-        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
-          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>STATUS</p>
+        <div style={{ background: C.bg, borderRadius: 16, padding: "20px", border: `1px solid ${C.border}` }}>
+          <p style={{ fontSize: 12, color: C.muted, fontWeight: 800, marginBottom: 4, letterSpacing: 0.5 }}>STATUS</p>
           <p style={{ fontSize: 18, fontWeight: 800, color: badge.text }}>
-            {info.subscription_status === "trial"    ? "Trial Gratis" :
-             info.subscription_status === "active"   ? "Aktif"        :
-             info.subscription_status === "expired"  ? "Berakhir"     : "Ditangguhkan"}
+            {info.subscription_status === "trial" ? "Trial Gratis" : info.subscription_status === "active" ? "Aktif" : info.subscription_status === "expired" ? "Berakhir" : "Ditangguhkan"}
           </p>
           {info.days_remaining !== null && !info.is_expired && (
-            <p style={{ fontSize: 13, color: "#6B7280", marginTop: 4 }}>{info.days_remaining} hari tersisa</p>
+            <p style={{ fontSize: 13, color: C.muted, marginTop: 4, fontWeight: 500 }}>{info.days_remaining} hari tersisa</p>
           )}
         </div>
 
         {/* Expiry */}
-        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
-          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>
+        <div style={{ background: C.bg, borderRadius: 16, padding: "20px", border: `1px solid ${C.border}` }}>
+          <p style={{ fontSize: 12, color: C.muted, fontWeight: 800, marginBottom: 4, letterSpacing: 0.5 }}>
             {info.subscription_status === "trial" ? "TRIAL BERAKHIR" : "LANGGANAN BERAKHIR"}
           </p>
-          <p style={{ fontSize: 16, fontWeight: 800, color: "#1B2A6B" }}>{formattedDate || "—"}</p>
+          <p style={{ fontSize: 16, fontWeight: 800, color: C.text }}>{formattedDate || "—"}</p>
         </div>
 
         {/* WhatsApp status */}
-        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
-          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>WHATSAPP AI</p>
-          <p style={{ fontSize: 16, fontWeight: 800, color: info.whatsapp_connected ? "#166534" : "#991B1B" }}>
-            {info.whatsapp_connected ? "✅ Aktif" : "❌ Tidak Aktif"}
-          </p>
-          {info.is_expired && (
-            <p style={{ fontSize: 11, color: "#991B1B", marginTop: 4 }}>Diputus karena berakhir</p>
-          )}
+        <div style={{ background: C.bg, borderRadius: 16, padding: "20px", border: `1px solid ${C.border}` }}>
+          <p style={{ fontSize: 12, color: C.muted, fontWeight: 800, marginBottom: 4, letterSpacing: 0.5 }}>WHATSAPP AI</p>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, color: info.whatsapp_connected ? C.emerald : C.red }}>
+            {info.whatsapp_connected ? <CheckCircle size={18} /> : <XCircle size={18} />}
+            <p style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>{info.whatsapp_connected ? "Aktif" : "Tidak Aktif"}</p>
+          </div>
+          {info.is_expired && <p style={{ fontSize: 12, color: C.red, marginTop: 4, fontWeight: 500 }}>Diputus karena berakhir</p>}
         </div>
       </div>
 
       {/* What's included */}
       <div style={{
-        background: "#F0FDF4", borderRadius: 16, padding: "16px 20px",
-        marginBottom: 24, border: "1px solid #BBF7D0",
+        background: C.tealLight, borderRadius: 16, padding: "20px",
+        marginBottom: 24, border: `1px solid ${C.tealBorder}`,
       }}>
-        <p style={{ fontWeight: 800, color: "#1B4332", marginBottom: 12, fontSize: 14 }}>✨ Yang Anda dapatkan:</p>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 16px" }}>
+        <p style={{ fontWeight: 800, color: C.teal, marginBottom: 16, fontSize: 14, display: "flex", alignItems: "center", gap: 8 }}><Info size={16} /> Yang Anda dapatkan:</p>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px 16px" }}>
           {[
-            "🤖 AI membalas WhatsApp 24/7",
-            "📦 Manajemen pesanan otomatis",
-            "💬 Percakapan tak terbatas",
-            "📊 Laporan & analitik",
-            "🛍️ Katalog produk tak terbatas",
-            "📢 Kirim promosi massal",
+            { icon: <Bot size={16} />, text: "AI membalas WhatsApp 24/7" },
+            { icon: <ShoppingBag size={16} />, text: "Manajemen pesanan otomatis" },
+            { icon: <MessageCircle size={16} />, text: "Percakapan tak terbatas" },
+            { icon: <TrendingUp size={16} />, text: "Laporan & analitik" },
+            { icon: <Package size={16} />, text: "Katalog produk tak terbatas" },
+            { icon: <Megaphone size={16} />, text: "Kirim promosi massal" },
           ].map((f, i) => (
-            <p key={i} style={{ fontSize: 13, color: "#1B4332", fontWeight: 600, margin: 0 }}>{f}</p>
+            <p key={i} style={{ fontSize: 13, color: C.teal, fontWeight: 700, margin: 0, display: "flex", alignItems: "center", gap: 8 }}>{f.icon} {f.text}</p>
           ))}
         </div>
       </div>
@@ -232,32 +244,24 @@ function SubscriptionCard() {
       {/* CTA */}
       {info.is_expired ? (
         <button onClick={handlePay} disabled={paying} style={{
-          width: "100%", background: "linear-gradient(135deg, #991B1B, #B91C1C)",
-          color: "white", border: "none", borderRadius: 100,
-          padding: "18px 0", fontWeight: 900, fontSize: 17,
-          cursor: paying ? "not-allowed" : "pointer",
-          boxShadow: "0 8px 20px rgba(153,27,27,0.3)", opacity: paying ? 0.7 : 1,
+          width: "100%", background: C.red, color: C.white, border: "none", borderRadius: 100,
+          padding: "16px 0", fontWeight: 800, fontSize: 16, cursor: paying ? "not-allowed" : "pointer",
+          boxShadow: "0 4px 14px rgba(220,38,38,0.3)", opacity: paying ? 0.7 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8
         }}>
-          {paying ? "⏳ Memuat Pembayaran…" : "💳 Aktifkan Kembali — Rp 350.000"}
+          {paying ? <><Loader2 size={18} className="animate-spin" /> Memuat Pembayaran…</> : <><CreditCard size={18} /> Aktifkan Kembali — Rp 350.000</>}
         </button>
       ) : (
         <button onClick={handlePay} disabled={paying} style={{
-          width: "100%", background: "linear-gradient(135deg, #1B2A6B, #2A9D8F)",
-          color: "white", border: "none", borderRadius: 100,
-          padding: "18px 0", fontWeight: 900, fontSize: 17,
-          cursor: paying ? "not-allowed" : "pointer",
-          boxShadow: "0 8px 20px rgba(27,42,107,0.3)", opacity: paying ? 0.7 : 1,
+          width: "100%", background: C.navy, color: C.white, border: "none", borderRadius: 100,
+          padding: "16px 0", fontWeight: 800, fontSize: 16, cursor: paying ? "not-allowed" : "pointer",
+          boxShadow: "0 4px 14px rgba(30,41,59,0.3)", opacity: paying ? 0.7 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8
         }}>
-          {paying
-            ? "⏳ Memuat Pembayaran…"
-            : info.subscription_status === "active"
-              ? "🔄 Perpanjang Sekarang — Rp 350.000"
-              : "💳 Berlangganan Sekarang — Rp 350.000"}
+          {paying ? <><Loader2 size={18} className="animate-spin" /> Memuat Pembayaran…</> : info.subscription_status === "active" ? <><RefreshCw size={18} /> Perpanjang Sekarang — Rp 350.000</> : <><CreditCard size={18} /> Berlangganan Sekarang — Rp 350.000</>}
         </button>
       )}
 
-      <p style={{ fontSize: 12, color: "#6B7280", textAlign: "center", marginTop: 12 }}>
-        Pembayaran aman via Payment Bridge • Transfer Bank, GoPay, OVO, Kartu Kredit, dll.
+      <p style={{ fontSize: 12, color: C.muted, textAlign: "center", marginTop: 16, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontWeight: 500 }}>
+        <Shield size={14} /> Pembayaran aman via Payment Bridge • Transfer Bank, e-Wallet, Kartu Kredit
       </p>
     </Card>
   );
@@ -298,7 +302,7 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
           const data = JSON.parse(event.data);
           if (data.qrcode?.base64 || data.base64) { setQrCode(data.qrcode?.base64 || data.base64); setPhase("qr"); return; }
           if (data.state === "connecting") { setPhase("connecting"); return; }
-          if (data.state === "open") { setPhase("connected"); setQrCode(null); toast.success("✅ WhatsApp berhasil terhubung!"); onReload(); closeWs(); return; }
+          if (data.state === "open") { setPhase("connected"); setQrCode(null); toast.success("WhatsApp berhasil terhubung!"); onReload(); closeWs(); return; }
           if (data.error) { closeWs(); setPhase("error"); setErrorMsg(data.error); }
         } catch {}
       };
@@ -321,80 +325,82 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
   const handleCancel = () => { closeWs(); setPhase("idle"); setQrCode(null); };
 
   const statusBadge = phase === "connected"
-    ? { bg: "#DCFCE7", color: "#166534", label: "✅ AKTIF" }
-    : { bg: "#FEE2E2", color: "#991B1B", label: "○ BERHENTI" };
+    ? { bg: C.emeraldLight, color: C.emerald, border: C.emeraldBorder, icon: <CheckCircle size={14} />, label: "AKTIF" }
+    : { bg: C.redLight, color: C.red, border: C.redBorder, icon: <Unplug size={14} />, label: "BERHENTI" };
 
   return (
     <Card>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-        <SectionTitle icon="📱" title="Koneksi WhatsApp" />
-        <div style={{ background: statusBadge.bg, color: statusBadge.color, padding: "6px 16px", borderRadius: 100, fontWeight: 800, fontSize: 12 }}>
-          {statusBadge.label}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+        <SectionTitle icon={<Smartphone size={24} color={C.teal} />} title="Koneksi WhatsApp" />
+        <div style={{ background: statusBadge.bg, color: statusBadge.color, border: `1px solid ${statusBadge.border}`, padding: "6px 14px", borderRadius: 100, fontWeight: 800, fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>
+          {statusBadge.icon} {statusBadge.label}
         </div>
       </div>
 
       {phase === "idle" && (
-        <div style={{ background: "#F9FAFB", padding: 28, borderRadius: 18, textAlign: "center" }}>
-          <div style={{ fontSize: 48, marginBottom: 14 }}>📱</div>
-          <p style={{ fontWeight: 700, color: "#1B4332", marginBottom: 6 }}>Hubungkan WhatsApp Anda untuk menerima pesan</p>
-          <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 20 }}>Setelah terhubung, asisten akan otomatis membalas pelanggan Anda.</p>
-          <button onClick={handleConnect} style={{ background: "#25D366", color: "white", padding: "16px 32px", borderRadius: 100, border: "none", fontWeight: 900, cursor: "pointer", fontSize: 16 }}>
-            📲 Hubungkan WhatsApp Saya
+        <div style={{ background: C.bg, padding: 32, borderRadius: 20, textAlign: "center", border: `1px solid ${C.border}` }}>
+          <Smartphone size={48} color={C.muted} style={{ margin: "0 auto 16px", display: "block" }} />
+          <p style={{ fontWeight: 800, color: C.text, marginBottom: 8, fontSize: 16 }}>Hubungkan WhatsApp Anda untuk menerima pesan</p>
+          <p style={{ fontSize: 14, color: C.muted, marginBottom: 24, fontWeight: 500 }}>Setelah terhubung, asisten akan otomatis membalas pelanggan Anda.</p>
+          <button onClick={handleConnect} style={{ background: C.teal, color: C.white, padding: "14px 32px", borderRadius: 100, border: "none", fontWeight: 800, cursor: "pointer", fontSize: 15, display: "inline-flex", alignItems: "center", gap: 8, boxShadow: "0 4px 14px rgba(13,148,136,0.3)" }}>
+            <QrCode size={18} /> Hubungkan WhatsApp Saya
           </button>
         </div>
       )}
       {phase === "loading" && (
-        <div style={{ background: "#F9FAFB", padding: 28, borderRadius: 18, textAlign: "center" }}>
-          <div style={{ fontSize: 40, marginBottom: 14 }}>⚙️</div>
-          <p style={{ fontWeight: 700, color: "#1B4332" }}>Menyiapkan instansi Anda…</p>
+        <div style={{ background: C.bg, padding: 32, borderRadius: 20, textAlign: "center", border: `1px solid ${C.border}` }}>
+          <Loader2 size={40} className="animate-spin" color={C.teal} style={{ marginBottom: 16 }} />
+          <p style={{ fontWeight: 800, color: C.text }}>Menyiapkan instansi Anda…</p>
         </div>
       )}
       {phase === "qr" && (
-        <div style={{ background: "#F9FAFB", padding: 28, borderRadius: 18, textAlign: "center" }}>
+        <div style={{ background: C.bg, padding: 32, borderRadius: 20, textAlign: "center", border: `1px solid ${C.border}` }}>
           {qrCode ? (
             <>
-              <img src={qrCode} alt="QR WhatsApp" style={{ width: 210, border: "8px solid white", borderRadius: 14, boxShadow: "0 4px 20px rgba(0,0,0,0.1)" }} />
-              <p style={{ marginTop: 14, fontWeight: 800, color: "#1B4332" }}>Scan dengan WhatsApp Anda</p>
-              <p style={{ fontSize: 13, color: "#6B7280", marginTop: 6, maxWidth: 320, margin: "8px auto 0" }}>
+              <div style={{ display: "inline-block", background: C.white, padding: 12, borderRadius: 16, boxShadow: "0 4px 24px rgba(0,0,0,0.06)", border: `1px solid ${C.border}` }}>
+                <img src={qrCode} alt="QR WhatsApp" style={{ width: 220, borderRadius: 8, display: "block" }} />
+              </div>
+              <p style={{ marginTop: 20, fontWeight: 800, color: C.text, fontSize: 16 }}>Scan dengan WhatsApp Anda</p>
+              <p style={{ fontSize: 14, color: C.muted, marginTop: 8, maxWidth: 360, margin: "8px auto 0", fontWeight: 500 }}>
                 Buka WhatsApp → 3 titik → "Perangkat Tertaut" → "Tautkan Perangkat"
               </p>
-              <button onClick={handleCancel} style={{ color: "#6B7280", background: "none", border: "none", marginTop: 14, cursor: "pointer", fontSize: 13 }}>Batal</button>
+              <button onClick={handleCancel} style={{ color: C.muted, background: C.white, border: `1px solid ${C.border}`, borderRadius: 100, padding: "8px 24px", marginTop: 20, cursor: "pointer", fontSize: 13, fontWeight: 700 }}>Batal</button>
             </>
           ) : (
             <>
-              <div style={{ fontSize: 40, marginBottom: 14 }}>⏳</div>
-              <p style={{ fontWeight: 700, color: "#1B4332" }}>Menunggu kode QR…</p>
-              <button onClick={handleCancel} style={{ color: "#6B7280", background: "none", border: "none", marginTop: 14, cursor: "pointer", fontSize: 13 }}>Batal</button>
+              <Loader2 size={40} className="animate-spin" color={C.teal} style={{ marginBottom: 16 }} />
+              <p style={{ fontWeight: 800, color: C.text }}>Menunggu kode QR…</p>
+              <button onClick={handleCancel} style={{ color: C.muted, background: C.white, border: `1px solid ${C.border}`, borderRadius: 100, padding: "8px 24px", marginTop: 20, cursor: "pointer", fontSize: 13, fontWeight: 700 }}>Batal</button>
             </>
           )}
         </div>
       )}
       {phase === "connecting" && (
-        <div style={{ background: "#FFFBEB", padding: 28, borderRadius: 18, textAlign: "center", border: "1px solid #FCD34D" }}>
-          <div style={{ fontSize: 40, marginBottom: 14 }}>🔄</div>
-          <p style={{ fontWeight: 700, color: "#92400E" }}>Sedang menghubungkan…</p>
-          <p style={{ fontSize: 13, color: "#78350F", marginTop: 6 }}>Jangan tutup halaman ini.</p>
+        <div style={{ background: C.orangeLight, padding: 32, borderRadius: 20, textAlign: "center", border: `1px solid ${C.orangeBorder}` }}>
+          <RefreshCw size={40} className="animate-spin" color={C.orange} style={{ marginBottom: 16 }} />
+          <p style={{ fontWeight: 800, color: C.orange }}>Sedang menghubungkan…</p>
+          <p style={{ fontSize: 14, color: C.orange, marginTop: 8, opacity: 0.8, fontWeight: 500 }}>Jangan tutup halaman ini.</p>
         </div>
       )}
       {phase === "connected" && (
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 20, background: "#F0FDF4", borderRadius: 14, border: "1px solid #BBF7D0", flexWrap: "wrap", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 24, background: C.emeraldLight, borderRadius: 20, border: `1px solid ${C.emeraldBorder}`, flexWrap: "wrap", gap: 16 }}>
           <div>
-            <p style={{ fontWeight: 800, color: "#065F46", marginBottom: 4 }}>✅ Asisten membalas di WhatsApp Anda</p>
-            {business.whatsapp_business_phone && <p style={{ fontSize: 13, color: "#059669" }}>📞 {business.whatsapp_business_phone}</p>}
+            <p style={{ fontWeight: 800, color: C.emerald, marginBottom: 8, fontSize: 15, display: "flex", alignItems: "center", gap: 8 }}><CheckCircle size={18} /> Asisten membalas di WhatsApp Anda</p>
+            {business.whatsapp_business_phone && <p style={{ fontSize: 14, color: C.emerald, fontWeight: 600, display: "flex", alignItems: "center", gap: 8 }}><Phone size={14} /> {business.whatsapp_business_phone}</p>}
           </div>
           <button onClick={handleDisconnect} disabled={disconnecting}
-            style={{ background: "#FEE2E2", color: "#991B1B", border: "1px solid #FCA5A5", padding: "10px 20px", borderRadius: 100, fontWeight: 700, cursor: disconnecting ? "not-allowed" : "pointer", fontSize: 13, opacity: disconnecting ? 0.6 : 1 }}>
-            {disconnecting ? "Memutuskan…" : "🔌 Putuskan"}
+            style={{ background: C.white, color: C.red, border: `1px solid ${C.redBorder}`, padding: "12px 24px", borderRadius: 100, fontWeight: 800, cursor: disconnecting ? "not-allowed" : "pointer", fontSize: 14, opacity: disconnecting ? 0.6 : 1, display: "flex", alignItems: "center", gap: 8 }}>
+            {disconnecting ? <><Loader2 size={16} className="animate-spin" /> Memutuskan…</> : <><Unplug size={16} /> Putuskan Koneksi</>}
           </button>
         </div>
       )}
       {phase === "error" && (
-        <div style={{ background: "#FEF2F2", padding: 24, borderRadius: 18, textAlign: "center", border: "1px solid #FCA5A5" }}>
-          <div style={{ fontSize: 36, marginBottom: 10 }}>❌</div>
-          <p style={{ fontWeight: 700, color: "#991B1B", marginBottom: 6 }}>Koneksi gagal</p>
-          <p style={{ fontSize: 13, color: "#7F1D1D", marginBottom: 16 }}>{errorMsg}</p>
-          <button onClick={handleConnect} style={{ background: "#25D366", color: "white", padding: "12px 28px", borderRadius: 100, border: "none", fontWeight: 800, cursor: "pointer" }}>
-            🔄 Coba Lagi
+        <div style={{ background: C.redLight, padding: 32, borderRadius: 20, textAlign: "center", border: `1px solid ${C.redBorder}` }}>
+          <AlertTriangle size={40} color={C.red} style={{ marginBottom: 16 }} />
+          <p style={{ fontWeight: 800, color: C.red, marginBottom: 8, fontSize: 16 }}>Koneksi gagal</p>
+          <p style={{ fontSize: 14, color: C.red, marginBottom: 24, fontWeight: 500 }}>{errorMsg}</p>
+          <button onClick={handleConnect} style={{ background: C.white, color: C.red, border: `1px solid ${C.redBorder}`, padding: "12px 32px", borderRadius: 100, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <RefreshCw size={16} /> Coba Lagi
           </button>
         </div>
       )}
@@ -415,7 +421,7 @@ function RemindersCard({ business, onSaved }: { business: Business; onSaved: () 
   const save = async (updates: Record<string, boolean>) => {
     try {
       await authApi.updateSettings(updates);
-      toast.success("✅ Pengaturan pengingat disimpan");
+      toast.success("Pengaturan pengingat disimpan");
       onSaved();
     } catch {
       toast.error("Gagal menyimpan pengaturan pengingat");
@@ -424,8 +430,8 @@ function RemindersCard({ business, onSaved }: { business: Business; onSaved: () 
 
   return (
     <Card>
-      <SectionTitle icon="⏰" title="Pengingat Janji Temu" />
-      <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 16 }}>
+      <SectionTitle icon={<Clock size={24} color={C.teal} />} title="Pengingat Janji Temu" />
+      <p style={{ fontSize: 14, color: C.muted, marginBottom: 20, fontWeight: 500 }}>
         Kirim pengingat WhatsApp otomatis ke pelanggan sebelum janji temu mereka.
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -433,10 +439,10 @@ function RemindersCard({ business, onSaved }: { business: Business; onSaved: () 
           checked={enabled}
           onChange={(v) => { setEnabled(v); save({ reminders_enabled: v }); }}
           label="Aktifkan Pengingat Otomatis"
-          desc={enabled ? "✅ Sistem akan mengirim pengingat." : "Pengingat dimatikan."}
+          desc={enabled ? "Sistem akan mengirim pengingat." : "Pengingat dimatikan."}
         />
         {enabled && (
-          <>
+          <div style={{ paddingLeft: 20, borderLeft: `2px solid ${C.border}`, marginLeft: 20, display: "flex", flexDirection: "column", gap: 12, marginTop: 8 }}>
             <Toggle
               checked={r24}
               onChange={(v) => { setR24(v); save({ reminder_24h_enabled: v }); }}
@@ -449,55 +455,9 @@ function RemindersCard({ business, onSaved }: { business: Business; onSaved: () 
               label="1 Jam Sebelum"
               desc="Kirim pengingat ±1 jam sebelum janji temu."
             />
-          </>
+          </div>
         )}
       </div>
-    </Card>
-  );
-}
-
-const PAYMENT_CHOICE_BUSINESS_TYPES = new Set([
-  "service_information", "transport", "health", "education", "travel_packages",
-]);
-
-function PaymentInChatCard({ business, onSaved }: { business: Business; onSaved: () => void }) {
-  const [enabled, setEnabled] = useState(business.booking_payment_in_chat ?? false);
-  const [saving, setSaving]   = useState(false);
-
-  const save = async (v: boolean) => {
-    setEnabled(v);
-    setSaving(true);
-    try {
-      await authApi.updateSettings({ payment_in_chat_override: v });
-      toast.success(v ? "✅ Pembayaran via chat diaktifkan" : "Pembayaran via chat dimatikan");
-      onSaved();
-    } catch {
-      setEnabled(!v); // revert on failure
-      toast.error("Gagal menyimpan pengaturan pembayaran");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Card>
-      <SectionTitle icon="💳" title="Pembayaran via Chat" />
-      <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 16 }}>
-        Saat aktif, AI akan meminta dan menerima bukti pembayaran langsung di WhatsApp.
-        Saat nonaktif, pembayaran diselesaikan di luar chat (mis. saat bertemu langsung).
-      </p>
-      <Toggle
-        checked={enabled}
-        onChange={save}
-        label="Terima Pembayaran via WhatsApp"
-        desc={
-          saving
-            ? "Menyimpan…"
-            : enabled
-              ? "✅ AI akan meminta bukti transfer di chat."
-              : "Pembayaran tidak diminta di chat."
-        }
-      />
     </Card>
   );
 }
@@ -505,16 +465,16 @@ function PaymentInChatCard({ business, onSaved }: { business: Business; onSaved:
 // ── Type config ───────────────────────────────────────────────────────────────
 interface TypeConfig {
   descLabel:    string;
-  descPills:    { l: string; v: string }[];
-  faqPills:     { l: string; v: string }[];
-  paymentPills: { l: string; v: string }[];
+  descPills:    { l: ReactNode; v: string }[];
+  faqPills:     { l: ReactNode; v: string }[];
+  paymentPills: { l: ReactNode; v: string }[];
   showPayment:  boolean;
   catalogLabel: string;
   showCod:      boolean;
   extraSections?: {
     label: string;
     key: keyof typeof TRAVEL_FORM_DEFAULTS;
-    pills: { l: string; v: string }[];
+    pills: { l: ReactNode; v: string }[];
     placeholder: string;
   }[];
 }
@@ -527,68 +487,66 @@ const TRAVEL_FORM_DEFAULTS = {
 
 function getTypeConfig(type: BusinessType): TypeConfig {
   const commonFaq = [
-    { l: "⏰ Jam Operasional", v: "Kami buka pukul 09.00 hingga 20.00." },
-    { l: "📍 Lokasi",          v: "Kami berlokasi di kantor kami." },
-    { l: "📞 Panggilan Balik", v: "Anda bisa menghubungi kami untuk info lebih lanjut." },
+    { l: <><Clock size={14}/> Jam Operasional</>, v: "Kami buka pukul 09.00 hingga 20.00." },
+    { l: <><MapPin size={14}/> Lokasi</>,          v: "Kami berlokasi di kantor kami." },
+    { l: <><Phone size={14}/> Panggilan Balik</>,  v: "Anda bisa menghubungi kami untuk info lebih lanjut." },
   ];
   const commonPayment = [
-    { l: "🟠 OVO",           v: "OVO: (Nomor Anda di sini)" },
-    { l: "🟢 GoPay",         v: "GOPAY: (Nomor Anda di sini)" },
-    { l: "🏦 Transfer Bank", v: "TRANSFER BANK: (Nomor rekening Anda di sini)" },
+    { l: <><Smartphone size={14}/> OVO</>,           v: "OVO: (Nomor Anda di sini)" },
+    { l: <><Smartphone size={14}/> GoPay</>,         v: "GOPAY: (Nomor Anda di sini)" },
+    { l: <><Building2 size={14}/> Transfer Bank</>,  v: "TRANSFER BANK: (Nomor rekening Anda di sini)" },
   ];
 
   switch (type) {
     case "travel_packages":
       return {
-        descLabel: "2. Ceritakan tentang biro perjalanan Anda ✈️",
+        descLabel: "2. Ceritakan tentang biro perjalanan Anda",
         descPills: [
-          { l: "✈️ Biro Umrah",          v: "Kami adalah biro perjalanan umrah resmi terdaftar Kemenag." },
-          { l: "🕌 Biro Haji Plus",       v: "Kami menyelenggarakan perjalanan haji plus dan haji khusus." },
-          { l: "🌍 Paket Wisata Religi",  v: "Kami menawarkan wisata religi ke Tanah Suci dan destinasi lainnya." },
-          { l: "🏆 Pengalaman 10+ Tahun", v: "Berpengalaman lebih dari 10 tahun melayani jamaah ke Tanah Suci." },
+          { l: <><Plane size={14}/> Biro Umrah</>,          v: "Kami adalah biro perjalanan umrah resmi terdaftar Kemenag." },
+          { l: <><Globe size={14}/> Biro Haji Plus</>,      v: "Kami menyelenggarakan perjalanan haji plus dan haji khusus." },
+          { l: <><MapPin size={14}/> Paket Wisata Religi</>,v: "Kami menawarkan wisata religi ke Tanah Suci dan destinasi lainnya." },
+          { l: <><Check size={14}/> Pengalaman 10+ Tahun</>,v: "Berpengalaman lebih dari 10 tahun melayani jamaah ke Tanah Suci." },
         ],
         faqPills: [
-          { l: "🪪 Izin Kemenag",     v: "Kami terdaftar resmi di Kementerian Agama RI." },
-          { l: "✈️ Maskapai",         v: "Kami menggunakan Garuda Indonesia / Saudi Airlines." },
-          { l: "🏨 Hotel Bintang 5",  v: "Menginap di hotel bintang 5 dekat Masjidil Haram dan Nabawi." },
-          { l: "👨‍👩‍👧 Kuota Terbatas",  v: "Pendaftaran terbatas, segera konfirmasi tempat Anda." },
-          { l: "🩺 Meningitis",       v: "Vaksin meningitis wajib sebelum keberangkatan." },
-          { l: "📅 Keberangkatan",    v: "Keberangkatan tersedia setiap bulan. Hubungi kami untuk jadwal terkini." },
+          { l: <><Shield size={14}/> Izin Kemenag</>,       v: "Kami terdaftar resmi di Kementerian Agama RI." },
+          { l: <><Plane size={14}/> Maskapai</>,            v: "Kami menggunakan Garuda Indonesia / Saudi Airlines." },
+          { l: <><Home size={14}/> Hotel Bintang 5</>,      v: "Menginap di hotel bintang 5 dekat Masjidil Haram dan Nabawi." },
+          { l: <><CheckCircle size={14}/> Kuota Terbatas</>,v: "Pendaftaran terbatas, segera konfirmasi tempat Anda." },
+          { l: <><PillIcon size={14}/> Meningitis</>,       v: "Vaksin meningitis wajib sebelum keberangkatan." },
+          { l: <><Calendar size={14}/> Keberangkatan</>,    v: "Keberangkatan tersedia setiap bulan. Hubungi kami untuk jadwal terkini." },
           ...commonFaq,
         ],
         paymentPills: [
-          { l: "🏦 Transfer BCA",       v: "TRANSFER: BCA No. (rekening Anda) a.n. (nama perusahaan)" },
-          { l: "🏦 Transfer Mandiri",   v: "TRANSFER: Mandiri No. (rekening Anda) a.n. (nama perusahaan)" },
-          { l: "🏦 Transfer BRI",       v: "TRANSFER: BRI No. (rekening Anda) a.n. (nama perusahaan)" },
-          { l: "💰 DP 25%",             v: "DP awal: 25% dari harga paket untuk konfirmasi tempat." },
-          { l: "📅 Cicilan 3x",         v: "Pembayaran bisa dicicil 3x hingga sebelum keberangkatan." },
+          { l: <><Building2 size={14}/> Transfer BCA</>,     v: "TRANSFER: BCA No. (rekening Anda) a.n. (nama perusahaan)" },
+          { l: <><Building2 size={14}/> Transfer Mandiri</>, v: "TRANSFER: Mandiri No. (rekening Anda) a.n. (nama perusahaan)" },
+          { l: <><Building2 size={14}/> Transfer BRI</>,     v: "TRANSFER: BRI No. (rekening Anda) a.n. (nama perusahaan)" },
+          { l: <><CreditCard size={14}/> DP 25%</>,          v: "DP awal: 25% dari harga paket untuk konfirmasi tempat." },
+          { l: <><Calendar size={14}/> Cicilan 3x</>,        v: "Pembayaran bisa dicicil 3x hingga sebelum keberangkatan." },
         ],
-        showPayment: false,
-        catalogLabel: "paket perjalanan",
-        showCod: false,
+        showPayment: false, catalogLabel: "paket perjalanan", showCod: false,
         extraSections: [
           {
-            label: "5. Dokumen apa saja yang dibutuhkan calon jamaah? 📎",
+            label: "5. Dokumen apa saja yang dibutuhkan calon jamaah?",
             key: "document_checklist",
             pills: [
-              { l: "🛂 Paspor",           v: "• Paspor (berlaku min. 6 bulan dari keberangkatan, min. 3 halaman kosong)" },
-              { l: "🪪 KTP",              v: "• KTP asli (fotokopi juga diperlukan)" },
-              { l: "🏥 BPJS",             v: "• Kartu BPJS Kesehatan aktif" },
-              { l: "👨‍👩‍👧 Kartu Keluarga",   v: "• Kartu Keluarga (fotokopi)" },
-              { l: "💉 Vaksin Meningitis", v: "• Sertifikat vaksin meningitis dari klinik resmi" },
-              { l: "📸 Foto",             v: "• Foto 3x4 latar putih (6 lembar), 4x6 latar merah (6 lembar)" },
-              { l: "📋 Buku Nikah",       v: "• Buku nikah / akta lahir untuk jamaah non-mahram wanita" },
+              { l: <><FileText size={14}/> Paspor</>,           v: "• Paspor (berlaku min. 6 bulan dari keberangkatan, min. 3 halaman kosong)" },
+              { l: <><CreditCard size={14}/> KTP</>,            v: "• KTP asli (fotokopi juga diperlukan)" },
+              { l: <><Shield size={14}/> BPJS</>,               v: "• Kartu BPJS Kesehatan aktif" },
+              { l: <><FileText size={14}/> Kartu Keluarga</>,   v: "• Kartu Keluarga (fotokopi)" },
+              { l: <><PillIcon size={14}/> Vaksin Meningitis</>,v: "• Sertifikat vaksin meningitis dari klinik resmi" },
+              { l: <><Camera size={14}/> Foto</>,               v: "• Foto 3x4 latar putih (6 lembar), 4x6 latar merah (6 lembar)" },
+              { l: <><BookOpen size={14}/> Buku Nikah</>,       v: "• Buku nikah / akta lahir untuk jamaah non-mahram wanita" },
             ],
             placeholder: "Daftarkan semua dokumen yang wajib disiapkan calon jamaah…",
           },
           {
-            label: "6. Panduan DP dan pembayaran untuk jamaah 💰",
+            label: "6. Panduan DP dan pembayaran untuk jamaah",
             key: "dp_instructions",
             pills: [
-              { l: "💰 DP Konfirmasi Tempat",  v: "DP Rp5.000.000 untuk konfirmasi tempat. Kirim bukti transfer ke WhatsApp ini." },
-              { l: "📅 Pelunasan 1 Bulan",     v: "Pelunasan paling lambat 1 bulan sebelum keberangkatan." },
-              { l: "❌ DP Tidak Dikembalikan", v: "Uang muka tidak dapat dikembalikan jika pembatalan dari jamaah." },
-              { l: "🔄 Pindah Jadwal",         v: "Pindah jadwal diperbolehkan maksimal 1 kali tanpa biaya tambahan." },
+              { l: <><Banknote size={14}/> DP Konfirmasi Tempat</>,  v: "DP Rp5.000.000 untuk konfirmasi tempat. Kirim bukti transfer ke WhatsApp ini." },
+              { l: <><Calendar size={14}/> Pelunasan 1 Bulan</>,     v: "Pelunasan paling lambat 1 bulan sebelum keberangkatan." },
+              { l: <><XCircle size={14}/> DP Tidak Dikembalikan</>,  v: "Uang muka tidak dapat dikembalikan jika pembatalan dari jamaah." },
+              { l: <><RefreshCw size={14}/> Pindah Jadwal</>,        v: "Pindah jadwal diperbolehkan maksimal 1 kali tanpa biaya tambahan." },
             ],
             placeholder: "Jelaskan ketentuan DP, cicilan, dan pelunasan…",
           },
@@ -597,133 +555,129 @@ function getTypeConfig(type: BusinessType): TypeConfig {
 
     case "products_seller":
       return {
-        descLabel: "2. Apa yang Anda jual? 🛍️",
+        descLabel: "2. Apa yang Anda jual?",
         descPills: [
-          { l: "👗 Pakaian/Sepatu",   v: "Saya menjual pakaian dan sepatu trendi." },
-          { l: "📱 Ponsel",           v: "Saya menjual ponsel dan aksesori." },
-          { l: "🍱 Makanan",          v: "Saya menjual makanan siap saji." },
-          { l: "💄 Kecantikan",       v: "Saya menjual produk kosmetik dan parfum." },
-          { l: "🪑 Furnitur/Rumah",   v: "Saya menjual perlengkapan dan dekorasi rumah." },
-          { l: "🚗 Suku Cadang",      v: "Saya menjual suku cadang dan aksesori kendaraan." },
+          { l: <><Shirt size={14}/> Pakaian/Sepatu</>,   v: "Saya menjual pakaian dan sepatu trendi." },
+          { l: <><Smartphone size={14}/> Ponsel</>,      v: "Saya menjual ponsel dan aksesori." },
+          { l: <><Package size={14}/> Makanan</>,        v: "Saya menjual makanan ringan." },
+          { l: <><Scissors size={14}/> Kecantikan</>,    v: "Saya menjual produk kosmetik dan parfum." },
+          { l: <><Sofa size={14}/> Furnitur/Rumah</>,    v: "Saya menjual perlengkapan dan dekorasi rumah." },
+          { l: <><Car size={14}/> Suku Cadang</>,        v: "Saya menjual suku cadang dan aksesori kendaraan." },
         ],
         faqPills: [...commonFaq,
-          { l: "🚚 Ongkir Rp10.000", v: "Ongkos kirim Rp10.000 di dalam kota." },
-          { l: "❌ Tidak Berhutang",  v: "Maaf, kami tidak melayani pembelian secara kredit." },
+          { l: <><Truck size={14}/> Ongkir Rp10.000</>, v: "Ongkos kirim Rp10.000 di dalam kota." },
+          { l: <><XCircle size={14}/> Tidak Berhutang</>,v: "Maaf, kami tidak melayani pembelian secara kredit." },
         ],
-        paymentPills: [...commonPayment, { l: "🤝 Bayar di Tempat", v: "BAYAR DI TEMPAT: Diterima." }, { l: "💵 Tunai", v: "TUNAI: Diterima." }],
+        paymentPills: [...commonPayment, { l: <><Handshake size={14}/> Bayar di Tempat</>, v: "BAYAR DI TEMPAT: Diterima." }, { l: <><Banknote size={14}/> Tunai</>, v: "TUNAI: Diterima." }],
         showPayment: true, catalogLabel: "produk", showCod: true,
       };
 
     case "fnb":
       return {
-        descLabel: "2. Apa yang Anda tawarkan? 🍽️",
+        descLabel: "2. Apa yang Anda tawarkan?",
         descPills: [
-          { l: "🍛 Restoran",    v: "Saya adalah restoran yang menyajikan makanan panas." },
-          { l: "☕ Kafe/Pastri", v: "Saya adalah kafe dengan minuman dan kue." },
-          { l: "🥡 Bawa Pulang", v: "Saya menyiapkan makanan untuk dibawa pulang dan dikirim." },
-          { l: "🎂 Katering",   v: "Saya adalah katering untuk acara dan upacara." },
+          { l: <><Utensils size={14}/> Restoran</>,    v: "Saya adalah restoran yang menyajikan makanan panas." },
+          { l: <><Coffee size={14}/> Kafe/Pastri</>,   v: "Saya adalah kafe dengan minuman dan kue." },
+          { l: <><Package size={14}/> Bawa Pulang</>,  v: "Saya menyiapkan makanan untuk dibawa pulang dan dikirim." },
+          { l: <><Utensils size={14}/> Katering</>,    v: "Saya adalah katering untuk acara dan upacara." },
         ],
-        faqPills: [...commonFaq, { l: "🚚 Pesan Antar", v: "Pesan antar tersedia. Minimum Rp20.000." }],
-        paymentPills: [...commonPayment, { l: "🤝 Bayar di Tempat", v: "BAYAR DI TEMPAT: Diterima." }, { l: "💵 Tunai", v: "TUNAI: Diterima." }],
+        faqPills: [...commonFaq, { l: <><Truck size={14}/> Pesan Antar</>, v: "Pesan antar tersedia. Minimum Rp20.000." }],
+        paymentPills: [...commonPayment, { l: <><Handshake size={14}/> Bayar di Tempat</>, v: "BAYAR DI TEMPAT: Diterima." }, { l: <><Banknote size={14}/> Tunai</>, v: "TUNAI: Diterima." }],
         showPayment: true, catalogLabel: "menu makanan", showCod: true,
       };
 
     case "transport":
       return {
-        descLabel: "2. Rute apa yang Anda tawarkan? 🚌",
+        descLabel: "2. Rute apa yang Anda tawarkan?",
         descPills: [
-          { l: "🚌 Bus Antar Kota",  v: "Perusahaan transportasi bus antar kota." },
-          { l: "🚐 Minibus",         v: "Layanan minibus untuk perjalanan dan transfer." },
-          { l: "✈️ Agen Perjalanan", v: "Agen perjalanan, tiket, dan transfer bandara." },
+          { l: <><Bus size={14}/> Bus Antar Kota</>,  v: "Perusahaan transportasi bus antar kota." },
+          { l: <><Car size={14}/> Minibus</>,         v: "Layanan minibus untuk perjalanan dan transfer." },
+          { l: <><Plane size={14}/> Agen Perjalanan</>,v: "Agen perjalanan, tiket, dan transfer bandara." },
         ],
         faqPills: [
-          { l: "📍 Terminal", v: "Keberangkatan dari Terminal Bus Pusat." },
-          { l: "🧳 Bagasi",   v: "Bagasi kabin termasuk. Kargo: Rp5.000/kg." },
-          { l: "⏰ Jadwal",   v: "Keberangkatan harian pukul 07.00, 10.00, 14.00, 18.00." },
+          { l: <><MapPin size={14}/> Terminal</>, v: "Keberangkatan dari Terminal Bus Pusat." },
+          { l: <><Briefcase size={14}/> Bagasi</>,v: "Bagasi kabin termasuk. Kargo: Rp5.000/kg." },
+          { l: <><Clock size={14}/> Jadwal</>,    v: "Keberangkatan harian pukul 07.00, 10.00, 14.00, 18.00." },
         ],
-        paymentPills: [...commonPayment, { l: "💳 Bayar di Loket", v: "BAYAR DI LOKET: Diterima pada hari keberangkatan." }],
+        paymentPills: [...commonPayment, { l: <><Ticket size={14}/> Bayar di Loket</>, v: "BAYAR DI LOKET: Diterima pada hari keberangkatan." }],
         showPayment: true, catalogLabel: "rute", showCod: true,
       };
 
     case "health":
       return {
-        descLabel: "2. Layanan kesehatan apa yang Anda tawarkan? 🏥",
+        descLabel: "2. Layanan kesehatan apa yang Anda tawarkan?",
         descPills: [
-          { l: "🩺 Klinik Umum", v: "Klinik umum, konsultasi medis." },
-          { l: "💊 Apotek",      v: "Apotek, obat-obatan dan produk kesehatan." },
-          { l: "🦷 Dokter Gigi", v: "Klinik gigi, perawatan dan bedah gigi." },
+          { l: <><Stethoscope size={14}/> Klinik Umum</>, v: "Klinik umum, konsultasi medis." },
+          { l: <><PillIcon size={14}/> Apotek</>,         v: "Apotek, obat-obatan dan produk kesehatan." },
+          { l: <><Stethoscope size={14}/> Dokter Gigi</>, v: "Klinik gigi, perawatan dan bedah gigi." },
         ],
         faqPills: [...commonFaq,
-          { l: "🚨 UGD",      v: "UGD tersedia 24 jam sehari, 7 hari seminggu." },
-          { l: "💳 Asuransi", v: "Kami menerima BPJS dan asuransi swasta utama." },
+          { l: <><AlertTriangle size={14}/> UGD</>,      v: "UGD tersedia 24 jam sehari, 7 hari seminggu." },
+          { l: <><Shield size={14}/> Asuransi</>,        v: "Kami menerima BPJS dan asuransi swasta utama." },
         ],
-        paymentPills: [...commonPayment, { l: "🏥 BPJS", v: "ASURANSI: BPJS Kesehatan diterima." }],
-        showPayment: false,
-        catalogLabel: "layanan medis",
-        showCod: false,
+        paymentPills: [...commonPayment, { l: <><Shield size={14}/> BPJS</>, v: "ASURANSI: BPJS Kesehatan diterima." }],
+        showPayment: false, catalogLabel: "layanan medis", showCod: false,
       };
 
     case "education":
       return {
-        descLabel: "2. Kursus atau pelatihan apa yang Anda tawarkan? 📚",
+        descLabel: "2. Kursus atau pelatihan apa yang Anda tawarkan?",
         descPills: [
-          { l: "💻 Pelatihan Kerja", v: "Pelatihan profesional: IT, akuntansi, bahasa." },
-          { l: "📖 Les Privat",      v: "Les privat di rumah, semua mata pelajaran." },
-          { l: "🌍 Bahasa",          v: "Kursus bahasa: Inggris, Mandarin, Arab, Jepang." },
+          { l: <><Monitor size={14}/> Pelatihan Kerja</>, v: "Pelatihan profesional: IT, akuntansi, bahasa." },
+          { l: <><BookOpen size={14}/> Les Privat</>,     v: "Les privat di rumah, semua mata pelajaran." },
+          { l: <><Globe size={14}/> Bahasa</>,            v: "Kursus bahasa: Inggris, Mandarin, Arab, Jepang." },
         ],
         faqPills: [...commonFaq,
-          { l: "📅 Tahun Ajaran", v: "Tahun ajaran baru dimulai bulan Juli." },
-          { l: "📝 Pendaftaran",  v: "Pendaftaran dibuka. Bawa akta lahir dan foto." },
+          { l: <><Calendar size={14}/> Tahun Ajaran</>, v: "Tahun ajaran baru dimulai bulan Juli." },
+          { l: <><FileText size={14}/> Pendaftaran</>,  v: "Pendaftaran dibuka. Bawa akta lahir dan foto." },
         ],
-        paymentPills: [...commonPayment, { l: "📅 Bayar Bulanan", v: "PEMBAYARAN BULANAN: SPP dibayar setiap bulan." }],
+        paymentPills: [...commonPayment, { l: <><Calendar size={14}/> Bayar Bulanan</>, v: "PEMBAYARAN BULANAN: SPP dibayar setiap bulan." }],
         showPayment: true, catalogLabel: "kursus dan pelatihan", showCod: true,
       };
 
     case "real_estate":
       return {
-        descLabel: "2. Properti apa yang Anda tawarkan? 🏠",
+        descLabel: "2. Properti apa yang Anda tawarkan?",
         descPills: [
-          { l: "🏠 Sewa Rumah",  v: "Sewa rumah dan apartemen." },
-          { l: "🌳 Jual Tanah",  v: "Jual tanah siap bangun dan non-kavling." },
-          { l: "🏗️ Jual Gedung", v: "Jual gedung, rumah, dan apartemen." },
+          { l: <><Home size={14}/> Sewa Rumah</>,  v: "Sewa rumah dan apartemen." },
+          { l: <><Trees size={14}/> Jual Tanah</>, v: "Jual tanah siap bangun dan non-kavling." },
+          { l: <><Building2 size={14}/> Jual Gedung</>,v: "Jual gedung, rumah, dan apartemen." },
         ],
-        faqPills: [...commonFaq, { l: "🔍 Survei Gratis", v: "Survei gratis tanpa kewajiban." }],
-        paymentPills: [...commonPayment, { l: "📅 Sewa Bulanan", v: "SEWA: Pembayaran bulanan di muka." }],
+        faqPills: [...commonFaq, { l: <><Search size={14}/> Survei Gratis</>, v: "Survei gratis tanpa kewajiban." }],
+        paymentPills: [...commonPayment, { l: <><Calendar size={14}/> Sewa Bulanan</>, v: "SEWA: Pembayaran bulanan di muka." }],
         showPayment: false, catalogLabel: "properti", showCod: false,
       };
 
     case "events":
       return {
-        descLabel: "2. Layanan acara apa yang Anda tawarkan? 🎉",
+        descLabel: "2. Layanan acara apa yang Anda tawarkan?",
         descPills: [
-          { l: "🎵 DJ / Sound System", v: "DJ profesional, sound system dan pencahayaan acara." },
-          { l: "📸 Foto / Video",      v: "Fotografi dan videografi untuk pernikahan dan acara." },
-          { l: "🎪 Organizer Lengkap", v: "Penyelenggaraan acara lengkap siap pakai." },
+          { l: <><Music size={14}/> DJ / Sound System</>, v: "DJ profesional, sound system dan pencahayaan acara." },
+          { l: <><Camera size={14}/> Foto / Video</>,     v: "Fotografi dan videografi untuk pernikahan dan acara." },
+          { l: <><PartyPopper size={14}/> Organizer Lengkap</>, v: "Penyelenggaraan acara lengkap siap pakai." },
         ],
-        faqPills: [...commonFaq, { l: "💰 DP", v: "DP 50% diperlukan untuk mengkonfirmasi reservasi." }],
-        paymentPills: [...commonPayment, { l: "💰 DP 50%", v: "DP: 50% saat reservasi, pelunasan pada hari H." }],
+        faqPills: [...commonFaq, { l: <><Banknote size={14}/> DP</>, v: "DP 50% diperlukan untuk mengkonfirmasi reservasi." }],
+        paymentPills: [...commonPayment, { l: <><Banknote size={14}/> DP 50%</>, v: "DP: 50% saat reservasi, pelunasan pada hari H." }],
         showPayment: true, catalogLabel: "layanan", showCod: false,
       };
 
     case "service_information":
       return {
-        descLabel: "2. Layanan apa yang Anda tawarkan? 🛠️",
+        descLabel: "2. Layanan apa yang Anda tawarkan?",
         descPills: [
-          { l: "✂️ Salon/Kecantikan", v: "Saya adalah penata rambut dan menawarkan layanan kecantikan." },
-          { l: "🔧 Servis",           v: "Saya memperbaiki ponsel, elektronik, dan perangkat." },
-          { l: "📚 Les Privat",       v: "Saya memberikan les privat di rumah." },
+          { l: <><Scissors size={14}/> Salon/Kecantikan</>, v: "Saya adalah penata rambut dan menawarkan layanan kecantikan." },
+          { l: <><Wrench size={14}/> Servis</>,           v: "Saya memperbaiki ponsel, elektronik, dan perangkat." },
+          { l: <><BookOpen size={14}/> Les Privat</>,     v: "Saya memberikan les privat di rumah." },
         ],
-        faqPills: [...commonFaq, { l: "📅 Janji Temu", v: "Hanya dengan janji. Hubungi kami untuk reservasi." }],
-        paymentPills: [...commonPayment, { l: "🤝 Bayar di Tempat", v: "BAYAR DI TEMPAT: Diterima." }],
-    showPayment: true, catalogLabel: "layanan", showCod: true,
-  };
+        faqPills: [...commonFaq, { l: <><Calendar size={14}/> Janji Temu</>, v: "Hanya dengan janji. Hubungi kami untuk reservasi." }],
+        paymentPills: commonPayment, showPayment: false, catalogLabel: "layanan", showCod: false,
+      };
 
     default:
       return {
         descLabel: "2. Apa yang dilakukan organisasi Anda?",
-        descPills: [{ l: "ℹ️ Informasi", v: "Saya memberikan informasi tentang layanan saya." }],
-        faqPills: commonFaq, paymentPills: commonPayment,
-        showPayment: false, catalogLabel: "layanan", showCod: false,
+        descPills: [{ l: <><Info size={14}/> Informasi</>, v: "Saya memberikan informasi tentang layanan saya." }],
+        faqPills: commonFaq, paymentPills: commonPayment, showPayment: false, catalogLabel: "layanan", showCod: false,
       };
   }
 }
@@ -732,55 +686,54 @@ function getTypeConfig(type: BusinessType): TypeConfig {
 function AiSettingsForm({
   business, aiForm, setAiForm, onSave, saving,
 }: {
-  business: Business;
-  aiForm: any;
-  setAiForm: (f: any) => void;
-  onSave: (e: React.FormEvent) => void;
-  saving: boolean;
+  business: Business; aiForm: any; setAiForm: (f: any) => void;
+  onSave: (e: React.FormEvent) => void; saving: boolean;
 }) {
   const type     = business.business_type;
   const config   = getTypeConfig(type);
   const isTravel = type === "travel_packages";
 
   const inputStyle: React.CSSProperties = {
-    width: "100%", padding: 16, borderRadius: 16,
-    border: "2px solid #F3F4F6", fontFamily: "inherit",
-    fontSize: 15, minHeight: 100, outline: "none",
-    resize: "vertical" as const, boxSizing: "border-box",
+    width: "100%", padding: "16px 20px", borderRadius: 16,
+    border: `1px solid ${C.border}`, background: C.bg, fontFamily: "inherit",
+    fontSize: 15, minHeight: 120, outline: "none", color: C.text,
+    resize: "vertical" as const, boxSizing: "border-box", transition: "all 0.2s", fontWeight: 500
   };
 
-  const TYPE_LABELS: Record<string, string> = {
-    products_seller:     "🛒 Toko",
-    fnb:                 "🍽️ Restoran",
-    transport:           "🚌 Transportasi",
-    health:              "🏥 Kesehatan",
-    education:           "📚 Pendidikan",
-    real_estate:         "🏠 Properti",
-    events:              "🎉 Acara",
-    service_information: "✂️ Layanan",
-    travel_packages:     "✈️ Haji & Umrah",
-    custom:              "🤖 Bot Info",
+  const TYPE_LABELS: Record<string, { icon: ReactNode; text: string }> = {
+    products_seller:     { icon: <ShoppingBag size={14} />, text: "Toko" },
+    fnb:                 { icon: <Utensils size={14} />, text: "Restoran" },
+    transport:           { icon: <Bus size={14} />, text: "Transportasi" },
+    health:              { icon: <Stethoscope size={14} />, text: "Kesehatan" },
+    education:           { icon: <GraduationCap size={14} />, text: "Pendidikan" },
+    real_estate:         { icon: <Home size={14} />, text: "Properti" },
+    events:              { icon: <PartyPopper size={14} />, text: "Acara" },
+    service_information: { icon: <Wrench size={14} />, text: "Layanan" },
+    travel_packages:     { icon: <Globe size={14} />, text: "Haji & Umrah" },
+    custom:              { icon: <Bot size={14} />, text: "Bot Info" },
   };
+  const typeLabel = TYPE_LABELS[type] || { icon: <Bot size={14} />, text: type };
 
   return (
     <form onSubmit={onSave}>
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
-          <SectionTitle icon="🤖" title="Pengaturan Asisten" />
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24 }}>
+          <SectionTitle icon={<Bot size={24} color={C.teal} />} title="Pengaturan Asisten" />
           <span style={{
-            background: isTravel ? "#EDE9FE" : "#F0FDF4",
-            color: isTravel ? "#6D28D9" : "#1B4332",
-            border: `1px solid ${isTravel ? "#DDD6FE" : "#BBF7D0"}`,
-            borderRadius: 100, padding: "4px 12px", fontSize: 12, fontWeight: 700,
+            background: isTravel ? C.purpleLight : C.tealLight,
+            color: isTravel ? C.purple : C.teal,
+            border: `1px solid ${isTravel ? C.purpleBorder : C.tealBorder}`,
+            borderRadius: 100, padding: "6px 14px", fontSize: 13, fontWeight: 800,
+            display: "flex", alignItems: "center", gap: 6
           }}>
-            {TYPE_LABELS[type] || type}
+            {typeLabel.icon} {typeLabel.text}
           </span>
         </div>
 
         {isTravel && (
-          <div style={{ background: "#EDE9FE", border: "1px solid #DDD6FE", borderRadius: 14, padding: "14px 18px", marginBottom: 28 }}>
-            <p style={{ fontSize: 13, color: "#6D28D9", fontWeight: 700, margin: "0 0 4px" }}>🕌 Mode Haji & Umrah Aktif</p>
-            <p style={{ fontSize: 12, color: "#7C3AED", margin: 0, lineHeight: 1.6 }}>
+          <div style={{ background: C.purpleLight, border: `1px solid ${C.purpleBorder}`, borderRadius: 16, padding: "20px", marginBottom: 32 }}>
+            <p style={{ fontSize: 14, color: C.purple, fontWeight: 800, margin: "0 0 8px", display: "flex", alignItems: "center", gap: 8 }}><Globe size={16} /> Mode Haji & Umrah Aktif</p>
+            <p style={{ fontSize: 13, color: C.purple, margin: 0, lineHeight: 1.6, fontWeight: 500, opacity: 0.9 }}>
               Bot akan menjalankan alur pendaftaran lengkap: konsultasi paket → pengumpulan data jamaah →
               pengumpulan dokumen (paspor, KTP, BPJS) → konfirmasi DP → verifikasi agen.
               COD tidak tersedia — semua pembayaran via transfer bank.
@@ -789,110 +742,111 @@ function AiSettingsForm({
         )}
 
         {/* Tone */}
-        <div style={{ marginBottom: 32 }}>
-          <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 8, fontSize: 16 }}>
+        <div style={{ marginBottom: 40 }}>
+          <label style={{ display: "block", fontWeight: 800, color: C.text, marginBottom: 12, fontSize: 16 }}>
             1. Bagaimana AI harus berbicara kepada {isTravel ? "jamaah" : "pelanggan"} Anda?
           </label>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 12 }}>
             {TONE_OPTIONS.map(tone => (
               <div key={tone.id} onClick={() => setAiForm({ ...aiForm, ai_tone: tone.id })} style={{
-                padding: "14px 12px", borderRadius: 18, border: "2px solid",
-                borderColor: aiForm.ai_tone === tone.id ? "#D4AF37" : "#F3F4F6",
-                background: aiForm.ai_tone === tone.id ? "#FFFCF5" : "white",
+                padding: "20px 16px", borderRadius: 20, border: "2px solid",
+                borderColor: aiForm.ai_tone === tone.id ? C.teal : C.border,
+                background: aiForm.ai_tone === tone.id ? C.tealLight : C.white,
                 cursor: "pointer", textAlign: "center",
-                transform: aiForm.ai_tone === tone.id ? "translateY(-2px)" : "none", transition: "all 0.2s",
+                transition: "all 0.2s",
               }}>
-                <span style={{ fontSize: 28, display: "block" }}>{tone.emoji}</span>
-                <span style={{ fontWeight: 800, display: "block", fontSize: 13, marginTop: 4 }}>{tone.title}</span>
-                <span style={{ fontSize: 11, color: "#6B7280" }}>{tone.desc}</span>
+                <div style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>{tone.icon}</div>
+                <span style={{ fontWeight: 800, display: "block", fontSize: 14, color: C.text }}>{tone.title}</span>
+                <span style={{ fontSize: 12, color: C.muted, marginTop: 4, display: "block", fontWeight: 500 }}>{tone.desc}</span>
               </div>
             ))}
           </div>
         </div>
 
         {/* Description */}
-        <div style={{ marginBottom: 32 }}>
-          <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>{config.descLabel}</label>
-          <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik untuk menambahkan dengan cepat:</p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-            {config.descPills.map(ex => <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, description: appendText(aiForm.description, ex.v) })} />)}
+        <div style={{ marginBottom: 40 }}>
+          <label style={{ display: "block", fontWeight: 800, color: C.text, marginBottom: 8, fontSize: 16 }}>{config.descLabel}</label>
+          <p style={{ fontSize: 14, color: C.muted, marginBottom: 16, fontWeight: 500 }}>Klik untuk menambahkan dengan cepat:</p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
+            {config.descPills.map(ex => <Pill key={ex.v} label={ex.l} onClick={() => setAiForm({ ...aiForm, description: appendText(aiForm.description, ex.v) })} />)}
           </div>
-          <textarea style={inputStyle} value={aiForm.description} onChange={e => setAiForm({ ...aiForm, description: e.target.value })} placeholder={`Deskripsikan ${config.catalogLabel} Anda di sini…`} />
+          <textarea style={inputStyle} value={aiForm.description} onChange={e => setAiForm({ ...aiForm, description: e.target.value })} placeholder={`Deskripsikan ${config.catalogLabel} Anda di sini…`} onFocus={e => e.target.style.borderColor = C.teal} onBlur={e => e.target.style.borderColor = C.border} />
         </div>
 
         {/* FAQ */}
-        <div style={{ marginBottom: 32 }}>
-          <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
-            3. Pertanyaan umum dari {isTravel ? "calon jamaah" : "pelanggan"} Anda ❓
+        <div style={{ marginBottom: 40 }}>
+          <label style={{ display: "block", fontWeight: 800, color: C.text, marginBottom: 8, fontSize: 16 }}>
+            3. Pertanyaan umum dari {isTravel ? "calon jamaah" : "pelanggan"} Anda
           </label>
-          <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik untuk menambahkan jawaban tipikal:</p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-            {config.faqPills.map(ex => <Pill key={ex.l} label={`+ ${ex.l}`} onClick={() => setAiForm({ ...aiForm, faq: appendText(aiForm.faq, ex.v) })} />)}
+          <p style={{ fontSize: 14, color: C.muted, marginBottom: 16, fontWeight: 500 }}>Klik untuk menambahkan jawaban tipikal:</p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
+            {config.faqPills.map(ex => <Pill key={ex.v} label={ex.l} onClick={() => setAiForm({ ...aiForm, faq: appendText(aiForm.faq, ex.v) })} />)}
           </div>
-          <textarea style={inputStyle} value={aiForm.faq} onChange={e => setAiForm({ ...aiForm, faq: e.target.value })} placeholder="Contoh: Jam buka, alamat, syarat, estimasi waktu…" />
+          <textarea style={inputStyle} value={aiForm.faq} onChange={e => setAiForm({ ...aiForm, faq: e.target.value })} placeholder="Contoh: Jam buka, alamat, syarat, estimasi waktu…" onFocus={e => e.target.style.borderColor = C.teal} onBlur={e => e.target.style.borderColor = C.border} />
         </div>
 
         {/* Payment */}
         {config.showPayment && business.business_type !== 'health' && business.business_type !== 'travel_packages' && (
-  <div style={{ marginBottom: 32 }}>
-    <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
-      4. Bagaimana {isTravel ? "jamaah" : "pelanggan"} bisa membayar? 💰
-    </label>
-    <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik metode pembayaran Anda:</p>
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-      {config.paymentPills.map(ex => <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, payment_instructions: appendText(aiForm.payment_instructions, ex.v) })} />)}
-    </div>
-    <textarea
-      style={{ ...inputStyle, minHeight: 130, border: "3px solid #D4AF37", background: "#FFFCF5", fontWeight: 700, fontSize: 15 }}
-      value={aiForm.payment_instructions}
-      onChange={e => setAiForm({ ...aiForm, payment_instructions: e.target.value })}
-      placeholder={isTravel ? "Rekening tujuan transfer, ketentuan DP…" : "Contoh: OVO di 0812-3456-7890"}
-    />
+          <div style={{ marginBottom: 40 }}>
+            <label style={{ display: "block", fontWeight: 800, color: C.text, marginBottom: 8, fontSize: 16 }}>
+              4. Bagaimana {isTravel ? "jamaah" : "pelanggan"} bisa membayar?
+            </label>
+            <p style={{ fontSize: 14, color: C.muted, marginBottom: 16, fontWeight: 500 }}>Klik metode pembayaran Anda:</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
+              {config.paymentPills.map(ex => <Pill key={ex.v} label={ex.l} onClick={() => setAiForm({ ...aiForm, payment_instructions: appendText(aiForm.payment_instructions, ex.v) })} />)}
+            </div>
+            <textarea
+              style={{ ...inputStyle, minHeight: 140, border: `2px solid ${C.teal}`, background: C.white, fontWeight: 600, fontSize: 15 }}
+              value={aiForm.payment_instructions}
+              onChange={e => setAiForm({ ...aiForm, payment_instructions: e.target.value })}
+              placeholder={isTravel ? "Rekening tujuan transfer, ketentuan DP…" : "Contoh: OVO di 0812-3456-7890"}
+            />
 
-    {config.showCod && (
-      <div style={{ marginTop: 20 }}>
-        <p style={{ fontSize: 13, fontWeight: 800, color: "#1B4332", marginBottom: 10 }}>Opsi Pembayaran Saat Bertemu (COD)</p>
-        <Toggle
-          checked={aiForm.accept_cod}
-          onChange={(v) => setAiForm({ ...aiForm, accept_cod: v })}
-          label="Terima COD (Bayar di Tempat)"
-          desc={aiForm.accept_cod ? "✅ AI akan menawarkan COD sebagai opsi." : "AI hanya menerima transfer. Pelanggan wajib kirim bukti bayar."}
-        />
-        {aiForm.accept_cod && (
-          <div style={{ marginTop: 12, padding: "12px 16px", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 12 }}>
-            <p style={{ fontSize: 12, color: "#92400E", margin: 0, lineHeight: 1.6 }}>
-              ⚠️ Dengan COD aktif, AI akan mengkonfirmasi booking tanpa meminta bukti pembayaran.
+            {config.showCod && (
+              <div style={{ marginTop: 24 }}>
+                <p style={{ fontSize: 14, fontWeight: 800, color: C.text, marginBottom: 12 }}>Opsi Pembayaran Saat Bertemu (COD)</p>
+                <Toggle
+                  checked={aiForm.accept_cod}
+                  onChange={(v) => setAiForm({ ...aiForm, accept_cod: v })}
+                  label="Terima COD (Bayar di Tempat)"
+                  desc={aiForm.accept_cod ? "AI akan menawarkan COD sebagai opsi." : "AI hanya menerima transfer. Pelanggan wajib kirim bukti bayar."}
+                />
+                {aiForm.accept_cod && (
+                  <div style={{ marginTop: 12, padding: "16px", background: C.orangeLight, border: `1px solid ${C.orangeBorder}`, borderRadius: 16 }}>
+                    <p style={{ fontSize: 13, color: C.orange, margin: 0, lineHeight: 1.6, fontWeight: 600, display: "flex", alignItems: "center", gap: 8 }}>
+                      <AlertTriangle size={16} /> Dengan COD aktif, AI akan mengkonfirmasi booking tanpa meminta bukti pembayaran.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {isTravel && (
+          <div style={{ marginBottom: 40, padding: "16px", background: C.purpleLight, border: `1px solid ${C.purpleBorder}`, borderRadius: 16 }}>
+            <p style={{ fontSize: 13, color: C.purple, margin: 0, lineHeight: 1.6, fontWeight: 600, display: "flex", alignItems: "flex-start", gap: 8 }}>
+              <Shield size={16} style={{ flexShrink: 0, marginTop: 2 }} /> 
+              <span>Untuk paket haji/umrah, COD tidak tersedia. Semua pembayaran harus via transfer bank dan jamaah wajib mengirim bukti transfer sebelum tempat dikonfirmasi.</span>
             </p>
           </div>
         )}
-      </div>
-    )}
-
-    {isTravel && (
-      <div style={{ marginTop: 16, padding: "12px 16px", background: "#EDE9FE", border: "1px solid #DDD6FE", borderRadius: 12 }}>
-        <p style={{ fontSize: 12, color: "#6D28D9", margin: 0, lineHeight: 1.6, fontWeight: 600 }}>
-          🔒 Untuk paket haji/umrah, COD tidak tersedia. Semua pembayaran harus via transfer bank
-          dan jamaah wajib mengirim bukti transfer sebelum tempat dikonfirmasi.
-        </p>
-      </div>
-    )}
-  </div>
-)}
 
         {/* Travel extra sections */}
         {isTravel && config.extraSections?.map((section) => (
-          <div key={section.key} style={{ marginBottom: 32 }}>
-            <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>{section.label}</label>
-            <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik untuk menambahkan:</p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-              {section.pills.map(ex => <Pill key={ex.l} label={`+ ${ex.l}`} onClick={() => setAiForm({ ...aiForm, [section.key]: appendText(aiForm[section.key] || "", ex.v) })} />)}
+          <div key={section.key} style={{ marginBottom: 40 }}>
+            <label style={{ display: "block", fontWeight: 800, color: C.text, marginBottom: 8, fontSize: 16 }}>{section.label}</label>
+            <p style={{ fontSize: 14, color: C.muted, marginBottom: 16, fontWeight: 500 }}>Klik untuk menambahkan:</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
+              {section.pills.map(ex => <Pill key={ex.v} label={ex.l} onClick={() => setAiForm({ ...aiForm, [section.key]: appendText(aiForm[section.key] || "", ex.v) })} />)}
             </div>
             <textarea
               style={{
                 ...inputStyle,
-                minHeight: section.key === "document_checklist" ? 160 : 120,
-                border: section.key === "dp_instructions" ? "3px solid #D4AF37" : "2px solid #DDD6FE",
-                background: section.key === "dp_instructions" ? "#FFFCF5" : "#F5F3FF",
+                minHeight: section.key === "document_checklist" ? 180 : 140,
+                border: `2px solid ${section.key === "dp_instructions" ? C.teal : C.purple}`,
+                background: C.white,
+                fontWeight: 600
               }}
               value={aiForm[section.key] || ""}
               onChange={e => setAiForm({ ...aiForm, [section.key]: e.target.value })}
@@ -902,12 +856,13 @@ function AiSettingsForm({
         ))}
 
         <button type="submit" disabled={saving} style={{
-          width: "100%", background: "#1B4332", color: "white",
+          width: "100%", background: C.teal, color: C.white,
           padding: 20, borderRadius: 100, border: "none",
           fontWeight: 900, cursor: saving ? "not-allowed" : "pointer",
-          fontSize: 17, boxShadow: "0 8px 20px rgba(27,67,50,0.2)", opacity: saving ? 0.7 : 1,
-        }}>
-          {saving ? "Menyimpan…" : "💾 Simpan Semua"}
+          fontSize: 16, boxShadow: "0 8px 24px rgba(13,148,136,0.25)", opacity: saving ? 0.7 : 1,
+          display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "transform 0.2s"
+        }} onMouseEnter={e=>e.currentTarget.style.transform="translateY(-2px)"} onMouseLeave={e=>e.currentTarget.style.transform="none"}>
+          {saving ? <><Loader2 size={20} className="animate-spin" /> Menyimpan…</> : <><Save size={20} /> Simpan Semua Pengaturan</>}
         </button>
       </Card>
     </form>
@@ -948,7 +903,7 @@ export default function SettingsPage() {
         faqToSave = packTravelFaq(aiForm.faq, aiForm.document_checklist, aiForm.dp_instructions);
       }
       await authApi.updateSettings({ ...aiForm, faq: faqToSave });
-      toast.success("✅ Pengaturan berhasil disimpan!");
+      toast.success("Pengaturan berhasil disimpan!");
     } catch { toast.error("Gagal menyimpan"); }
     finally { setSaving(false); }
   };
@@ -956,17 +911,13 @@ export default function SettingsPage() {
   if (!business) return null;
 
   return (
-    <div style={{ maxWidth: 860, margin: "0 auto" }}>
+    <div style={{ maxWidth: 860, margin: "0 auto", paddingBottom: 40 }}>
       {/* ── Subscription Card — always first ── */}
       <SubscriptionCard />
       {/* ── WhatsApp ── */}
       <WhatsAppSection business={business} onReload={loadBusiness} />
       {APPOINTMENT_BUSINESS_TYPES.has(business.business_type) && (
         <RemindersCard business={business} onSaved={loadBusiness} />
-      )}
-      {PAYMENT_CHOICE_BUSINESS_TYPES.has(business.business_type) &&
-        business.payment_in_chat_overridable && (
-        <PaymentInChatCard business={business} onSaved={loadBusiness} />
       )}
       <AiSettingsForm business={business} aiForm={aiForm} setAiForm={setAiForm} onSave={handleSaveAI} saving={saving} />
     </div>

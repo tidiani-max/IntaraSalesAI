@@ -1,24 +1,6 @@
 // frontend/types/index.ts
-// Intarasale.ai — v4
-// Changes from v3:
-//   - Conversation now exposes complaints?: Complaint[] (was computed/saved
-//     on the backend but never added to this interface, so TS had no idea
-//     selected.complaints existed).
-//   - AnalyticsData.totals now includes complaints / open_complaints, and
-//     two new top-level fields: complaints_by_category, recent_complaints —
-//     matching what /dashboard/analytics now actually returns.
-//   - Complaint moved up next to the other entity interfaces (was tacked on
-//     at the very bottom of the file, after DashboardStats, which is an odd
-//     reading order but not a bug — kept its content, just relocated).
-//
-// Changes from v2:
-//   - Added capability fields to Business: has_catalog, supports_order,
-//     supports_booking, payment_in_chat_enabled, payment_in_chat_overridable
-//     (backend capability-model refactor — field names to confirm)
-//   - Added TableBookingStatus + TableBooking (FnB table reservations,
-//     separate from order-based /dashboard/orders — never takes payment in chat)
-//
-// Changes from v1:
+// Intarasale.ai — v2
+// Changes:
 //   - Added AppointmentType: "whatsapp" | "walk_in"
 //   - Added appointment_type, staff_notes fields to Appointment interface
 //   - Added DocumentType enum
@@ -46,47 +28,6 @@ export type AppointmentType  = "whatsapp" | "walk_in";
 export type AppointmentStatus = "pending" | "confirmed" | "done" | "cancelled";
 export type PaymentStatus    = "pending" | "screenshot_received" | "paid" | "free" | "cod";
 export type DocumentType     = "passport" | "ktp" | "bpjs" | "kartu_keluarga" | "dp_receipt" | "full_receipt" | "vaccination" | "other";
-export type ComplaintCategory = "produk" | "pengiriman" | "pelayanan" | "pembayaran" | "lainnya";
-export type ComplaintStatus   = "open" | "in_progress" | "resolved" | "dismissed";
-
-export interface Complaint {
-  id: string;
-  category: ComplaintCategory;
-  description: string;
-  image_url?: string | null;
-  status: ComplaintStatus;
-  resolution_notes?: string | null;
-  resolved_by?: string | null;
-  resolved_at?: string | null;
-  customer_name?: string | null;
-  customer_phone?: string | null;
-  created_at: string;
-}
-
-export interface ComplaintByCategory {
-  category: string;
-  count: number;
-}
-
-// ── Table booking (FnB) ────────────────────────────────────────────────────────
-// Guessed contract — backend not ready yet. No payment fields by design:
-// table booking never takes payment in chat per the capability matrix.
-export type TableBookingStatus = "pending" | "confirmed" | "done" | "cancelled";
-
-export interface TableBooking {
-  id: string;
-  business_id?: string;
-  customer_name?: string | null;
-  customer_phone?: string | null;
-  party_size: number;
-  reservation_date: string;       // "YYYY-MM-DD"
-  reservation_time: string;       // "HH:mm"
-  status: TableBookingStatus;
-  notes?: string | null;          // customer-facing note (e.g. "window seat please")
-  staff_notes?: string | null;    // internal only, not sent to customer
-  created_at: string;
-  updated_at: string;
-}
 
 export type OrderStatus =
   | "pending_payment"
@@ -183,22 +124,6 @@ export interface Business {
 
   // ── Coupon system ────────────────────────────────────────────────────────
   coupons_enabled?: boolean;
-
-  // ── Capabilities (resolved by backend from business_type) ────────────────
-  // These fields are computed by the backend's capability matrix and returned
-  // on every Business response — no need to re-derive them on the frontend.
-  has_catalog?:   boolean;
-  has_order?:     boolean;
-  has_booking?:   boolean;
-
-  // Resolved payment-in-chat for each flow (null when flow doesn't apply).
-  order_payment_in_chat?:   boolean | null;
-  booking_payment_in_chat?: boolean | null;
-
-  // Raw per-business override (null = using type default).
-  payment_in_chat_override?: boolean | null;
-  // Whether this business type allows the override toggle at all.
-  payment_in_chat_overridable?: boolean;
 }
 
 export interface TokenResponse {
@@ -263,7 +188,7 @@ export interface Order {
   status: OrderStatus;
   total_amount: number;
 
-  // Down payment
+  // Down payment (travel / high-ticket)
   dp_amount?: number | null;
   dp_paid_at?: string | null;
   dp_screenshot_url?: string | null;
@@ -273,10 +198,6 @@ export interface Order {
   // Full payment
   payment_screenshot_url?: string | null;
   payment_verified_at?: string | null;
-
-  // Tracking
-  tracking_provider?: string | null;
-  tracking_number?: string | null;
 
   created_at: string;
   items: OrderItem[];
@@ -356,7 +277,6 @@ export interface Conversation {
   collected_data?: string | null;
   messages?: Message[];
   documents?: CustomerDocument[];
-  complaints?: Complaint[];
 }
 
 export interface TravelPackage {
@@ -405,7 +325,6 @@ export interface SellDashboardStats {
   orders_count: number;
   pending_orders: number;
   total_revenue: number;
-  unpaid_revenue: number;
   messages_count: number;
   top_products: TopProduct[];
   period: string;
@@ -467,26 +386,6 @@ export interface Customer {
   last_seen: string;
 }
 
-export interface TopCustomer {
-  id: string;
-  name: string | null;
-  phone: string;
-  order_count: number;
-  total_spent: number;
-}
-
-export interface PromotionPerformance {
-  id: string;
-  title: string;
-  status: PromotionStatus;
-  sent_at: string | null;
-  recipient_count: number;
-  delivered_count: number;
-  resulted_in_purchase: number;
-  customers_acquired: number;
-  conversion_rate: number | null;
-}
-
 export interface AnalyticsData {
   totals: {
     customers: number;
@@ -494,22 +393,14 @@ export interface AnalyticsData {
     outbound_messages: number;
     orders: number;
     revenue: number;
-    appointments: number;
     ai_rate: number;
     promotions_sent: number;
     promotions_total: number;
-    complaints: number;
-    open_complaints: number;
   };
   charts: {
-    daily_messages:     { date: string; messages: number }[];
-    daily_revenue:      { date: string; revenue: number }[];
-    daily_appointments: { date: string; appointments: number }[];
+    daily_messages: { date: string; messages: number }[];
+    daily_revenue:  { date: string; revenue: number }[];
   };
-  top_customers:           TopCustomer[];
-  promotion_performance:   PromotionPerformance[];
-  complaints_by_category:  ComplaintByCategory[];
-  recent_complaints:       Complaint[];
 }
 
 export type DashboardStats = SellDashboardStats | ServiceDashboardStats | CustomDashboardStats;

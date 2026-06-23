@@ -25,6 +25,13 @@ class AppointmentResponse(BaseModel):
     status:           AppointmentStatus
     appointment_type: AppointmentType    = AppointmentType.WHATSAPP
 
+    # Payment
+    payment_amount:         Optional[Decimal]  = None
+    payment_method:         Optional[str]      = None
+    payment_status:         PaymentStatus      = PaymentStatus.PENDING
+    payment_screenshot_url: Optional[str]      = None
+    payment_confirmed_at:   Optional[datetime] = None
+
     # Legacy
     price: Optional[str] = None
 
@@ -72,3 +79,5 @@ class AppointmentCancel(BaseModel):
     reason: Optional[str] = None
 
 
+class AppointmentConfirmPayment(BaseModel):
+    notes: Optional[str] = None

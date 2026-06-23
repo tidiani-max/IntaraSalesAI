@@ -12,7 +12,6 @@ from app.models.password_reset import PasswordReset
 from app.models.audit_log import AuditLog, AuditEventType
 from app.models.coupon import Coupon, CouponType, DiscountType
 from app.models.coupon_redemption import CouponRedemption
-from app.models.complaint import Complaint
 
 __all__ = [
     "Business", "BusinessType", "BusinessStatus",

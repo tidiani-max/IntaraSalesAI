@@ -63,9 +63,6 @@ class Order(Base):
     payment_screenshot_url: Mapped[str]      = mapped_column(Text, nullable=True)
     payment_verified_at:    Mapped[datetime] = mapped_column(DateTime, nullable=True)
     payment_reference:      Mapped[str]      = mapped_column(String(255), nullable=True)
-    # ── Order Tracking ────────────────────────────────────────────────────────
-    tracking_provider:  Mapped[str] = mapped_column(String(50), nullable=True)  # jne, jnt, gojek, grab, pos, sicepat, other
-    tracking_number:    Mapped[str] = mapped_column(String(255), nullable=True) # ABC123XYZ
 
     shipping_address: Mapped[str] = mapped_column(Text, nullable=True)
     notes:            Mapped[str] = mapped_column(Text, nullable=True)
