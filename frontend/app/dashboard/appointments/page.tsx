@@ -1,35 +1,47 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, ReactNode } from "react";
 import { appointmentsApi, authApi } from "@/lib/api";
 import { Appointment, AppointmentStatus, PaymentStatus, AppointmentType, Business } from "@/types";
 import toast from "react-hot-toast";
 import Cookies from "js-cookie";
+import {
+  Clock, CheckCircle, CheckSquare, XCircle, Camera, Gift, Handshake,
+  MessageCircle, Building, FileText, Search, User, Phone, Briefcase, Calendar,
+  Lock, CreditCard, Edit2, Printer, ChevronRight, X, AlertCircle, Plus, Info, Image as ImageIcon, MapPin, Loader2, ArrowRight
+} from "lucide-react";
 
-const G    = "#1B4332";
-const GOLD = "#D4AF37";
-const NAVY = "#1B2A6B";
-const TEAL = "#2A9D8F";
-const C = { border: "#E5E7EB", bg: "#F9FAFB", muted: "#6B7280", text: "#111827", white: "#FFFFFF" };
-
-const STATUS: Record<AppointmentStatus, { label: string; color: string; bg: string; border: string }> = {
-  pending:   { label: "⏳ Menunggu",     color: "#92400E", bg: "#FFFBEB", border: "#FDE68A" },
-  confirmed: { label: "✅ Dikonfirmasi", color: "#065F46", bg: "#ECFDF5", border: "#6EE7B7" },
-  done:      { label: "🏁 Selesai",      color: "#1E40AF", bg: "#EFF6FF", border: "#BFDBFE" },
-  cancelled: { label: "❌ Dibatalkan",   color: "#991B1B", bg: "#FEF2F2", border: "#FECACA" },
+// ── Color Palette ────────────────────────────────────────────────────────────
+const C = {
+  text: "#0F172A", muted: "#64748B", border: "#E2E8F0",
+  bg: "#F8FAFC", white: "#FFFFFF",
+  teal: "#0D9488", tealLight: "#F0FDFA", tealBorder: "#CCFBF1",
+  navy: "#1E293B", navyLight: "#F1F5F9", navyBorder: "#E2E8F0",
+  blue: "#3B82F6", blueLight: "#EFF6FF", blueBorder: "#BFDBFE",
+  purple: "#8B5CF6", purpleLight: "#F5F3FF", purpleBorder: "#DDD6FE",
+  red: "#DC2626", redLight: "#FEF2F2", redBorder: "#FECACA",
+  orange: "#D97706", orangeLight: "#FFFBEB", orangeBorder: "#FDE68A",
+  emerald: "#10B981", emeraldLight: "#ECFDF5", emeraldBorder: "#A7F3D0",
 };
 
-const PAYMENT_STATUS: Record<PaymentStatus, { label: string; color: string; bg: string; border: string }> = {
-  pending:             { label: "⏳ Menunggu Bayar",  color: "#92400E", bg: "#FFFBEB", border: "#FDE68A" },
-  screenshot_received: { label: "📷 Bukti Diterima",  color: "#1E40AF", bg: "#EFF6FF", border: "#BFDBFE" },
-  paid:                { label: "✅ Lunas",            color: "#065F46", bg: "#ECFDF5", border: "#6EE7B7" },
-  free:                { label: "🆓 Gratis",           color: "#6D28D9", bg: "#F5F3FF", border: "#C4B5FD" },
-  cod:                 { label: "🤝 COD",              color: "#065F46", bg: "#ECFDF5", border: "#6EE7B7" },
+const STATUS: Record<AppointmentStatus, { label: string; icon: ReactNode; color: string; bg: string; border: string }> = {
+  pending:   { label: "Menunggu",     icon: <Clock size={12} />,       color: C.orange, bg: C.orangeLight, border: C.orangeBorder },
+  confirmed: { label: "Dikonfirmasi", icon: <CheckCircle size={12} />, color: C.emerald, bg: C.emeraldLight, border: C.emeraldBorder },
+  done:      { label: "Selesai",      icon: <CheckSquare size={12} />, color: C.blue, bg: C.blueLight, border: C.blueBorder },
+  cancelled: { label: "Dibatalkan",   icon: <XCircle size={12} />,     color: C.red, bg: C.redLight, border: C.redBorder },
 };
 
-const SOURCE_BADGE: Record<string, { label: string; color: string; bg: string }> = {
-  whatsapp:    { label: "💬 WhatsApp",        color: "#065F46", bg: "#DCFCE7" },
-  walk_in:     { label: "🏢 Kunjungan Kantor", color: "#1E40AF", bg: "#DBEAFE" },
-  pendaftaran: { label: "📝 Pendaftaran",      color: "#6D28D9", bg: "#F5F3FF" },
+const PAYMENT_STATUS: Record<PaymentStatus, { label: string; icon: ReactNode; color: string; bg: string; border: string }> = {
+  pending:             { label: "Menunggu Bayar",  icon: <Clock size={12} />,       color: C.orange, bg: C.orangeLight, border: C.orangeBorder },
+  screenshot_received: { label: "Bukti Diterima",  icon: <Camera size={12} />,      color: C.blue, bg: C.blueLight, border: C.blueBorder },
+  paid:                { label: "Lunas",           icon: <CheckCircle size={12} />, color: C.emerald, bg: C.emeraldLight, border: C.emeraldBorder },
+  free:                { label: "Gratis",          icon: <Gift size={12} />,        color: C.purple, bg: C.purpleLight, border: C.purpleBorder },
+  cod:                 { label: "COD",             icon: <Handshake size={12} />,   color: C.emerald, bg: C.emeraldLight, border: C.emeraldBorder },
+};
+
+const SOURCE_BADGE: Record<string, { label: string; icon: ReactNode; color: string; bg: string }> = {
+  whatsapp:    { label: "WhatsApp",         icon: <MessageCircle size={12} />, color: C.emerald, bg: C.emeraldLight },
+  walk_in:     { label: "Kunjungan Kantor", icon: <Building size={12} />,      color: C.blue, bg: C.blueLight },
+  pendaftaran: { label: "Pendaftaran",      icon: <FileText size={12} />,      color: C.purple, bg: C.purpleLight },
 };
 
 function getAppointmentSource(appt: Appointment): string {
@@ -47,9 +59,9 @@ function getAppointmentSource(appt: Appointment): string {
 
 const MAIN_TABS = [
   { key: "all",       label: "Semua" },
-  { key: "pending",   label: "⏳ Menunggu" },
-  { key: "confirmed", label: "✅ Dikonfirmasi" },
-  { key: "done",      label: "🏁 Selesai" },
+  { key: "pending",   label: "Menunggu" },
+  { key: "confirmed", label: "Dikonfirmasi" },
+  { key: "done",      label: "Selesai" },
 ];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -104,12 +116,14 @@ function LogoUploader({ current, onLogo }: { current?: string; onLogo: (url: str
     reader.readAsDataURL(file);
   };
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <input ref={inputRef} type="file" accept="image/*" onChange={handleFile} style={{ display: "none" }} />
-      {current && <img src={current} alt="logo" style={{ height: 32, width: 32, borderRadius: 6, objectFit: "cover", border: `1px solid ${C.border}` }} />}
+      {current && <img src={current} alt="logo" style={{ height: 36, width: 36, borderRadius: 8, objectFit: "cover", border: `1px solid ${C.border}`, boxShadow: "0 2px 4px rgba(0,0,0,0.05)" }} />}
       <button onClick={() => inputRef.current?.click()} disabled={uploading}
-        style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", color: C.muted }}>
-        {uploading ? "..." : current ? "✏️ Ganti Logo" : "📷 Logo"}
+        style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", color: C.muted, display: "flex", alignItems: "center", gap: 6, transition: "background 0.2s" }}
+        onMouseEnter={e => e.currentTarget.style.background = C.border} onMouseLeave={e => e.currentTarget.style.background = C.bg}>
+        {uploading ? <Loader2 size={16} className="animate-spin" /> : current ? <Edit2 size={16} /> : <Camera size={16} />}
+        {uploading ? "Menyimpan..." : current ? "Ganti Logo" : "Upload Logo"}
       </button>
     </div>
   );
@@ -123,17 +137,17 @@ function buildInvoiceHtml(appt: Appointment, business: Business, logoDataUrl?: s
   const scheduled = appt.scheduled_at ? formatScheduled(appt.scheduled_at) : "Akan dikonfirmasi";
   const statusLabel: Record<string, string> = { pending: "Menunggu", confirmed: "Dikonfirmasi", done: "Selesai", cancelled: "Dibatalkan" };
   const payLabel: Record<string, string> = { pending: "Menunggu Pembayaran", screenshot_received: "Bukti Diterima", paid: "Lunas", free: "Gratis", cod: "COD (Bayar di Tempat)" };
-  const sourceLabel = appt.appointment_type === "walk_in" ? "🏢 Kunjungan Kantor" : "💬 WhatsApp";
+  const sourceLabel = appt.appointment_type === "walk_in" ? "Kunjungan Kantor" : "WhatsApp";
   const logoSection = logoDataUrl
     ? `<img src="${logoDataUrl}" alt="${business.name}" style="height:64px;width:auto;object-fit:contain;display:block;margin:0 auto 10px;" />`
-    : `<div style="width:64px;height:64px;background:#1B2A6B;border-radius:12px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:28px;font-weight:900;color:#2A9D8F;line-height:64px;text-align:center;">${business.name.charAt(0).toUpperCase()}</div>`;
+    : `<div style="width:64px;height:64px;background:#1E293B;border-radius:12px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:28px;font-weight:900;color:#0D9488;line-height:64px;text-align:center;">${business.name.charAt(0).toUpperCase()}</div>`;
 
   return `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/>
   <title>Konfirmasi — ${appt.service_name}</title>
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-  <style>*{margin:0;padding:0;box-sizing:border-box;}body{font-family:'Outfit',sans-serif;background:#F3F4F6;display:flex;justify-content:center;padding:24px 16px;}@media print{body{background:white;padding:0;}.no-print{display:none!important;}}.card{background:white;max-width:420px;width:100%;border-radius:20px;overflow:hidden;box-shadow:0 8px 40px rgba(0,0,0,.12);}.header{background:linear-gradient(135deg,#1B2A6B,#2A9D8F);padding:28px 24px 24px;text-align:center;}.biz{font-family:'Playfair Display',serif;font-size:26px;color:white;margin-bottom:4px;}.body{padding:24px;}.row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #F3F4F6;font-size:13px;}.label{color:#6B7280;}.val{font-weight:700;color:#111827;text-align:right;max-width:60%;}.total-bar{display:flex;justify-content:space-between;align-items:center;background:#EEF2FF;border:1px solid #C7D2FE;border-radius:12px;padding:14px 16px;margin:20px 0;}.total-val{font-family:'Playfair Display',serif;font-size:22px;color:#1B2A6B;}hr{border:none;border-top:1px dashed #E5E7EB;margin:20px 0;}.footer{text-align:center;font-size:12px;color:#D1D5DB;padding-bottom:4px;}.print-btn{display:block;width:calc(100% - 48px);margin:0 24px 24px;background:#1B2A6B;color:white;border:none;padding:14px;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;}</style></head><body>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Plus+Jakarta+Sans:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>*{margin:0;padding:0;box-sizing:border-box;}body{font-family:'Plus Jakarta Sans',sans-serif;background:#F8FAFC;display:flex;justify-content:center;padding:24px 16px;}@media print{body{background:white;padding:0;}.no-print{display:none!important;}}.card{background:white;max-width:420px;width:100%;border-radius:24px;overflow:hidden;box-shadow:0 12px 48px rgba(15,23,42,.08);}.header{background:linear-gradient(135deg,#1E293B,#0D9488);padding:32px 24px 24px;text-align:center;}.biz{font-family:'Playfair Display',serif;font-size:26px;color:white;margin-bottom:4px;}.body{padding:28px;}.row{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #F1F5F9;font-size:14px;}.label{color:#64748B;font-weight:600;}.val{font-weight:800;color:#0F172A;text-align:right;max-width:60%;}.total-bar{display:flex;justify-content:space-between;align-items:center;background:#F0FDFA;border:1px solid #CCFBF1;border-radius:16px;padding:16px 20px;margin:24px 0;}.total-val{font-family:'Playfair Display',serif;font-size:24px;color:#0D9488;}hr{border:none;border-top:1px dashed #E2E8F0;margin:24px 0;}.footer{text-align:center;font-size:12px;color:#94A3B8;padding-bottom:4px;font-weight:600;}.print-btn{display:block;width:calc(100% - 48px);margin:0 24px 24px;background:#1E293B;color:white;border:none;padding:16px;border-radius:16px;font-size:15px;font-weight:800;cursor:pointer;}</style></head><body>
   <div class="card">
-    <div class="header">${logoSection}<div class="biz">${business.name}</div><div style="font-size:13px;color:rgba(255,255,255,.7);margin-top:4px;">${appt.appointment_type === "walk_in" ? "Jadwal Kunjungan Kantor" : "Konfirmasi Pendaftaran"}</div></div>
+    <div class="header">${logoSection}<div class="biz">${business.name}</div><div style="font-size:13px;color:rgba(255,255,255,.8);margin-top:4px;font-weight:600;">${appt.appointment_type === "walk_in" ? "Jadwal Kunjungan Kantor" : "Konfirmasi Pendaftaran"}</div></div>
     <div class="body">
       <div class="row"><span class="label">Sumber</span><span class="val">${sourceLabel}</span></div>
       <div class="row"><span class="label">Layanan</span><span class="val">${appt.service_name}</span></div>
@@ -146,13 +160,13 @@ function buildInvoiceHtml(appt: Appointment, business: Business, logoDataUrl?: s
       ${appt.notes ? `<div class="row"><span class="label">Catatan</span><span class="val">${appt.notes.replace("Via WhatsApp.", "").replace(/\[.*?\]/g, "").trim()}</span></div>` : ""}
       ${Number(appt.payment_amount) > 0 ? `
       <div class="total-bar">
-        <span style="font-weight:700;font-size:14px;">Total</span>
+        <span style="font-weight:700;font-size:15px;color:#0F172A;">Total Tagihan</span>
         <span class="total-val">Rp ${Number(appt.payment_amount).toLocaleString("id-ID")}</span>
       </div>` : ""}
-      <div class="row" style="border:none;"><span class="label">Dibuat</span><span class="val">${date}</span></div>
-      <hr/><div class="footer">Didukung oleh <strong style="color:#2A9D8F;">Intara Sales AI</strong></div>
+      <div class="row" style="border:none;padding-top:20px;"><span class="label">Dibuat</span><span class="val">${date}</span></div>
+      <hr/><div class="footer">Didukung oleh <strong style="color:#0D9488;">Intara Sales AI</strong></div>
     </div>
-    <button class="print-btn no-print" onclick="window.print()">🖨️ Cetak</button>
+    <button class="print-btn no-print" onclick="window.print()">Cetak Konfirmasi</button>
   </div></body></html>`;
 }
 
@@ -214,7 +228,7 @@ function WalkInModal({
       if (form.scheduled_at) payload.scheduled_at = new Date(form.scheduled_at).toISOString();
       if (form.payment_amount) payload.payment_amount = parseFloat(form.payment_amount.replace(/[^0-9.]/g, ""));
       const res = await appointmentsApi.create(payload);
-      toast.success("✅ Janji kunjungan berhasil dibuat!");
+      toast.success("Janji kunjungan berhasil dibuat!");
       onCreated(res.data);
       onClose();
     } catch (err: any) {
@@ -225,54 +239,58 @@ function WalkInModal({
   };
 
   const inputStyle: React.CSSProperties = {
-    width: "100%", padding: "10px 14px", borderRadius: 10,
-    border: `1.5px solid ${C.border}`, fontSize: 14,
+    width: "100%", padding: "12px 16px", borderRadius: 12,
+    border: `1px solid ${C.border}`, fontSize: 14, color: C.text,
     outline: "none", boxSizing: "border-box", fontFamily: "inherit",
+    transition: "border-color 0.2s ease, box-shadow 0.2s ease"
   };
   const labelStyle: React.CSSProperties = {
-    display: "block", fontSize: 12, fontWeight: 700,
-    color: C.muted, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6,
+    display: "block", fontSize: 12, fontWeight: 800,
+    color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8,
   };
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: C.white, borderRadius: 24, width: "100%", maxWidth: 540, maxHeight: "92vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.25)" }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.6)", backdropFilter: "blur(4px)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "fadeIn 0.2s ease" }}>
+      <div onClick={e => e.stopPropagation()} style={{ background: C.white, borderRadius: 24, width: "100%", maxWidth: 540, maxHeight: "92vh", overflowY: "auto", boxShadow: "0 24px 64px rgba(0,0,0,0.2)", display: "flex", flexDirection: "column", animation: "fadeIn 0.3s ease", position: "relative" }}>
         {/* Header */}
-        <div style={{ padding: "22px 28px 18px", borderBottom: `1px solid ${C.border}`, background: "#EEF2FF", borderRadius: "24px 24px 0 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ padding: "24px 32px", borderBottom: `1px solid ${C.border}`, background: C.white, display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
           <div>
-            <p style={{ fontSize: 11, color: "#6366F1", fontWeight: 700, textTransform: "uppercase", letterSpacing: 1, margin: 0 }}>Kunjungan Kantor</p>
-            <h2 style={{ fontSize: 20, fontWeight: 900, color: NAVY, margin: "4px 0 0" }}>🏢 Buat Janji Temu Baru</h2>
+            <p style={{ fontSize: 12, color: C.blue, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em", margin: "0 0 4px", display: "flex", alignItems: "center", gap: 6 }}><Building size={14} /> Kunjungan Kantor</p>
+            <h2 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 22, fontWeight: 800, color: C.text, margin: 0, letterSpacing: "-0.02em" }}>Buat Janji Temu Baru</h2>
           </div>
-          <button onClick={onClose} style={{ background: C.border, border: "none", borderRadius: "50%", width: 34, height: 34, cursor: "pointer", fontSize: 16, color: C.muted }}>✕</button>
+          <button onClick={onClose} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: "50%", width: 40, height: 40, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, transition: "background 0.2s" }} onMouseEnter={e => e.currentTarget.style.background = C.border} onMouseLeave={e => e.currentTarget.style.background = C.bg}>
+            <X size={20} />
+          </button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ padding: 28, display: "flex", flexDirection: "column", gap: 20 }}>
+        <form onSubmit={handleSubmit} style={{ padding: "32px", display: "flex", flexDirection: "column", gap: 24, flex: 1 }}>
           {/* Info banner */}
-          <div style={{ background: "#EEF2FF", border: "1px solid #C7D2FE", borderRadius: 12, padding: "12px 16px" }}>
-            <p style={{ fontSize: 13, color: NAVY, margin: 0, lineHeight: 1.6 }}>
-              <strong>Untuk pelanggan yang ingin berkunjung ke kantor.</strong><br />
-              Setelah dikonfirmasi, pelanggan akan menerima pesan WhatsApp otomatis.
+          <div style={{ background: C.blueLight, border: `1px solid ${C.blueBorder}`, borderRadius: 16, padding: "16px 20px", display: "flex", gap: 12, alignItems: "flex-start" }}>
+            <Info size={24} color={C.blue} style={{ flexShrink: 0, marginTop: 2 }} />
+            <p style={{ fontSize: 13, color: "#1E3A8A", margin: 0, lineHeight: 1.6 }}>
+              <strong style={{ fontWeight: 800, color: C.blue }}>Untuk pelanggan yang ingin berkunjung ke kantor.</strong><br />
+              Setelah dikonfirmasi, pelanggan akan otomatis menerima pesan konfirmasi via WhatsApp.
             </p>
           </div>
 
           {/* Service */}
           <div>
-            <label style={labelStyle}>Layanan / Tujuan Kunjungan *</label>
-            <input value={form.service_name} onChange={e => set("service_name", e.target.value)}
+            <label style={labelStyle}>Layanan / Tujuan Kunjungan <span style={{ color: C.orange }}>*</span></label>
+            <input className="inp" value={form.service_name} onChange={e => set("service_name", e.target.value)}
               placeholder="Contoh: Konsultasi Paket Umrah Reguler"
-              style={inputStyle} required />
+              style={{ ...inputStyle, borderColor: form.service_name ? C.tealBorder : C.border }} required />
           </div>
 
           {/* Customer */}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
             <div>
-              <label style={labelStyle}>Nama Lengkap *</label>
-              <input value={form.customer_name} onChange={e => set("customer_name", e.target.value)}
+              <label style={labelStyle}>Nama Lengkap <span style={{ color: C.orange }}>*</span></label>
+              <input className="inp" value={form.customer_name} onChange={e => set("customer_name", e.target.value)}
                 placeholder="Budi Santoso" style={inputStyle} required />
             </div>
             <div>
-              <label style={labelStyle}>Nomor WhatsApp *</label>
-              <input value={form.customer_phone} onChange={e => set("customer_phone", e.target.value)}
+              <label style={labelStyle}>Nomor WhatsApp <span style={{ color: C.orange }}>*</span></label>
+              <input className="inp" value={form.customer_phone} onChange={e => set("customer_phone", e.target.value)}
                 placeholder="08123456789" style={inputStyle} required />
             </div>
           </div>
@@ -280,21 +298,24 @@ function WalkInModal({
           {/* Scheduled */}
           <div>
             <label style={labelStyle}>Tanggal & Jam Kunjungan</label>
-            <input type="datetime-local" value={form.scheduled_at} onChange={e => set("scheduled_at", e.target.value)}
+            <input className="inp" type="datetime-local" value={form.scheduled_at} onChange={e => set("scheduled_at", e.target.value)}
               style={inputStyle} />
-            <p style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>Kosongkan jika belum ditentukan — bisa diubah nanti.</p>
+            <p style={{ fontSize: 12, color: C.muted, marginTop: 8, fontWeight: 500 }}>Kosongkan jika belum ditentukan — bisa diatur ulang nanti.</p>
           </div>
 
           {/* Payment */}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
             <div>
-              <label style={labelStyle}>Biaya Konsultasi (Rp)</label>
-              <input value={form.payment_amount} onChange={e => set("payment_amount", e.target.value)}
-                placeholder="0 = gratis" style={inputStyle} />
+              <label style={labelStyle}>Biaya Tagihan (Rp)</label>
+              <div style={{ position: "relative" }}>
+                <input className="inp" value={form.payment_amount} onChange={e => set("payment_amount", e.target.value)}
+                  placeholder="0 = gratis" style={{ ...inputStyle, paddingRight: 50, fontWeight: 700 }} />
+                <span style={{ position: "absolute", right: 16, top: "50%", transform: "translateY(-50%)", fontSize: 13, fontWeight: 800, color: C.muted }}>IDR</span>
+              </div>
             </div>
             <div>
               <label style={labelStyle}>Metode Pembayaran</label>
-              <select value={form.payment_method} onChange={e => set("payment_method", e.target.value)}
+              <select className="inp" value={form.payment_method} onChange={e => set("payment_method", e.target.value)}
                 style={{ ...inputStyle, background: C.white }}>
                 <option value="transfer">Transfer Bank</option>
                 <option value="cod">COD (Bayar di Kantor)</option>
@@ -306,27 +327,27 @@ function WalkInModal({
           {/* Notes */}
           <div>
             <label style={labelStyle}>Catatan untuk Pelanggan</label>
-            <textarea value={form.notes} onChange={e => set("notes", e.target.value)}
-              placeholder="Catatan yang akan dikirim ke pelanggan via WhatsApp…"
+            <textarea className="inp" value={form.notes} onChange={e => set("notes", e.target.value)}
+              placeholder="Catatan yang akan dikirim ke pelanggan via WhatsApp..."
               style={{ ...inputStyle, minHeight: 80, resize: "vertical" }} />
           </div>
 
           <div>
-            <label style={labelStyle}>Catatan Internal (tidak dikirim ke pelanggan)</label>
-            <textarea value={form.staff_notes} onChange={e => set("staff_notes", e.target.value)}
-              placeholder="Catatan internal staf…"
-              style={{ ...inputStyle, minHeight: 64, resize: "vertical", background: "#FFFBEB", borderColor: "#FDE68A" }} />
+            <label style={labelStyle}>Catatan Internal (Rahasia)</label>
+            <textarea className="inp" value={form.staff_notes} onChange={e => set("staff_notes", e.target.value)}
+              placeholder="Catatan staf yang tidak akan dikirim ke pelanggan..."
+              style={{ ...inputStyle, minHeight: 64, resize: "vertical", background: C.orangeLight, borderColor: C.orangeBorder }} />
           </div>
 
           {/* Submit */}
-          <div style={{ display: "flex", gap: 12 }}>
+          <div style={{ display: "flex", gap: 12, borderTop: `1px solid ${C.border}`, paddingTop: 24, marginTop: 8 }}>
             <button type="button" onClick={onClose}
-              style={{ flex: 1, padding: 14, borderRadius: 12, background: C.white, border: `2px solid ${C.border}`, fontWeight: 700, cursor: "pointer", fontSize: 14, color: C.muted }}>
+              style={{ flex: 1, padding: "14px", borderRadius: 100, background: C.white, border: `1px solid ${C.border}`, fontWeight: 700, cursor: "pointer", fontSize: 15, color: C.text, fontFamily: "inherit" }}>
               Batal
             </button>
             <button type="submit" disabled={saving}
-              style={{ flex: 2, padding: 14, borderRadius: 12, background: saving ? "#9CA3AF" : NAVY, color: C.white, border: "none", fontWeight: 900, cursor: saving ? "not-allowed" : "pointer", fontSize: 15 }}>
-              {saving ? "Menyimpan…" : "🏢 Buat Janji Kunjungan"}
+              style={{ flex: 2, padding: "14px", borderRadius: 100, background: saving ? C.muted : C.text, color: C.white, border: "none", fontWeight: 800, cursor: saving ? "not-allowed" : "pointer", fontSize: 15, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, fontFamily: "inherit", boxShadow: saving ? "none" : "0 8px 16px rgba(15,23,42,0.15)" }}>
+              {saving ? <><Loader2 size={18} className="animate-spin" /> Menyimpan...</> : <><Building size={18} /> Buat Janji Kunjungan</>}
             </button>
           </div>
         </form>
@@ -338,21 +359,26 @@ function WalkInModal({
 // ── Screenshot modal ──────────────────────────────────────────────────────────
 function ScreenshotModal({ url, onClose }: { url: string; onClose: () => void }) {
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: C.white, borderRadius: 20, overflow: "hidden", maxWidth: 520, width: "100%", boxShadow: "0 20px 60px rgba(0,0,0,0.5)" }}>
-        <div style={{ padding: "16px 20px", borderBottom: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", background: "#EFF6FF" }}>
-          <span style={{ fontWeight: 800, fontSize: 15, color: "#1E40AF" }}>📷 Bukti Pembayaran</span>
-          <button onClick={onClose} style={{ background: C.border, border: "none", borderRadius: "50%", width: 30, height: 30, cursor: "pointer", fontSize: 16, color: C.muted }}>✕</button>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.85)", backdropFilter: "blur(4px)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "fadeIn 0.2s ease" }}>
+      <div onClick={e => e.stopPropagation()} style={{ background: C.white, borderRadius: 24, overflow: "hidden", maxWidth: 520, width: "100%", boxShadow: "0 24px 64px rgba(0,0,0,0.5)", animation: "fadeIn 0.3s ease" }}>
+        <div style={{ padding: "20px 24px", borderBottom: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", background: C.white }}>
+          <span style={{ fontWeight: 800, fontSize: 16, color: C.text, display: "flex", alignItems: "center", gap: 8 }}><ImageIcon size={18} /> Bukti Pembayaran</span>
+          <button onClick={onClose} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: "50%", width: 36, height: 36, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, transition: "background 0.2s" }} onMouseEnter={e => e.currentTarget.style.background = C.border} onMouseLeave={e => e.currentTarget.style.background = C.bg}>
+            <X size={18} />
+          </button>
         </div>
-        <div style={{ padding: 20 }}>
-          <div style={{ background: "#DBEAFE", borderRadius: 12, padding: "40px 20px", textAlign: "center", marginBottom: 12 }}>
-            <div style={{ fontSize: 56, marginBottom: 12 }}>📄</div>
-            <p style={{ color: "#1E40AF", fontWeight: 800, fontSize: 15, marginBottom: 6 }}>File WhatsApp Terenkripsi</p>
-            <p style={{ color: "#6B7280", fontSize: 12, lineHeight: 1.6 }}>Klik tombol di bawah untuk membuka file aslinya.</p>
+        <div style={{ padding: 32 }}>
+          <div style={{ background: C.blueLight, border: `1px solid ${C.blueBorder}`, borderRadius: 16, padding: "48px 24px", textAlign: "center", marginBottom: 16 }}>
+            <div style={{ display: "inline-flex", padding: 16, background: C.white, borderRadius: "50%", marginBottom: 16, boxShadow: "0 4px 12px rgba(59,130,246,0.1)" }}>
+              <FileText size={40} color={C.blue} strokeWidth={1.5} />
+            </div>
+            <p style={{ color: C.blue, fontWeight: 800, fontSize: 16, margin: "0 0 8px" }}>File WhatsApp Terenkripsi</p>
+            <p style={{ color: "#1E3A8A", fontSize: 14, margin: 0, lineHeight: 1.6 }}>Klik tombol di bawah untuk membuka file gambar aslinya di tab baru.</p>
           </div>
           <a href={url} target="_blank" rel="noopener noreferrer"
-            style={{ display: "block", marginTop: 12, textAlign: "center", padding: 10, background: NAVY, color: C.white, borderRadius: 10, fontWeight: 700, fontSize: 13, textDecoration: "none" }}>
-            🔗 Buka di Tab Baru
+            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "14px", background: C.text, color: C.white, borderRadius: 100, fontWeight: 800, fontSize: 15, textDecoration: "none", boxShadow: "0 8px 16px rgba(15,23,42,0.15)", transition: "transform 0.2s" }}
+            onMouseEnter={e => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={e => e.currentTarget.style.transform = "none"}>
+            Buka di Tab Baru <ArrowRight size={18} />
           </a>
         </div>
       </div>
@@ -362,15 +388,17 @@ function ScreenshotModal({ url, onClose }: { url: string; onClose: () => void })
 
 function EmptyState({ onNew }: { onNew: () => void }) {
   return (
-    <div style={{ background: C.white, borderRadius: 20, border: `1px solid ${C.border}`, padding: "80px 40px", textAlign: "center" }}>
-      <div style={{ fontSize: 64, marginBottom: 16 }}>📅</div>
-      <h2 style={{ fontSize: 20, fontWeight: 800, color: NAVY, marginBottom: 8 }}>Belum ada janji temu</h2>
-      <p style={{ color: C.muted, maxWidth: 400, margin: "0 auto 24px", lineHeight: 1.6 }}>
-        Janji dari WhatsApp muncul otomatis di sini. Atau buat janji kunjungan kantor secara manual.
+    <div style={{ background: C.white, borderRadius: 24, border: `1px solid ${C.border}`, padding: "100px 40px", textAlign: "center", boxShadow: "0 4px 20px rgba(0,0,0,0.02)" }}>
+      <div style={{ display: "inline-flex", padding: 24, background: C.bg, borderRadius: "50%", marginBottom: 24, color: C.muted }}>
+        <Calendar size={48} strokeWidth={1} style={{ margin: "0 auto 16px", display: "block" }} />
+      </div>
+      <h2 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 22, fontWeight: 800, color: C.text, margin: "0 0 10px", letterSpacing: "-0.02em" }}>Belum ada janji temu</h2>
+      <p style={{ color: C.muted, maxWidth: 420, margin: "0 auto 32px", lineHeight: 1.6, fontSize: 15 }}>
+        Janji dari pelanggan via WhatsApp akan muncul otomatis di sini. Anda juga bisa menambahkan kunjungan kantor secara manual.
       </p>
       <button onClick={onNew}
-        style={{ background: NAVY, color: C.white, border: "none", borderRadius: 12, padding: "14px 28px", fontWeight: 800, fontSize: 15, cursor: "pointer" }}>
-        🏢 Buat Janji Kunjungan Kantor
+        style={{ background: C.text, color: C.white, border: "none", borderRadius: 100, padding: "14px 32px", fontWeight: 700, fontSize: 15, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 10, boxShadow: "0 8px 16px rgba(15,23,42,0.15)" }}>
+        <Building size={18} /> Buat Janji Kunjungan
       </button>
     </div>
   );
@@ -408,154 +436,165 @@ function DetailPanel({
       {showScreenshot && appt.payment_screenshot_url && (
         <ScreenshotModal url={appt.payment_screenshot_url} onClose={() => setShowScreenshot(false)} />
       )}
-      <div style={{ width: 400, flexShrink: 0, background: C.white, border: `1px solid ${C.border}`, borderRadius: 20, boxShadow: "0 8px 32px rgba(0,0,0,0.08)", position: "sticky", top: 20, maxHeight: "calc(100vh - 40px)", display: "flex", flexDirection: "column", overflowY: "auto", overflowX: "hidden" }}>
+      <div style={{ width: 420, flexShrink: 0, background: C.white, border: `1px solid ${C.border}`, borderRadius: 24, boxShadow: "0 12px 48px rgba(15,23,42,0.06)", position: "sticky", top: 24, maxHeight: "calc(100vh - 48px)", display: "flex", flexDirection: "column", overflowY: "auto", overflowX: "hidden", animation: "fadeIn 0.3s ease" }}>
         {/* Header */}
-        <div style={{ padding: "18px 22px", borderBottom: `1px solid ${C.border}`, background: isWalkIn ? "#EEF2FF" : "#FFFCF5", flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+        <div style={{ padding: "24px 28px", borderBottom: `1px solid ${C.border}`, background: isWalkIn ? C.blueLight : C.white, flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div>
-            <p style={{ fontSize: 11, color: isWalkIn ? "#6366F1" : C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1, margin: 0 }}>
-              {isWalkIn ? "🏢 Kunjungan Kantor" : "💬 Via WhatsApp"}
+            <p style={{ fontSize: 12, color: isWalkIn ? C.blue : C.muted, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em", margin: "0 0 6px", display: "flex", alignItems: "center", gap: 6 }}>
+              {isWalkIn ? <><Building size={14} /> Kunjungan Kantor</> : <><MessageCircle size={14} /> Via WhatsApp</>}
             </p>
-            <h3 style={{ fontSize: 17, fontWeight: 900, color: isWalkIn ? NAVY : G, marginTop: 2 }}>{appt.service_name}</h3>
+            <h3 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 20, fontWeight: 900, color: C.text, margin: 0, letterSpacing: "-0.01em", lineHeight: 1.3 }}>{appt.service_name}</h3>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             {business && (
               <button onClick={() => openInvoice(appt, business, logoDataUrl)}
-                style={{ background: GOLD, color: C.white, border: "none", borderRadius: 8, padding: "7px 12px", cursor: "pointer", fontSize: 13, fontWeight: 700 }}>
-                🖨️ Struk
+                style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: "50%", width: 36, height: 36, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: C.text, transition: "all 0.2s" }} onMouseEnter={e => { e.currentTarget.style.borderColor = C.text; e.currentTarget.style.background = C.text; e.currentTarget.style.color = C.white; }} onMouseLeave={e => { e.currentTarget.style.borderColor = C.border; e.currentTarget.style.background = C.bg; e.currentTarget.style.color = C.text; }}>
+                <Printer size={16} />
               </button>
             )}
-            <button onClick={onClose} style={{ background: C.border, border: "none", borderRadius: "50%", width: 30, height: 30, cursor: "pointer", fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center", color: C.muted }}>✕</button>
+            <button onClick={onClose} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: "50%", width: 36, height: 36, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, transition: "background 0.2s" }} onMouseEnter={e => e.currentTarget.style.background = C.border} onMouseLeave={e => e.currentTarget.style.background = C.bg}>
+              <X size={18} />
+            </button>
           </div>
         </div>
 
-        <div style={{ padding: 22, flex: 1, display: "flex", flexDirection: "column", gap: 16 }}>
+        <div style={{ padding: 28, flex: 1, display: "flex", flexDirection: "column", gap: 24 }}>
           {/* Status badges */}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ padding: "5px 12px", borderRadius: 100, fontSize: 11, fontWeight: 700, color: src.color, background: src.bg }}>{src.label}</span>
-            <span style={{ padding: "5px 12px", borderRadius: 100, fontSize: 11, fontWeight: 700, color: st.color, background: st.bg, border: `1px solid ${st.border}` }}>{st.label}</span>
-            <span style={{ padding: "5px 12px", borderRadius: 100, fontSize: 11, fontWeight: 700, color: pst.color, background: pst.bg, border: `1px solid ${pst.border}` }}>{pst.label}</span>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 14px", borderRadius: 100, fontSize: 12, fontWeight: 800, color: src.color, background: src.bg }}>{src.icon} {src.label}</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 14px", borderRadius: 100, fontSize: 12, fontWeight: 800, color: st.color, background: st.bg, border: `1px solid ${st.border}` }}>{st.icon} {st.label}</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 14px", borderRadius: 100, fontSize: 12, fontWeight: 800, color: pst.color, background: pst.bg, border: `1px solid ${pst.border}` }}>{pst.icon} {pst.label}</span>
           </div>
 
           {/* Walk-in callout */}
           {isWalkIn && (
-            <div style={{ background: "#EEF2FF", border: "1px solid #C7D2FE", borderRadius: 12, padding: "12px 16px" }}>
-              <p style={{ fontSize: 13, color: NAVY, margin: 0, fontWeight: 700 }}>🏢 Pelanggan akan datang ke kantor</p>
-              <p style={{ fontSize: 12, color: "#6366F1", margin: "4px 0 0" }}>
-                Pastikan staf siap menyambut pada waktu yang ditentukan.
-              </p>
+            <div style={{ background: C.blueLight, border: `1px solid ${C.blueBorder}`, borderRadius: 16, padding: "16px 20px" }}>
+              <p style={{ fontSize: 14, color: C.blue, margin: 0, fontWeight: 800, display: "flex", alignItems: "center", gap: 8 }}><Building size={16} /> Pelanggan akan datang</p>
+              <p style={{ fontSize: 13, color: "#1E3A8A", margin: "6px 0 0", lineHeight: 1.5 }}>Pastikan staf siap menyambut pada waktu yang telah ditentukan.</p>
             </div>
           )}
 
           {/* Payment proof */}
           {hasProof && (
-            <div style={{ border: "2px solid #3B82F6", borderRadius: 16, overflow: "hidden", background: "#EFF6FF" }}>
-              <div style={{ padding: "12px 16px", background: "#3B82F6", display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 18 }}>📷</span>
+            <div style={{ border: `1px solid ${C.blueBorder}`, borderRadius: 20, overflow: "hidden", background: C.white, boxShadow: "0 4px 12px rgba(59,130,246,0.05)" }}>
+              <div style={{ padding: "16px 20px", background: C.blueLight, display: "flex", alignItems: "center", gap: 12, borderBottom: `1px solid ${C.blueBorder}` }}>
+                <ImageIcon size={24} color={C.blue} strokeWidth={1.5} />
                 <div style={{ flex: 1 }}>
-                  <p style={{ margin: 0, fontWeight: 800, color: "white", fontSize: 13 }}>Bukti Pembayaran Diterima</p>
-                  <p style={{ margin: 0, fontSize: 11, color: "rgba(255,255,255,0.8)" }}>Dikirim pelanggan via WhatsApp</p>
+                  <p style={{ margin: 0, fontWeight: 800, color: C.blue, fontSize: 14 }}>Bukti Transfer Diterima</p>
+                  <p style={{ margin: 0, fontSize: 12, color: "#1E3A8A", marginTop: 2 }}>Dikirim pelanggan via WhatsApp</p>
                 </div>
                 {appt.payment_status === "screenshot_received" && (
-                  <span style={{ background: "#FCD34D", color: "#92400E", fontSize: 10, fontWeight: 800, padding: "3px 8px", borderRadius: 100 }}>PERLU KONFIRMASI</span>
+                  <span style={{ background: C.orangeLight, color: C.orange, border: `1px solid ${C.orangeBorder}`, fontSize: 10, fontWeight: 800, padding: "4px 10px", borderRadius: 100 }}>PERLU CEK</span>
                 )}
               </div>
-              <a href={appt.payment_screenshot_url!} target="_blank" rel="noopener noreferrer"
-                style={{ margin: "12px 12px 0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, background: "#DBEAFE", borderRadius: 12, border: "2px dashed #93C5FD", padding: "28px 20px", textDecoration: "none", cursor: "pointer" }}>
-                <span style={{ fontSize: 52 }}>📄</span>
-                <div style={{ textAlign: "center" }}>
-                  <p style={{ margin: 0, fontSize: 13, fontWeight: 800, color: "#1E40AF" }}>Lihat Bukti Pembayaran</p>
-                </div>
-              </a>
-              <div style={{ padding: "0 12px 12px", display: "flex", gap: 8 }}>
-                <button onClick={() => setShowScreenshot(true)}
-                  style={{ flex: 1, padding: "9px", background: C.white, color: "#1E40AF", border: "1px solid #BFDBFE", borderRadius: 10, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
-                  🔍 Lihat Penuh
-                </button>
-                {canConfirmPayment && (
-                  <button onClick={() => onConfirmPayment(appt.id)} disabled={isActing}
-                    style={{ flex: 1, padding: "9px", background: isActing ? "#9CA3AF" : "#059669", color: "white", border: "none", borderRadius: 10, fontWeight: 800, fontSize: 12, cursor: isActing ? "not-allowed" : "pointer" }}>
-                    {isActing ? "Memproses…" : "✅ Konfirmasi Bayar"}
+              <div style={{ padding: 20 }}>
+                <a href={appt.payment_screenshot_url!} target="_blank" rel="noopener noreferrer"
+                  style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, background: C.bg, borderRadius: 16, border: `2px dashed ${C.border}`, padding: "32px 20px", textDecoration: "none", cursor: "pointer", transition: "all 0.2s" }}
+                  onMouseEnter={e => e.currentTarget.style.borderColor = C.blueBorder} onMouseLeave={e => e.currentTarget.style.borderColor = C.border}>
+                  <FileText size={40} color={C.muted} strokeWidth={1} />
+                  <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: C.text }}>Lihat Bukti Foto</p>
+                </a>
+                <div style={{ marginTop: 16, display: "flex", gap: 12 }}>
+                  <button onClick={() => setShowScreenshot(true)}
+                    style={{ flex: 1, padding: "12px", background: C.white, color: C.text, border: `1px solid ${C.border}`, borderRadius: 12, fontWeight: 800, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                    <Search size={16} /> Pratinjau
                   </button>
-                )}
+                  {canConfirmPayment && (
+                    <button onClick={() => onConfirmPayment(appt.id)} disabled={isActing}
+                      style={{ flex: 1, padding: "12px", background: isActing ? C.muted : C.emerald, color: C.white, border: "none", borderRadius: 12, fontWeight: 800, fontSize: 13, cursor: isActing ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, boxShadow: "0 4px 12px rgba(16,185,129,0.2)" }}>
+                      {isActing ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle size={16} />} 
+                      {isActing ? "Proses..." : "Konfirmasi"}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}
 
           {/* Customer */}
-          <div style={{ background: C.bg, borderRadius: 14, padding: 16 }}>
-            <p style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: 1, marginBottom: 10 }}>Pelanggan</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+          <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 20, padding: 20 }}>
+            <p style={{ fontSize: 12, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}><User size={16} /> Data Pelanggan</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {appt.customer_name && (
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span>👤</span>
-                  <span style={{ fontSize: 14, fontWeight: 700, color: NAVY }}>{appt.customer_name}</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div style={{ width: 36, height: 36, borderRadius: "50%", background: C.white, border: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center", color: C.text }}><User size={16} /></div>
+                  <span style={{ fontSize: 15, fontWeight: 800, color: C.text }}>{appt.customer_name}</span>
                 </div>
               )}
               {appt.customer_phone && (
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span>📞</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div style={{ width: 36, height: 36, borderRadius: "50%", background: C.emeraldLight, border: `1px solid ${C.emeraldBorder}`, display: "flex", alignItems: "center", justifyContent: "center", color: C.emerald }}><Phone size={16} /></div>
                   <a href={`https://wa.me/${waLink(appt.customer_phone)}`} target="_blank" rel="noopener noreferrer"
-                    style={{ fontSize: 14, color: TEAL, fontWeight: 700, textDecoration: "none" }}>
+                    style={{ fontSize: 15, color: C.text, fontWeight: 700, textDecoration: "none" }}>
                     {formatPhone(appt.customer_phone)}
                   </a>
                 </div>
               )}
               {!appt.customer_name && !appt.customer_phone && (
-                <p style={{ fontSize: 13, color: C.muted, fontStyle: "italic" }}>Data tidak tersedia</p>
+                <p style={{ fontSize: 14, color: C.muted, fontStyle: "italic", margin: 0 }}>Data tidak tersedia</p>
               )}
             </div>
           </div>
 
           {/* Details */}
-          <div style={{ background: C.bg, borderRadius: 14, padding: 16 }}>
-            <p style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: 1, marginBottom: 10 }}>Detail</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", gap: 8 }}><span>🛠️</span><span style={{ fontSize: 14, fontWeight: 700, color: NAVY }}>{appt.service_name}</span></div>
-              <div style={{ display: "flex", gap: 8 }}><span>📅</span><span style={{ fontSize: 14, color: C.text }}>{formatScheduled(appt.scheduled_at)}</span></div>
+          <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 20, padding: 20 }}>
+            <p style={{ fontSize: 12, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}><Briefcase size={16} /> Detail Pesanan</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                <Briefcase size={18} color={C.muted} style={{ marginTop: 2 }} />
+                <span style={{ fontSize: 15, fontWeight: 800, color: C.text, lineHeight: 1.4 }}>{appt.service_name}</span>
+              </div>
+              <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                <Calendar size={18} color={C.muted} style={{ marginTop: 2 }} />
+                <span style={{ fontSize: 15, color: C.text, fontWeight: 600 }}>{formatScheduled(appt.scheduled_at)}</span>
+              </div>
               {appt.duration_minutes && (
-                <div style={{ display: "flex", gap: 8 }}><span>⏱️</span><span style={{ fontSize: 14, color: C.text }}>{appt.duration_minutes} menit</span></div>
+                <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                  <Clock size={18} color={C.muted} style={{ marginTop: 2 }} />
+                  <span style={{ fontSize: 15, color: C.text, fontWeight: 600 }}>{appt.duration_minutes} menit</span>
+                </div>
               )}
               {appt.notes && (
-                <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                  <span>📝</span>
-                  <span style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>
+                <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                  <FileText size={18} color={C.muted} style={{ marginTop: 2 }} />
+                  <span style={{ fontSize: 14, color: C.muted, lineHeight: 1.6, fontWeight: 500 }}>
                     {appt.notes.replace("Via WhatsApp.", "").replace(/\[.*?\]/g, "").trim()}
                   </span>
                 </div>
               )}
               {appt.staff_notes && (
-                <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 10, padding: "10px 14px", marginTop: 4 }}>
-                  <p style={{ fontSize: 11, fontWeight: 700, color: "#92400E", textTransform: "uppercase", letterSpacing: 0.5, margin: "0 0 4px" }}>🔒 Catatan Internal</p>
-                  <p style={{ fontSize: 13, color: "#78350F", margin: 0, lineHeight: 1.5 }}>{appt.staff_notes}</p>
+                <div style={{ background: C.orangeLight, border: `1px solid ${C.orangeBorder}`, borderRadius: 12, padding: "12px 16px", marginTop: 8 }}>
+                  <p style={{ fontSize: 12, fontWeight: 800, color: C.orange, textTransform: "uppercase", letterSpacing: "0.05em", margin: "0 0 8px", display: "flex", alignItems: "center", gap: 6 }}><Lock size={14} /> Catatan Internal</p>
+                  <p style={{ fontSize: 14, color: "#92400E", margin: 0, lineHeight: 1.6, fontWeight: 600 }}>{appt.staff_notes}</p>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Payment */}
+          {/* Payment Info */}
           <div style={{
-            background: appt.payment_status === "paid" || appt.payment_status === "cod" ? "#F0FDF4"
-              : appt.payment_status === "screenshot_received" ? "#EFF6FF" : "#FFFBEB",
-            border: `1px solid ${appt.payment_status === "paid" || appt.payment_status === "cod" ? "#BBF7D0"
-              : appt.payment_status === "screenshot_received" ? "#BFDBFE" : "#FDE68A"}`,
-            borderRadius: 14, padding: 16,
+            background: appt.payment_status === "paid" || appt.payment_status === "cod" ? C.emeraldLight
+              : appt.payment_status === "screenshot_received" ? C.blueLight : C.white,
+            border: `1px solid ${appt.payment_status === "paid" || appt.payment_status === "cod" ? C.emeraldBorder
+              : appt.payment_status === "screenshot_received" ? C.blueBorder : C.border}`,
+            borderRadius: 20, padding: 20,
           }}>
-            <p style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: 1, marginBottom: 12 }}>Pembayaran</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 }}>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ fontSize: 13, color: C.muted }}>Jumlah</span>
-                <span style={{ fontSize: 14, fontWeight: 800, color: NAVY }}>{formatAmount(appt.payment_amount)}</span>
+            <p style={{ fontSize: 12, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}><CreditCard size={16} /> Informasi Tagihan</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 20 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 14, color: C.muted, fontWeight: 600 }}>Total Tagihan</span>
+                <span style={{ fontSize: 18, fontWeight: 900, color: C.text }}>{formatAmount(appt.payment_amount)}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ fontSize: 13, color: C.muted }}>Metode</span>
-                <span style={{ fontSize: 13, fontWeight: 700, color: C.text, textTransform: "capitalize" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 12, borderTop: `1px dashed ${C.border}` }}>
+                <span style={{ fontSize: 14, color: C.muted, fontWeight: 600 }}>Metode</span>
+                <span style={{ fontSize: 14, fontWeight: 800, color: C.text, textTransform: "capitalize" }}>
                   {appt.payment_method === "cod" ? "COD (Bayar di Tempat)" : appt.payment_method || "—"}
                 </span>
               </div>
               {appt.payment_confirmed_at && (
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: 13, color: C.muted }}>Dikonfirmasi</span>
-                  <span style={{ fontSize: 12, color: "#065F46", fontWeight: 600 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 12, borderTop: `1px dashed ${C.border}` }}>
+                  <span style={{ fontSize: 14, color: C.muted, fontWeight: 600 }}>Waktu Dikonfirmasi</span>
+                  <span style={{ fontSize: 13, color: C.emerald, fontWeight: 800 }}>
                     {new Date(appt.payment_confirmed_at).toLocaleDateString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
                   </span>
                 </div>
@@ -563,65 +602,71 @@ function DetailPanel({
             </div>
             {!hasProof && canConfirmPayment && (
               <button onClick={() => onConfirmPayment(appt.id)} disabled={isActing}
-                style={{ width: "100%", padding: 12, borderRadius: 10, background: isActing ? "#9CA3AF" : "#059669", color: "white", border: "none", fontWeight: 800, fontSize: 14, cursor: isActing ? "not-allowed" : "pointer" }}>
-                {isActing ? "Memproses…" : "💳 Konfirmasi Pembayaran Diterima"}
+                style={{ width: "100%", padding: "14px", borderRadius: 100, background: isActing ? C.muted : C.emerald, color: C.white, border: "none", fontWeight: 800, fontSize: 14, cursor: isActing ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: "0 8px 16px rgba(16,185,129,0.2)", transition: "transform 0.2s" }} onMouseEnter={e => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={e => e.currentTarget.style.transform = "none"}>
+                {isActing ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle size={18} />} 
+                {isActing ? "Proses..." : "Konfirmasi Pembayaran Lunas"}
               </button>
             )}
-            {appt.payment_status === "paid" && (<div style={{ display: "flex", alignItems: "center", gap: 8 }}><span>✅</span><span style={{ fontSize: 13, fontWeight: 700, color: "#065F46" }}>Pembayaran sudah dikonfirmasi</span></div>)}
-            {appt.payment_status === "cod" && (<div style={{ display: "flex", alignItems: "center", gap: 8 }}><span>🤝</span><span style={{ fontSize: 13, fontWeight: 700, color: "#065F46" }}>COD — bayar saat bertemu</span></div>)}
-            {appt.payment_status === "free" && (<div style={{ display: "flex", alignItems: "center", gap: 8 }}><span>🆓</span><span style={{ fontSize: 13, fontWeight: 700, color: "#6D28D9" }}>Tidak ada biaya</span></div>)}
+            {appt.payment_status === "paid" && (<div style={{ display: "flex", alignItems: "center", gap: 8 }}><CheckCircle size={18} color={C.emerald} /><span style={{ fontSize: 14, fontWeight: 800, color: C.emerald }}>Pembayaran lunas terkonfirmasi</span></div>)}
+            {appt.payment_status === "cod" && (<div style={{ display: "flex", alignItems: "center", gap: 8 }}><Handshake size={18} color={C.emerald} /><span style={{ fontSize: 14, fontWeight: 800, color: C.emerald }}>COD — tagih saat bertemu</span></div>)}
+            {appt.payment_status === "free" && (<div style={{ display: "flex", alignItems: "center", gap: 8 }}><Gift size={18} color={C.purple} /><span style={{ fontSize: 14, fontWeight: 800, color: C.purple }}>Tidak ada biaya tagihan</span></div>)}
           </div>
 
           {/* Confirm booking */}
           {canConfirm && (
-            <div style={{ background: paymentBlocked ? "#FEF2F2" : "#F0FDF4", border: `1px solid ${paymentBlocked ? "#FECACA" : "#BBF7D0"}`, borderRadius: 14, padding: 16 }}>
+            <div style={{ background: paymentBlocked ? C.redLight : C.emeraldLight, border: `1px solid ${paymentBlocked ? C.redBorder : C.emeraldBorder}`, borderRadius: 20, padding: 20 }}>
               {paymentBlocked ? (
                 <div>
-                  <p style={{ fontSize: 13, color: "#991B1B", fontWeight: 700, marginBottom: 6 }}>⛔ Pembayaran belum dikonfirmasi</p>
-                  <p style={{ fontSize: 12, color: "#7F1D1D", lineHeight: 1.5, margin: 0 }}>
+                  <p style={{ fontSize: 14, color: C.red, fontWeight: 800, marginBottom: 8, display: "flex", alignItems: "center", gap: 8 }}><AlertCircle size={18} /> Pembayaran belum dikonfirmasi</p>
+                  <p style={{ fontSize: 13, color: "#991B1B", lineHeight: 1.6, margin: 0, fontWeight: 500 }}>
                     {appt.payment_status === "screenshot_received"
-                      ? "Pelanggan sudah kirim bukti di atas. Konfirmasi pembayaran untuk lanjut."
-                      : "Belum ada bukti pembayaran. Tunggu pelanggan kirim screenshot transfer."}
+                      ? "Pelanggan sudah kirim bukti transfer. Silakan konfirmasi pembayaran di atas untuk melanjutkan."
+                      : "Sistem masih menunggu pelanggan mengirim screenshot bukti transfer."}
                   </p>
                   {appt.payment_status === "screenshot_received" && (
                     <button onClick={() => onConfirmPayment(appt.id)} disabled={isActing}
-                      style={{ marginTop: 12, width: "100%", padding: "11px", borderRadius: 10, background: isActing ? "#9CA3AF" : "#059669", color: "white", border: "none", fontWeight: 800, fontSize: 13, cursor: isActing ? "not-allowed" : "pointer" }}>
-                      {isActing ? "Memproses…" : "✅ Konfirmasi Bayar Sekarang"}
+                      style={{ marginTop: 16, width: "100%", padding: "14px", borderRadius: 100, background: isActing ? C.muted : C.emerald, color: C.white, border: "none", fontWeight: 800, fontSize: 14, cursor: isActing ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: "0 8px 16px rgba(16,185,129,0.2)" }}>
+                      {isActing ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle size={18} />} Konfirmasi Bayar Sekarang
                     </button>
                   )}
                 </div>
               ) : (
                 <>
-                  <p style={{ fontSize: 13, color: "#065F46", marginBottom: 12, fontWeight: 600, lineHeight: 1.5 }}>
+                  <p style={{ fontSize: 14, color: C.emerald, marginBottom: 16, fontWeight: 700, lineHeight: 1.5, display: "flex", alignItems: "flex-start", gap: 8 }}>
+                    <MessageCircle size={18} style={{ marginTop: 2, flexShrink: 0 }} />
                     {isWalkIn
-                      ? "📲 Pelanggan akan menerima konfirmasi jadwal kunjungan via WhatsApp."
-                      : "📲 Pelanggan akan menerima pesan konfirmasi WhatsApp."}
+                      ? "Pelanggan akan menerima WhatsApp konfirmasi jadwal kunjungan."
+                      : "Pelanggan akan menerima pesan WhatsApp konfirmasi reservasi."}
                   </p>
                   <button onClick={() => onConfirm(appt.id)} disabled={isActing}
-                    style={{ width: "100%", padding: 14, borderRadius: 12, background: isActing ? "#9CA3AF" : NAVY, color: "white", border: "none", fontWeight: 900, fontSize: 15, cursor: isActing ? "not-allowed" : "pointer" }}>
-                    {isActing ? "Memproses…" : isWalkIn ? "✅ Konfirmasi Kunjungan" : "✅ Konfirmasi Janji Temu"}
+                    style={{ width: "100%", padding: "14px", borderRadius: 100, background: isActing ? C.muted : C.text, color: C.white, border: "none", fontWeight: 800, fontSize: 15, cursor: isActing ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: "0 8px 16px rgba(15,23,42,0.15)", transition: "transform 0.2s" }} onMouseEnter={e => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={e => e.currentTarget.style.transform = "none"}>
+                    {isActing ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle size={18} />} 
+                    {isWalkIn ? "Konfirmasi Kunjungan" : "Konfirmasi Janji Temu"}
                   </button>
                 </>
               )}
             </div>
           )}
 
-          {canDone && (
-            <button onClick={() => onDone(appt.id)} disabled={isActing}
-              style={{ width: "100%", padding: 14, borderRadius: 12, background: isActing ? "#9CA3AF" : "#1E40AF", color: "white", border: "none", fontWeight: 900, fontSize: 14, cursor: isActing ? "not-allowed" : "pointer" }}>
-              {isActing ? "Memproses…" : isWalkIn ? "🏁 Kunjungan Selesai" : "🏁 Tandai Selesai"}
-            </button>
-          )}
+          <div style={{ display: "flex", gap: 12 }}>
+            {canDone && (
+              <button onClick={() => onDone(appt.id)} disabled={isActing}
+                style={{ flex: 2, padding: "14px", borderRadius: 100, background: isActing ? C.muted : C.blue, color: C.white, border: "none", fontWeight: 800, fontSize: 14, cursor: isActing ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: "0 8px 16px rgba(59,130,246,0.2)" }}>
+                {isActing ? <Loader2 size={18} className="animate-spin" /> : <CheckSquare size={18} />}
+                {isWalkIn ? "Kunjungan Selesai" : "Tandai Selesai"}
+              </button>
+            )}
 
-          {canCancel && (
-            <button onClick={() => onCancel(appt.id)} disabled={isActing}
-              style={{ width: "100%", padding: 12, borderRadius: 12, background: C.white, color: "#991B1B", border: "2px solid #FECACA", fontWeight: 700, fontSize: 14, cursor: isActing ? "not-allowed" : "pointer" }}>
-              {isActing ? "Memproses…" : "❌ Batalkan"}
-            </button>
-          )}
+            {canCancel && (
+              <button onClick={() => onCancel(appt.id)} disabled={isActing}
+                style={{ flex: 1, padding: "14px", borderRadius: 100, background: C.white, color: C.red, border: `1px solid ${C.red}`, fontWeight: 800, fontSize: 14, cursor: isActing ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                {isActing ? <Loader2 size={18} className="animate-spin" /> : <XCircle size={18} />} Batal
+              </button>
+            )}
+          </div>
 
-          <p style={{ fontSize: 12, color: C.muted, textAlign: "center" }}>
-            Diterima {new Date(appt.created_at).toLocaleDateString("id-ID", { day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" })}
+          <p style={{ fontSize: 13, color: C.muted, textAlign: "center", fontWeight: 600, marginTop: 8 }}>
+            Masuk pada {new Date(appt.created_at).toLocaleDateString("id-ID", { day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" })}
           </p>
         </div>
       </div>
@@ -660,7 +705,7 @@ export default function AppointmentsPage() {
           localStorage.setItem(logoKey(bizId), serverLogo);
         }
       })
-      .catch(() => toast.error("Tidak dapat memuat janji temu."))
+      .catch(() => toast.error("Tidak dapat memuat data."))
       .finally(() => setLoading(false));
   }, []); // eslint-disable-line
 
@@ -668,7 +713,7 @@ export default function AppointmentsPage() {
     setActing(id);
     try {
       const res = await appointmentsApi.confirmPayment(id);
-      toast.success("💳 Pembayaran dikonfirmasi!");
+      toast.success("Pembayaran dikonfirmasi!");
       setAppointments(prev => prev.map(a => a.id === id ? res.data : a));
       setSelected(res.data);
     } catch (err: any) {
@@ -681,7 +726,7 @@ export default function AppointmentsPage() {
     try {
       const res = await appointmentsApi.confirm(id);
       const isWalkIn = res.data.appointment_type === "walk_in";
-      toast.success(isWalkIn ? "✅ Kunjungan dikonfirmasi! WhatsApp dikirim." : "✅ Dikonfirmasi! WhatsApp dikirim.");
+      toast.success(isWalkIn ? "Kunjungan dikonfirmasi! Pesan WhatsApp terkirim." : "Dikonfirmasi! Pesan WhatsApp terkirim.");
       setAppointments(prev => prev.map(a => a.id === id ? res.data : a));
       setSelected(res.data);
     } catch (err: any) {
@@ -693,7 +738,7 @@ export default function AppointmentsPage() {
     setActing(id);
     try {
       const res = await appointmentsApi.markDone(id);
-      toast.success("🏁 Selesai!");
+      toast.success("Ditandai selesai!");
       setAppointments(prev => prev.map(a => a.id === id ? res.data : a));
       setSelected(res.data);
     } catch { toast.error("Terjadi kesalahan."); }
@@ -701,11 +746,11 @@ export default function AppointmentsPage() {
   };
 
   const handleCancel = async (id: string) => {
-    if (!confirm("Batalkan janji temu ini?")) return;
+    if (!confirm("Apakah Anda yakin ingin membatalkan janji temu ini?")) return;
     setActing(id);
     try {
       const res = await appointmentsApi.cancel(id);
-      toast.success("❌ Dibatalkan.");
+      toast.success("Dibatalkan.");
       setAppointments(prev => prev.map(a => a.id === id ? res.data : a));
       setSelected(res.data);
     } catch { toast.error("Terjadi kesalahan."); }
@@ -739,119 +784,125 @@ export default function AppointmentsPage() {
   };
 
   return (
-    <div style={{ maxWidth: 1360, margin: "0 auto", padding: "24px 20px" }}>
-      {showWalkInModal && (
-        <WalkInModal onClose={() => setShowWalkInModal(false)} onCreated={handleCreated} />
-      )}
-
+    <div style={{ maxWidth: 1280, margin: "0 auto", padding: "24px 20px" }}>
       <style>{`
-        .appt-row { transition: background 0.15s; cursor: pointer; }
-        .appt-row:hover { background: #F8FAFF !important; }
-        .appt-row.sel { background: #F8FAFF !important; }
-        .ftab { padding: 8px 16px; border-radius: 100px; border: 1px solid #E5E7EB; background: white; cursor: pointer; font-size: 13px; font-weight: 600; color: #6B7280; transition: all 0.2s; }
-        .ftab:hover { border-color: ${TEAL}; color: ${TEAL}; }
-        .ftab.on { background: ${NAVY}; color: white; border-color: ${NAVY}; }
-        .src-tab { padding: 6px 14px; border-radius: 100px; border: 1px solid #E5E7EB; background: white; cursor: pointer; font-size: 12px; font-weight: 600; color: #6B7280; transition: all 0.2s; }
-        .src-tab.on-wa { background: #DCFCE7; color: #065F46; border-color: #6EE7B7; }
-        .src-tab.on-wi { background: #DBEAFE; color: #1E40AF; border-color: #93C5FD; }
+        .ftab { padding: 10px 18px; border-radius: 100px; font-size: 14px; font-weight: 700; cursor: pointer; border: 1px solid transparent; background: transparent; color: ${C.muted}; transition: all 0.2s; font-family: 'Plus Jakarta Sans', sans-serif; display: inline-flex; align-items: center; gap: 8px; }
+        .ftab:hover { color: ${C.text}; background: ${C.bg}; border-color: ${C.border}; }
+        .ftab.on { background: ${C.text}; color: white; border-color: ${C.text}; box-shadow: 0 4px 12px rgba(15,23,42,0.15); }
+        .src-tab { padding: 10px 16px; border-radius: 100px; border: 1px solid ${C.border}; background: white; color: ${C.muted}; cursor: pointer; font-size: 13px; font-weight: 700; transition: all 0.2s; font-family: 'Plus Jakarta Sans', sans-serif; display: inline-flex; align-items: center; gap: 6px; }
+        .src-tab:hover { background: ${C.bg}; }
+        .src-tab.on-wa { background: ${C.emeraldLight}; color: ${C.emerald}; border-color: ${C.emeraldBorder}; }
+        .src-tab.on-wi { background: ${C.blueLight}; color: ${C.blue}; border-color: ${C.blueBorder}; }
+        .appt-row { transition: background 0.2s ease, transform 0.2s ease; cursor: pointer; }
+        .appt-row:hover { background: ${C.bg} !important; }
+        .appt-row.sel { background: ${C.tealLight} !important; border-color: ${C.tealBorder} !important; }
+        .inp:focus { border-color: ${C.teal} !important; box-shadow: 0 0 0 4px ${C.tealLight} !important; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        @keyframes modalFadeIn { from { opacity: 0; transform: translate(-50%, -45%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
       `}</style>
 
-      {/* Header */}
-      <div style={{ marginBottom: 24 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
+      {showWalkInModal && <WalkInModal onClose={() => setShowWalkInModal(false)} onCreated={handleCreated} />}
+
+      {/* Header section */}
+      <div style={{ marginBottom: 32 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 16 }}>
           <div>
-            <h1 style={{ fontSize: 28, fontWeight: 900, color: NAVY, marginBottom: 4 }}>📅 Janji Temu</h1>
-            <p style={{ color: C.muted, fontSize: 14 }}>
-              {walkInCount > 0 && <span style={{ color: "#1E40AF", fontWeight: 700 }}>{walkInCount} kunjungan kantor</span>}
-              {walkInCount > 0 && " · "}
-              Kelola semua janji dari pelanggan Anda.
-            </p>
+            <h1 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 28, fontWeight: 800, color: C.text, margin: "0 0 6px", display: "flex", alignItems: "center", gap: 12, letterSpacing: "-0.02em" }}>
+              <Calendar size={32} color={C.teal} /> Reservasi & Janji Temu
+            </h1>
+            <p style={{ color: C.muted, fontSize: 15, margin: 0, fontWeight: 500 }}>Kelola jadwal kunjungan dan pesanan dari pelanggan Anda.</p>
           </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
             <LogoUploader current={logoDataUrl} onLogo={handleLogo} />
-            <div style={{ display: "flex", alignItems: "center", gap: 8, background: C.white, border: `1px solid ${C.border}`, borderRadius: 10, padding: "8px 14px" }}>
-              <span style={{ fontSize: 14 }}>🔍</span>
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Cari nama, telepon..."
-                style={{ border: "none", outline: "none", fontSize: 13, background: "transparent", width: 160 }} />
-            </div>
-            {/* New walk-in button */}
-            <button onClick={() => setShowWalkInModal(true)}
-              style={{ background: NAVY, color: C.white, border: "none", borderRadius: 12, padding: "10px 20px", fontWeight: 800, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>
-              <span>🏢</span> Buat Janji Kunjungan
+            <button onClick={() => setShowWalkInModal(true)} style={{ background: C.text, color: C.white, border: "none", borderRadius: 100, padding: "12px 24px", fontSize: 14, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, boxShadow: "0 8px 16px rgba(15,23,42,0.15)", transition: "transform 0.2s", fontFamily: "inherit" }} onMouseEnter={e => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={e => e.currentTarget.style.transform = "none"}>
+              <Plus size={18} strokeWidth={2.5} /> Buat Janji Manual
             </button>
           </div>
         </div>
 
-        {/* Alert banners */}
-        <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
+        {/* Action alerts */}
+        <div style={{ display: "flex", gap: 12, marginTop: 24, flexWrap: "wrap" }}>
+          <div style={{ position: "relative", width: "100%", maxWidth: 320 }}>
+            <Search size={16} color={C.muted} style={{ position: "absolute", left: 16, top: "50%", transform: "translateY(-50%)" }} />
+            <input type="text" placeholder="Cari nama, nomor, atau layanan..." value={search} onChange={e => setSearch(e.target.value)}
+              style={{ width: "100%", padding: "12px 16px 12px 42px", borderRadius: 100, border: `1px solid ${C.border}`, fontSize: 14, outline: "none", fontFamily: "inherit", color: C.text, transition: "border-color 0.2s, box-shadow 0.2s" }}
+              className="inp" />
+          </div>
+
           {screenshotCount > 0 && (
-            <div style={{ background: "#EFF6FF", border: "2px solid #3B82F6", borderRadius: 12, padding: "10px 16px", cursor: "pointer" }}
-              onClick={() => setFilter("pending")}>
-              <span style={{ fontSize: 13, color: "#1E40AF", fontWeight: 800 }}>📷 {screenshotCount} bukti bayar menunggu konfirmasi →</span>
+            <div style={{ background: C.blueLight, border: `1px solid ${C.blueBorder}`, borderRadius: 100, padding: "10px 20px", display: "flex", alignItems: "center", gap: 8 }}>
+              <Camera size={16} color={C.blue} />
+              <span style={{ fontSize: 14, color: C.blue, fontWeight: 800 }}>{screenshotCount} bukti bayar menunggu konfirmasi</span>
             </div>
           )}
           {pendingCount > 0 && screenshotCount === 0 && (
-            <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 12, padding: "10px 16px" }}>
-              <span style={{ fontSize: 13, color: "#92400E", fontWeight: 700 }}>⏳ {pendingCount} perlu dikonfirmasi</span>
+            <div style={{ background: C.orangeLight, border: `1px solid ${C.orangeBorder}`, borderRadius: 100, padding: "10px 20px", display: "flex", alignItems: "center", gap: 8 }}>
+              <Clock size={16} color={C.orange} />
+              <span style={{ fontSize: 14, color: C.orange, fontWeight: 800 }}>{pendingCount} perlu dikonfirmasi</span>
             </div>
           )}
           {walkInCount > 0 && (
-            <div style={{ background: "#EEF2FF", border: "1px solid #C7D2FE", borderRadius: 12, padding: "10px 16px", cursor: "pointer" }}
-              onClick={() => setSourceFilter(sourceFilter === "walk_in" ? "all" : "walk_in")}>
-              <span style={{ fontSize: 13, color: NAVY, fontWeight: 700 }}>
-                🏢 {walkInCount} kunjungan kantor {sourceFilter === "walk_in" ? "— klik untuk hapus filter" : "→ klik untuk filter"}
+            <div style={{ background: C.blueLight, border: `1px solid ${C.blueBorder}`, borderRadius: 100, padding: "10px 20px", cursor: "pointer", display: "flex", alignItems: "center", gap: 8, transition: "background 0.2s" }}
+              onClick={() => setSourceFilter(sourceFilter === "walk_in" ? "all" : "walk_in")} onMouseEnter={e => e.currentTarget.style.background = C.blueBorder} onMouseLeave={e => e.currentTarget.style.background = C.blueLight}>
+              <Building size={16} color={C.blue} />
+              <span style={{ fontSize: 14, color: C.blue, fontWeight: 800 }}>
+                {walkInCount} kunjungan kantor {sourceFilter === "walk_in" ? "(hapus filter)" : "(filter)"}
               </span>
             </div>
           )}
         </div>
 
         {/* Filter row */}
-        <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 8, marginTop: 24, flexWrap: "wrap", alignItems: "center", paddingBottom: 16, borderBottom: `1px solid ${C.border}` }}>
           {/* Status tabs */}
           {MAIN_TABS.map(tab => (
             <button key={tab.key} className={`ftab${filter === tab.key ? " on" : ""}`} onClick={() => setFilter(tab.key)}>
               {tab.label}
               {tabCounts[tab.key] > 0 && (
-                <span style={{ marginLeft: 6, borderRadius: 100, padding: "1px 7px", fontSize: 11, fontWeight: 800, background: filter === tab.key ? "rgba(255,255,255,0.25)" : "#F3F4F6", color: filter === tab.key ? "white" : "#6B7280" }}>
+                <span style={{ borderRadius: 100, padding: "2px 8px", fontSize: 11, fontWeight: 800, background: filter === tab.key ? "rgba(255,255,255,0.25)" : C.bg, color: filter === tab.key ? C.white : C.muted, border: filter === tab.key ? "none" : `1px solid ${C.border}` }}>
                   {tabCounts[tab.key]}
                 </span>
               )}
             </button>
           ))}
           {/* Divider */}
-          <span style={{ color: C.border, fontSize: 20 }}>|</span>
+          <span style={{ width: 1, height: 24, background: C.border, margin: "0 8px" }} />
           {/* Source filter */}
           <button className={`src-tab${sourceFilter === "all" ? " ftab on" : ""}`}
             onClick={() => setSourceFilter("all")}
-            style={{ padding: "8px 14px", borderRadius: 100, border: `1px solid ${C.border}`, background: sourceFilter === "all" ? NAVY : C.white, color: sourceFilter === "all" ? "white" : C.muted, cursor: "pointer", fontSize: 12, fontWeight: 600 }}>
+            style={{ padding: "10px 18px", borderRadius: 100, border: `1px solid ${C.border}`, background: sourceFilter === "all" ? C.text : C.white, color: sourceFilter === "all" ? C.white : C.muted, cursor: "pointer", fontSize: 13, fontWeight: 700, display: "inline-flex", gap: 6 }}>
             Semua Sumber
           </button>
           <button className={`src-tab${sourceFilter === "whatsapp" ? " on-wa" : ""}`}
             onClick={() => setSourceFilter(sourceFilter === "whatsapp" ? "all" : "whatsapp")}>
-            💬 WhatsApp
+            <MessageCircle size={14} /> WhatsApp
           </button>
           <button className={`src-tab${sourceFilter === "walk_in" ? " on-wi" : ""}`}
             onClick={() => setSourceFilter(sourceFilter === "walk_in" ? "all" : "walk_in")}>
-            🏢 Kunjungan Kantor
+            <Building size={14} /> Kunjungan Kantor
           </button>
         </div>
       </div>
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: "100px 0", color: C.muted }}><div style={{ fontSize: 32, marginBottom: 12 }}>⏳</div>Memuat...</div>
+        <div style={{ textAlign: "center", padding: "120px 0", color: C.muted, display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
+          <Loader2 size={40} className="animate-spin" color={C.teal} />
+          <span style={{ fontSize: 15, fontWeight: 700 }}>Memuat janji temu...</span>
+        </div>
       ) : appointments.length === 0 ? <EmptyState onNew={() => setShowWalkInModal(true)} /> : (
         <div style={{ display: "flex", gap: 24, alignItems: "flex-start" }}>
           {/* Table */}
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ background: C.white, borderRadius: 20, border: `1px solid ${C.border}`, overflow: "hidden" }}>
+            <div style={{ background: C.white, borderRadius: 24, border: `1px solid ${C.border}`, overflow: "hidden", boxShadow: "0 4px 24px rgba(0,0,0,0.03)" }}>
               {filtered.length === 0 ? (
-                <div style={{ padding: "60px 40px", textAlign: "center", color: C.muted }}>Tidak ada janji temu dalam kategori ini.</div>
+                <div style={{ padding: "80px 40px", textAlign: "center", color: C.muted, fontSize: 15, fontWeight: 600 }}>Tidak ada janji temu yang sesuai filter.</div>
               ) : (
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead>
                     <tr style={{ background: C.bg, borderBottom: `1px solid ${C.border}` }}>
                       {["Sumber", "Layanan", "Pelanggan", "Tanggal", "Bayar", "Bukti", "Pembayaran", "Status", "Diterima"].map(h => (
-                        <th key={h} style={{ padding: "13px 14px", textAlign: "left", fontSize: 11, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5 }}>{h}</th>
+                        <th key={h} style={{ padding: "16px 20px", textAlign: "left", fontSize: 12, color: C.muted, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em" }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -865,38 +916,42 @@ export default function AppointmentsPage() {
                       const hasProof = !!a.payment_screenshot_url;
                       return (
                         <tr key={a.id} className={`appt-row${isSel ? " sel" : ""}`} onClick={() => setSelected(isSel ? null : a)}
-                          style={{ borderBottom: `1px solid ${C.border}`, background: hasProof && a.payment_status === "screenshot_received" ? "#F0F9FF" : isWI ? "#F8FAFF" : "transparent" }}>
-                          <td style={{ padding: "14px 14px" }}>
-                            <span style={{ padding: "4px 10px", borderRadius: 100, fontSize: 11, fontWeight: 700, color: src.color, background: src.bg, whiteSpace: "nowrap" }}>
-                              {isWI ? "🏢 Kantor" : "💬 WA"}
+                          style={{ borderBottom: `1px solid ${C.border}`, background: hasProof && a.payment_status === "screenshot_received" ? C.blueLight : isWI ? "#F8FAFF" : "transparent" }}>
+                          <td style={{ padding: "16px 20px" }}>
+                            <span style={{ padding: "6px 12px", borderRadius: 100, fontSize: 12, fontWeight: 800, color: src.color, background: src.bg, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                              {src.icon} {isWI ? "Kantor" : "WA"}
                             </span>
                           </td>
-                          <td style={{ padding: "14px 14px" }}><p style={{ fontWeight: 800, color: NAVY, fontSize: 14 }}>{a.service_name}</p></td>
-                          <td style={{ padding: "14px 14px" }}>
+                          <td style={{ padding: "16px 20px" }}><p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 800, color: C.text, fontSize: 15, margin: 0 }}>{a.service_name}</p></td>
+                          <td style={{ padding: "16px 20px" }}>
                             {a.customer_name ? (
                               <div>
-                                <p style={{ fontWeight: 700, color: C.text, fontSize: 14 }}>{a.customer_name}</p>
-                                {a.customer_phone && <p style={{ color: TEAL, fontSize: 12, marginTop: 2, fontWeight: 600 }}>{formatPhone(a.customer_phone)}</p>}
+                                <p style={{ fontWeight: 800, color: C.text, fontSize: 14, margin: "0 0 4px" }}>{a.customer_name}</p>
+                                {a.customer_phone && <p style={{ color: C.teal, fontSize: 13, margin: 0, fontWeight: 700 }}>{formatPhone(a.customer_phone)}</p>}
                               </div>
                             ) : <span style={{ color: C.muted, fontStyle: "italic", fontSize: 13 }}>—</span>}
                           </td>
-                          <td style={{ padding: "14px 14px" }}><p style={{ fontSize: 13, color: C.text }}>{formatScheduled(a.scheduled_at)}</p></td>
-                          <td style={{ padding: "14px 14px" }}><p style={{ fontWeight: 700, color: a.payment_amount ? NAVY : C.muted, fontSize: 13 }}>{formatAmount(a.payment_amount)}</p></td>
-                          <td style={{ padding: "14px 14px" }}>
+                          <td style={{ padding: "16px 20px" }}><p style={{ fontSize: 14, color: C.text, fontWeight: 600, margin: 0 }}>{formatScheduled(a.scheduled_at)}</p></td>
+                          <td style={{ padding: "16px 20px" }}><p style={{ fontWeight: 800, color: a.payment_amount ? C.text : C.muted, fontSize: 14, margin: 0 }}>{formatAmount(a.payment_amount)}</p></td>
+                          <td style={{ padding: "16px 20px" }}>
                             {hasProof ? (
                               <a href={a.payment_screenshot_url!} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
-                                style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, background: "#DBEAFE", borderRadius: 6, border: "2px solid #3B82F6", textDecoration: "none", fontSize: 20 }}>📄</a>
-                            ) : <span style={{ color: C.muted, fontSize: 13 }}>—</span>}
+                                style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 44, height: 44, background: C.blueLight, borderRadius: 10, border: `2px solid ${C.blueBorder}`, textDecoration: "none", color: C.blue, transition: "all 0.2s" }} onMouseEnter={e => { e.currentTarget.style.borderColor = C.blue; e.currentTarget.style.background = C.white; }} onMouseLeave={e => { e.currentTarget.style.borderColor = C.blueBorder; e.currentTarget.style.background = C.blueLight; }}>
+                                <ImageIcon size={20} strokeWidth={2} />
+                              </a>
+                            ) : <span style={{ color: C.muted, fontSize: 13, fontWeight: 600 }}>—</span>}
                           </td>
-                          <td style={{ padding: "14px 14px" }}>
-                            <span style={{ display: "inline-block", padding: "4px 10px", borderRadius: 100, fontSize: 11, fontWeight: 700, color: pst.color, background: pst.bg, border: `1px solid ${pst.border}` }}>
-                              {pst.label}{a.payment_status === "screenshot_received" && " 🔔"}
+                          <td style={{ padding: "16px 20px" }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 100, fontSize: 12, fontWeight: 800, color: pst.color, background: pst.bg, border: `1px solid ${pst.border}` }}>
+                              {pst.icon} {pst.label}{a.payment_status === "screenshot_received" && " 🔔"}
                             </span>
                           </td>
-                          <td style={{ padding: "14px 14px" }}>
-                            <span style={{ display: "inline-block", padding: "4px 12px", borderRadius: 100, fontSize: 11, fontWeight: 700, color: st.color, background: st.bg, border: `1px solid ${st.border}` }}>{st.label}</span>
+                          <td style={{ padding: "16px 20px" }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 100, fontSize: 12, fontWeight: 800, color: st.color, background: st.bg, border: `1px solid ${st.border}` }}>
+                              {st.icon} {st.label}
+                            </span>
                           </td>
-                          <td style={{ padding: "14px 14px", color: C.muted, fontSize: 13 }}>{timeAgo(a.created_at)}</td>
+                          <td style={{ padding: "16px 20px", color: C.muted, fontSize: 13, fontWeight: 600 }}>{timeAgo(a.created_at)}</td>
                         </tr>
                       );
                     })}
@@ -905,7 +960,8 @@ export default function AppointmentsPage() {
               )}
             </div>
           </div>
-
+          
+          {/* Detail Side Panel */}
           {selected && (
             <DetailPanel
               appt={selected}

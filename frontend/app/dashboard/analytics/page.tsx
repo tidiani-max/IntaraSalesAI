@@ -2,21 +2,46 @@
 import { useState, useEffect } from "react";
 import { analyticsApi } from "@/lib/api";
 import { AnalyticsData } from "@/types";
+import {
+  LineChart, Banknote, ShoppingCart, Users, MessageSquare, Bot, Megaphone,
+  CheckCircle, AlertCircle, Loader2, TrendingUp, TrendingDown, Info
+} from "lucide-react";
 
-// Intara colors
-const NAVY = "#1B2A6B";
-const TEAL = "#2A9D8F";
+// ── Color Palette ────────────────────────────────────────────────────────────
+const C = {
+  text: "#0F172A", muted: "#64748B", border: "#E2E8F0",
+  bg: "#F8FAFC", white: "#FFFFFF",
+  teal: "#0D9488", tealLight: "#F0FDFA", tealBorder: "#CCFBF1",
+  navy: "#1E293B", navyLight: "#F1F5F9", navyBorder: "#E2E8F0",
+  blue: "#3B82F6", blueLight: "#EFF6FF", blueBorder: "#BFDBFE",
+  purple: "#8B5CF6", purpleLight: "#F5F3FF", purpleBorder: "#DDD6FE",
+  red: "#DC2626", redLight: "#FEF2F2", redBorder: "#FECACA",
+  orange: "#D97706", orangeLight: "#FFFBEB", orangeBorder: "#FDE68A",
+  emerald: "#10B981", emeraldLight: "#ECFDF5", emeraldBorder: "#A7F3D0",
+};
 
-function StatCard({ icon, label, value, sub, color = NAVY }: {
-  icon: string; label: string; value: string | number; sub?: string; color?: string;
+function StatCard({ icon, label, value, sub, color, bg, border }: {
+  icon: React.ReactNode; label: string; value: string | number; sub?: string; color: string; bg: string; border: string;
 }) {
   return (
-    <div style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 18, padding: "20px 22px", display: "flex", alignItems: "flex-start", gap: 14 }}>
-      <div style={{ width: 46, height: 46, borderRadius: 13, background: color + "18", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0 }}>{icon}</div>
+    <div style={{
+      background: C.white, border: `1px solid ${C.border}`, borderRadius: 24, padding: "24px",
+      display: "flex", alignItems: "flex-start", gap: 16,
+      boxShadow: "0 4px 24px rgba(0,0,0,0.02)", transition: "transform 0.2s, box-shadow 0.2s",
+    }}
+      onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = "0 8px 32px rgba(0,0,0,0.04)"; }}
+      onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 4px 24px rgba(0,0,0,0.02)"; }}
+    >
+      <div style={{
+        width: 48, height: 48, borderRadius: 14, background: bg, border: `1px solid ${border}`,
+        display: "flex", alignItems: "center", justifyContent: "center", color: color, flexShrink: 0
+      }}>
+        {icon}
+      </div>
       <div>
-        <p style={{ margin: "0 0 4px", fontSize: 11, fontWeight: 700, color: "#9CA3AF", textTransform: "uppercase", letterSpacing: "0.05em" }}>{label}</p>
-        <p style={{ margin: 0, fontFamily: "'Baloo 2'", fontSize: 24, fontWeight: 800, color: NAVY, lineHeight: 1.2 }}>{value}</p>
-        {sub && <p style={{ margin: "3px 0 0", fontSize: 12, color: "#9CA3AF" }}>{sub}</p>}
+        <p style={{ margin: "0 0 6px", fontSize: 13, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>{label}</p>
+        <p style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 28, fontWeight: 800, color: C.text, letterSpacing: "-0.02em" }}>{value}</p>
+        {sub && <p style={{ margin: "6px 0 0", fontSize: 13, color: C.muted, fontWeight: 500 }}>{sub}</p>}
       </div>
     </div>
   );
@@ -29,15 +54,23 @@ function BarChart({ data, valueKey, color, label }: {
   const max = Math.max(...data.map(d => d[valueKey]), 1);
   return (
     <div>
-      <p style={{ margin: "0 0 12px", fontSize: 13, fontWeight: 700, color: "#374151" }}>{label}</p>
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 120 }}>
+      <p style={{ margin: "0 0 20px", fontSize: 15, fontWeight: 800, color: C.text, display: "flex", alignItems: "center", gap: 8 }}>
+        <LineChart size={18} color={color} /> {label}
+      </p>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 160 }}>
         {data.map((d, i) => {
           const pct = (d[valueKey] / max) * 100;
           return (
-            <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }}>
-              <span style={{ fontSize: 9, color: "#9CA3AF", fontWeight: 700 }}>{d[valueKey] > 0 ? d[valueKey] : ""}</span>
-              <div style={{ width: "100%", background: color, borderRadius: "4px 4px 0 0", height: `${Math.max(pct, d[valueKey] > 0 ? 4 : 0)}%`, transition: "height 0.4s ease", opacity: 0.85 }} />
-              <span style={{ fontSize: 10, color: "#9CA3AF" }}>{d.date}</span>
+            <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 8, height: "100%", justifyContent: "flex-end" }}>
+              <span style={{ fontSize: 11, color: C.muted, fontWeight: 800 }}>{d[valueKey] > 0 ? d[valueKey] : ""}</span>
+              <div style={{
+                width: "100%", background: color, borderRadius: "6px 6px 0 0",
+                height: `${Math.max(pct, d[valueKey] > 0 ? 4 : 0)}%`,
+                transition: "height 0.6s cubic-bezier(0.4, 0, 0.2, 1)",
+                opacity: 0.9,
+                maxWidth: 48
+              }} />
+              <span style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>{d.date}</span>
             </div>
           );
         })}
@@ -58,8 +91,9 @@ export default function AnalyticsPage() {
 
   if (loading) {
     return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 300 }}>
-        <p style={{ color: "#9CA3AF", fontSize: 16 }}>Memuat data…</p>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "60vh", gap: 16 }}>
+        <div className="animate-spin"><Loader2 size={32} color={C.muted} /></div>
+        <p style={{ color: C.muted, fontSize: 15, fontWeight: 600, margin: 0 }}>Memuat laporan analitik…</p>
       </div>
     );
   }
@@ -68,87 +102,121 @@ export default function AnalyticsPage() {
   const { totals, charts } = data;
 
   return (
-    <div style={{ maxWidth: 1000, margin: "0 auto" }}>
-      <div style={{ marginBottom: 28 }}>
-        <h1 style={{ fontFamily: "'Baloo 2'", fontSize: 26, fontWeight: 800, color: NAVY, margin: 0 }}>
-          📊 Laporan & Analitik
+    <div style={{ maxWidth: 1100, margin: "0 auto", paddingBottom: 40 }}>
+      <header style={{ marginBottom: 32, marginTop: 8 }}>
+        <h1 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 32, fontWeight: 800, color: C.text, margin: 0, letterSpacing: "-0.02em", display: "flex", alignItems: "center", gap: 12 }}>
+          <LineChart size={36} color={C.teal} /> Laporan & Analitik
         </h1>
-        <p style={{ color: "#9CA3AF", fontSize: 14, margin: "4px 0 0" }}>Semua performa bisnis Anda dalam satu tempat</p>
-      </div>
+        <p style={{ color: C.muted, fontSize: 15, margin: "6px 0 0", fontWeight: 500 }}>
+          Pantau performa bisnis dan efektivitas AI dalam satu tempat
+        </p>
+      </header>
 
       {/* KPIs */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 24 }}>
-        <StatCard icon="💰" label="Omzet" value={`Rp${totals.revenue.toLocaleString("id-ID")}`} sub="Pembayaran terkonfirmasi" color={NAVY} />
-        <StatCard icon="🛒" label="Pesanan" value={totals.orders} sub="Total sejak awal" color="#2563EB" />
-        <StatCard icon="👥" label="Pelanggan" value={totals.customers} sub="Di database Anda" color="#7C3AED" />
-        <StatCard icon="💬" label="Pesan" value={totals.messages} sub="Chat WhatsApp" color="#D97706" />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 20, marginBottom: 32 }}>
+        <StatCard
+          icon={<Banknote size={24} />} label="Omzet"
+          value={`Rp${totals.revenue.toLocaleString("id-ID")}`} sub="Pembayaran terkonfirmasi"
+          color={C.emerald} bg={C.emeraldLight} border={C.emeraldBorder}
+        />
+        <StatCard
+          icon={<ShoppingCart size={24} />} label="Pesanan"
+          value={totals.orders} sub="Total sejak awal"
+          color={C.blue} bg={C.blueLight} border={C.blueBorder}
+        />
+        <StatCard
+          icon={<Users size={24} />} label="Pelanggan"
+          value={totals.customers} sub="Di database Anda"
+          color={C.purple} bg={C.purpleLight} border={C.purpleBorder}
+        />
+        <StatCard
+          icon={<MessageSquare size={24} />} label="Pesan"
+          value={totals.messages} sub="Chat WhatsApp"
+          color={C.orange} bg={C.orangeLight} border={C.orangeBorder}
+        />
       </div>
 
       {/* Charts */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 24 }}>
-        <div style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 18, padding: 24 }}>
-          <BarChart data={charts.daily_messages} valueKey="messages" color="#3B82F6" label="Pesan / hari (7 hari terakhir)" />
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 32 }}>
+        <div style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 24, padding: 32, boxShadow: "0 4px 24px rgba(0,0,0,0.02)" }}>
+          <BarChart data={charts.daily_messages} valueKey="messages" color={C.blue} label="Pesan per Hari (7 hari terakhir)" />
         </div>
-        <div style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 18, padding: 24 }}>
-          <BarChart data={charts.daily_revenue} valueKey="revenue" color={NAVY} label="Pendapatan / hari (7 hari terakhir)" />
+        <div style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 24, padding: 32, boxShadow: "0 4px 24px rgba(0,0,0,0.02)" }}>
+          <BarChart data={charts.daily_revenue} valueKey="revenue" color={C.teal} label="Pendapatan per Hari (7 hari terakhir)" />
         </div>
       </div>
 
       {/* AI + Promos */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-        <div style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 18, padding: 24 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
-            <span style={{ fontSize: 22 }}>🤖</span>
-            <h3 style={{ margin: 0, fontFamily: "'Baloo 2'", fontSize: 16, fontWeight: 800, color: NAVY }}>Performa AI</h3>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+        <div style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 24, padding: 32, boxShadow: "0 4px 24px rgba(0,0,0,0.02)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: C.tealLight, border: `1px solid ${C.tealBorder}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Bot size={20} color={C.teal} />
+            </div>
+            <h3 style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 18, fontWeight: 800, color: C.text }}>Performa AI</h3>
           </div>
-          <div style={{ marginBottom: 16 }}>
+          <div style={{ marginBottom: 20 }}>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-              <span style={{ fontSize: 13, color: "#6B7280" }}>Pesan dikirim AI</span>
-              <span style={{ fontWeight: 800, color: NAVY }}>{totals.outbound_messages}</span>
+              <span style={{ fontSize: 14, color: C.muted, fontWeight: 600 }}>Pesan dikirim AI</span>
+              <span style={{ fontWeight: 800, color: C.text }}>{totals.outbound_messages}</span>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
-              <span style={{ fontSize: 13, color: "#6B7280" }}>Tingkat respons otomatis</span>
-              <span style={{ fontWeight: 800, color: TEAL, fontSize: 16 }}>{totals.ai_rate}%</span>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
+              <span style={{ fontSize: 14, color: C.muted, fontWeight: 600 }}>Tingkat respons otomatis</span>
+              <span style={{ fontWeight: 800, color: C.teal, fontSize: 16 }}>{totals.ai_rate}%</span>
             </div>
-            <div style={{ height: 10, background: "#F3F4F6", borderRadius: 100, overflow: "hidden" }}>
-              <div style={{ width: `${totals.ai_rate}%`, height: "100%", background: totals.ai_rate >= 60 ? TEAL : totals.ai_rate >= 30 ? "#F59E0B" : "#EF4444", borderRadius: 100, transition: "width 0.6s ease" }} />
-            </div>
-          </div>
-          <p style={{ margin: 0, fontSize: 12, color: "#9CA3AF", lineHeight: 1.6, padding: "12px", background: "#F9FAFB", borderRadius: 10 }}>
-            {totals.ai_rate >= 70
-              ? "🚀 Luar biasa! AI Anda mengelola percakapan dengan sangat baik."
-              : totals.ai_rate >= 40
-              ? "👍 Bagus. AI sudah cukup aktif merespons pelanggan."
-              : "⚙️ AI kurang aktif. Cek pengaturan bot Anda."}
-          </p>
-        </div>
-
-        <div style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 18, padding: 24 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
-            <span style={{ fontSize: 22 }}>📢</span>
-            <h3 style={{ margin: 0, fontFamily: "'Baloo 2'", fontSize: 16, fontWeight: 800, color: NAVY }}>Promosi</h3>
-          </div>
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-              <span style={{ fontSize: 13, color: "#6B7280" }}>Total dibuat</span>
-              <span style={{ fontWeight: 800, color: NAVY }}>{totals.promotions_total}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
-              <span style={{ fontSize: 13, color: "#6B7280" }}>Berhasil dikirim</span>
-              <span style={{ fontWeight: 800, color: TEAL, fontSize: 16 }}>{totals.promotions_sent}</span>
-            </div>
-            <div style={{ height: 10, background: "#F3F4F6", borderRadius: 100, overflow: "hidden" }}>
+            <div style={{ height: 12, background: C.bg, borderRadius: 100, overflow: "hidden", border: `1px solid ${C.border}` }}>
               <div style={{
-                width: totals.promotions_total > 0 ? `${Math.round(totals.promotions_sent / totals.promotions_total * 100)}%` : "0%",
-                height: "100%", background: TEAL, borderRadius: 100, transition: "width 0.6s ease"
+                width: `${totals.ai_rate}%`, height: "100%",
+                background: totals.ai_rate >= 60 ? C.teal : totals.ai_rate >= 30 ? C.orange : C.red,
+                borderRadius: 100, transition: "width 0.8s cubic-bezier(0.4, 0, 0.2, 1)"
               }} />
             </div>
           </div>
-          <p style={{ margin: 0, fontSize: 12, color: "#9CA3AF", lineHeight: 1.6, padding: "12px", background: "#F9FAFB", borderRadius: 10 }}>
-            {totals.promotions_sent === 0
-              ? "💡 Anda belum mengirim promosi. Coba sekarang!"
-              : `✅ ${totals.promotions_sent} kampanye terkirim ke pelanggan Anda.`}
-          </p>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "16px", background: totals.ai_rate >= 60 ? C.emeraldLight : totals.ai_rate >= 40 ? C.blueLight : C.redLight, borderRadius: 16, border: `1px solid ${totals.ai_rate >= 60 ? C.emeraldBorder : totals.ai_rate >= 40 ? C.blueBorder : C.redBorder}` }}>
+            {totals.ai_rate >= 70 ? <TrendingUp size={18} color={C.emerald} style={{ flexShrink: 0 }} /> :
+             totals.ai_rate >= 40 ? <Info size={18} color={C.blue} style={{ flexShrink: 0 }} /> :
+             <AlertCircle size={18} color={C.red} style={{ flexShrink: 0 }} />}
+            <p style={{ margin: 0, fontSize: 13, color: totals.ai_rate >= 60 ? C.emerald : totals.ai_rate >= 40 ? C.blue : C.red, fontWeight: 700, lineHeight: 1.5 }}>
+              {totals.ai_rate >= 70
+                ? "Luar biasa! AI Anda mengelola percakapan dengan sangat baik."
+                : totals.ai_rate >= 40
+                ? "Bagus. AI sudah cukup aktif merespons pelanggan."
+                : "AI kurang aktif. Silakan cek pengaturan instruksi bot Anda."}
+            </p>
+          </div>
+        </div>
+
+        <div style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 24, padding: 32, boxShadow: "0 4px 24px rgba(0,0,0,0.02)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: C.blueLight, border: `1px solid ${C.blueBorder}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Megaphone size={20} color={C.blue} />
+            </div>
+            <h3 style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 18, fontWeight: 800, color: C.text }}>Promosi</h3>
+          </div>
+          <div style={{ marginBottom: 20 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+              <span style={{ fontSize: 14, color: C.muted, fontWeight: 600 }}>Total kampanye dibuat</span>
+              <span style={{ fontWeight: 800, color: C.text }}>{totals.promotions_total}</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
+              <span style={{ fontSize: 14, color: C.muted, fontWeight: 600 }}>Berhasil dikirim</span>
+              <span style={{ fontWeight: 800, color: C.blue, fontSize: 16 }}>{totals.promotions_sent}</span>
+            </div>
+            <div style={{ height: 12, background: C.bg, borderRadius: 100, overflow: "hidden", border: `1px solid ${C.border}` }}>
+              <div style={{
+                width: totals.promotions_total > 0 ? `${Math.round(totals.promotions_sent / totals.promotions_total * 100)}%` : "0%",
+                height: "100%", background: C.blue, borderRadius: 100, transition: "width 0.8s cubic-bezier(0.4, 0, 0.2, 1)"
+              }} />
+            </div>
+          </div>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "16px", background: totals.promotions_sent === 0 ? C.orangeLight : C.emeraldLight, borderRadius: 16, border: `1px solid ${totals.promotions_sent === 0 ? C.orangeBorder : C.emeraldBorder}` }}>
+            {totals.promotions_sent === 0 ? <AlertCircle size={18} color={C.orange} style={{ flexShrink: 0 }} /> : <CheckCircle size={18} color={C.emerald} style={{ flexShrink: 0 }} />}
+            <p style={{ margin: 0, fontSize: 13, color: totals.promotions_sent === 0 ? C.orange : C.emerald, fontWeight: 700, lineHeight: 1.5 }}>
+              {totals.promotions_sent === 0
+                ? "Anda belum mengirim promosi kampanye. Coba sekarang untuk meningkatkan omzet!"
+                : `${totals.promotions_sent} kampanye sukses terkirim ke pelanggan Anda.`}
+            </p>
+          </div>
         </div>
       </div>
     </div>

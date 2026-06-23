@@ -3,10 +3,23 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Business, Coupon } from "@/types";
 import { authApi, couponsApi } from "@/lib/api";
 import toast from "react-hot-toast";
-const NAVY = "#1B2A6B";
-const TEAL = "#2A9D8F";
-const GOLD = "#D4AF37";
-const GREEN = "#1B4332";
+import {
+  Ticket, ClipboardList, Users, Gift, Dices, Send, Edit2, Trash2, CheckCircle, Plus, X, BoxSelect,
+  Check
+} from "lucide-react";
+
+// ── Color Palette ────────────────────────────────────────────────────────────
+const C = {
+  text: "#0F172A", muted: "#64748B", border: "#E2E8F0",
+  bg: "#F8FAFC", white: "#FFFFFF",
+  teal: "#0D9488", tealLight: "#F0FDFA", tealBorder: "#CCFBF1",
+  navy: "#1E293B", navyLight: "#F1F5F9", navyBorder: "#E2E8F0",
+  blue: "#3B82F6", blueLight: "#EFF6FF", blueBorder: "#BFDBFE",
+  purple: "#8B5CF6", purpleLight: "#F5F3FF", purpleBorder: "#DDD6FE",
+  red: "#DC2626", redLight: "#FEF2F2", redBorder: "#FECACA",
+  orange: "#D97706", orangeLight: "#FFFBEB", orangeBorder: "#FDE68A",
+  emerald: "#10B981", emeraldLight: "#ECFDF5", emeraldBorder: "#A7F3D0",
+};
 
 // ── Helper: Format currency ───────────────────────────────────────────────────
 function formatCurrency(value: number): string {
@@ -21,12 +34,12 @@ function formatCurrency(value: number): string {
 function Card({ children }: { children: React.ReactNode }) {
   return (
     <div style={{
-      background: "white",
+      background: C.white,
       borderRadius: 24,
-      border: "1px solid #E5E7EB",
+      border: `1px solid ${C.border}`,
       padding: 32,
       marginBottom: 24,
-      boxShadow: "0 4px 10px rgba(0,0,0,0.03)",
+      boxShadow: "0 4px 24px rgba(0,0,0,0.03)",
     }}>
       {children}
     </div>
@@ -34,18 +47,21 @@ function Card({ children }: { children: React.ReactNode }) {
 }
 
 // ── Section title ─────────────────────────────────────────────────────────────
-function SectionTitle({ icon, title }: { icon: string; title: string }) {
+function SectionTitle({ icon, title }: { icon: React.ReactNode; title: string }) {
   return (
     <h2 style={{
-      fontFamily: "var(--font-head)",
-      fontSize: 20,
-      color: GREEN,
+      fontFamily: "'Plus Jakarta Sans', sans-serif",
+      fontSize: 22,
+      fontWeight: 800,
+      color: C.text,
       marginBottom: 24,
       display: "flex",
       alignItems: "center",
-      gap: 10,
+      gap: 12,
+      letterSpacing: "-0.01em",
+      margin: "0 0 24px"
     }}>
-      <span>{icon}</span> {title}
+      {icon} {title}
     </h2>
   );
 }
@@ -55,7 +71,7 @@ function Toggle({ checked, onChange, label, desc }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   label: string;
-  desc?: string;
+  desc?: React.ReactNode;
 }) {
   return (
     <div
@@ -64,41 +80,41 @@ function Toggle({ checked, onChange, label, desc }: {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        padding: "16px 20px",
-        borderRadius: 16,
-        background: checked ? "#F0FDF4" : "#F9FAFB",
-        border: `2px solid ${checked ? "#BBF7D0" : "#E5E7EB"}`,
+        padding: "20px 24px",
+        borderRadius: 20,
+        background: checked ? C.tealLight : C.white,
+        border: `2px solid ${checked ? C.tealBorder : C.border}`,
         cursor: "pointer",
         transition: "all 0.2s",
       }}
     >
       <div>
-        <p style={{ fontWeight: 700, color: "#111827", fontSize: 14, margin: 0 }}>
+        <p style={{ fontWeight: 800, color: checked ? C.teal : C.text, fontSize: 16, margin: 0 }}>
           {label}
         </p>
-        {desc && <p style={{ fontSize: 12, color: "#6B7280", margin: "3px 0 0" }}>
+        {desc && <p style={{ fontSize: 13, color: C.muted, margin: "6px 0 0", fontWeight: 500 }}>
           {desc}
         </p>}
       </div>
       <div style={{
-        width: 44,
-        height: 24,
+        width: 52,
+        height: 32,
         borderRadius: 100,
-        background: checked ? GREEN : "#D1D5DB",
+        background: checked ? C.teal : C.muted,
         position: "relative",
-        transition: "background 0.2s",
+        transition: "background 0.3s",
         flexShrink: 0,
       }}>
         <div style={{
           position: "absolute",
-          top: 3,
-          left: checked ? 23 : 3,
-          width: 18,
-          height: 18,
+          top: 4,
+          left: checked ? 24 : 4,
+          width: 24,
+          height: 24,
           borderRadius: "50%",
-          background: "white",
-          transition: "left 0.2s",
-          boxShadow: "0 1px 3px rgba(0,0,0,0.2)",
+          background: C.white,
+          transition: "left 0.3s cubic-bezier(0.4, 0.0, 0.2, 1)",
+          boxShadow: "0 2px 4px rgba(0,0,0,0.1)",
         }} />
       </div>
     </div>
@@ -108,20 +124,24 @@ function Toggle({ checked, onChange, label, desc }: {
 // ── Coupon type badge ─────────────────────────────────────────────────────────
 function CouponTypeBadge({ type }: { type: "loyalty" | "referral" }) {
   const colors = {
-    loyalty: { bg: "#F0FDF4", text: "#059669", label: "🎁 Loyalitas" },
-    referral: { bg: "#EFF6FF", text: "#0284C7", label: "👥 Referral" },
+    loyalty: { bg: C.emeraldLight, text: C.emerald, label: "Loyalitas", icon: <Gift size={12} />, border: C.emeraldBorder },
+    referral: { bg: C.blueLight, text: C.blue, label: "Referral", icon: <Users size={12} />, border: C.blueBorder },
   };
   const color = colors[type];
   return (
     <span style={{
       background: color.bg,
       color: color.text,
+      border: `1px solid ${color.border}`,
       padding: "4px 12px",
       borderRadius: 100,
-      fontSize: 11,
-      fontWeight: 700,
+      fontSize: 12,
+      fontWeight: 800,
+      display: "inline-flex",
+      alignItems: "center",
+      gap: 6,
     }}>
-      {color.label}
+      {color.icon} {color.label}
     </span>
   );
 }
@@ -129,9 +149,9 @@ function CouponTypeBadge({ type }: { type: "loyalty" | "referral" }) {
 // ── Discount display ──────────────────────────────────────────────────────────
 function DiscountDisplay({ type, value }: { type: "amount" | "percentage"; value: number }) {
   if (type === "percentage") {
-    return <span style={{ fontWeight: 800, color: GOLD }}>{value}%</span>;
+    return <span style={{ fontWeight: 800, color: C.teal, fontSize: 15 }}>{value}%</span>;
   }
-  return <span style={{ fontWeight: 800, color: GOLD }}>{formatCurrency(value)}</span>;
+  return <span style={{ fontWeight: 800, color: C.teal, fontSize: 15 }}>{formatCurrency(value)}</span>;
 }
 
 // ── Create/Edit Modal ─────────────────────────────────────────────────────────
@@ -160,7 +180,6 @@ function CouponModal({
     referral_threshold: "",
   });
   const [generatingCode, setGeneratingCode] = useState(false);
-  const [sendToCustomer, setSendToCustomer] = useState<any | null>(null);
 
   const handleGenerateCode = async () => {
     setGeneratingCode(true);
@@ -196,97 +215,124 @@ function CouponModal({
 
   const inputStyle: React.CSSProperties = {
     width: "100%",
-    padding: "10px 14px",
-    borderRadius: 10,
-    border: "1px solid #D1D5DB",
+    padding: "12px 16px",
+    borderRadius: 12,
+    border: `1px solid ${C.border}`,
     fontSize: 14,
     outline: "none",
     boxSizing: "border-box",
+    transition: "border-color 0.2s",
+    fontFamily: "inherit"
   };
 
   const labelStyle: React.CSSProperties = {
     display: "block",
     fontSize: 13,
-    fontWeight: 700,
-    color: "#374151",
-    marginBottom: 6,
+    fontWeight: 800,
+    color: C.text,
+    marginBottom: 8,
   };
 
   return (
     <div style={{
       position: "fixed",
       inset: 0,
-      background: "rgba(17, 24, 39, 0.7)",
+      background: "rgba(15, 23, 42, 0.6)",
       backdropFilter: "blur(4px)",
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
       zIndex: 100,
+      animation: "fadeIn 0.2s ease"
     }}>
+      <style>{`
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+      `}</style>
       <div style={{
-        background: "white",
+        background: C.white,
         borderRadius: 24,
-        padding: 32,
+        padding: 36,
         width: "100%",
-        maxWidth: 500,
+        maxWidth: 540,
         maxHeight: "90vh",
         overflowY: "auto",
+        boxShadow: "0 24px 64px rgba(0,0,0,0.2)",
+        animation: "fadeIn 0.3s ease",
+        position: "relative"
       }}>
-        <h3 style={{ margin: "0 0 24px", color: GREEN, fontSize: 18, fontWeight: 800 }}>
-          {editingId ? "Edit Kupon" : "Kupon Baru"}
-        </h3>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28 }}>
+          <h3 style={{ margin: 0, color: C.text, fontSize: 22, fontWeight: 800, display: "flex", alignItems: "center", gap: 10 }}>
+            {editingId ? <Edit2 size={24} color={C.teal} /> : <Plus size={24} color={C.teal} />} 
+            {editingId ? "Edit Kupon" : "Kupon Baru"}
+          </h3>
+          <button onClick={onClose} style={{ background: C.bg, border: "none", borderRadius: "50%", width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: C.muted, transition: "background 0.2s" }} onMouseEnter={e => e.currentTarget.style.background = C.border} onMouseLeave={e => e.currentTarget.style.background = C.bg}>
+            <X size={20} />
+          </button>
+        </div>
 
         <form onSubmit={handleSubmit}>
-          <div style={{ marginBottom: 20 }}>
-            <label style={labelStyle}>Kode Kupon *</label>
-            <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ marginBottom: 24 }}>
+            <label style={labelStyle}>Kode Kupon <span style={{ color: C.red }}>*</span></label>
+            <div style={{ display: "flex", gap: 12 }}>
               <input
                 type="text"
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
                 placeholder="PROMO2024"
                 style={inputStyle}
+                onFocus={e => e.target.style.borderColor = C.teal}
+                onBlur={e => e.target.style.borderColor = C.border}
               />
               <button
                 type="button"
                 onClick={handleGenerateCode}
                 disabled={generatingCode}
                 style={{
-                  padding: "10px 14px",
-                  background: TEAL,
-                  color: "white",
-                  border: "none",
-                  borderRadius: 10,
-                  fontSize: 12,
-                  fontWeight: 700,
+                  padding: "0 20px",
+                  background: C.bg,
+                  color: C.text,
+                  border: `1px solid ${C.border}`,
+                  borderRadius: 12,
+                  fontSize: 14,
+                  fontWeight: 800,
                   cursor: generatingCode ? "not-allowed" : "pointer",
                   whiteSpace: "nowrap",
                   opacity: generatingCode ? 0.6 : 1,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  transition: "background 0.2s"
                 }}
+                onMouseEnter={e => !generatingCode && (e.currentTarget.style.background = C.border)}
+                onMouseLeave={e => !generatingCode && (e.currentTarget.style.background = C.bg)}
               >
-                {generatingCode ? "..." : "🎲 Acak"}
+                <Dices size={18} /> {generatingCode ? "..." : "Acak"}
               </button>
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 24 }}>
             <div>
-              <label style={labelStyle}>Tipe Kupon *</label>
+              <label style={labelStyle}>Tipe Kupon <span style={{ color: C.red }}>*</span></label>
               <select
                 value={form.coupon_type}
                 onChange={(e) => setForm({ ...form, coupon_type: e.target.value as any })}
-                style={inputStyle as any}
+                style={{ ...inputStyle, background: C.white }}
+                onFocus={e => e.target.style.borderColor = C.teal}
+                onBlur={e => e.target.style.borderColor = C.border}
               >
                 <option value="loyalty">🎁 Loyalitas</option>
                 <option value="referral">👥 Referral</option>
               </select>
             </div>
             <div>
-              <label style={labelStyle}>Tipe Diskon *</label>
+              <label style={labelStyle}>Tipe Diskon <span style={{ color: C.red }}>*</span></label>
               <select
                 value={form.discount_type}
                 onChange={(e) => setForm({ ...form, discount_type: e.target.value as any })}
-                style={inputStyle as any}
+                style={{ ...inputStyle, background: C.white }}
+                onFocus={e => e.target.style.borderColor = C.teal}
+                onBlur={e => e.target.style.borderColor = C.border}
               >
                 <option value="amount">Rp Jumlah</option>
                 <option value="percentage">% Persen</option>
@@ -294,18 +340,20 @@ function CouponModal({
             </div>
           </div>
 
-          <div style={{ marginBottom: 20 }}>
-            <label style={labelStyle}>Nilai Diskon *</label>
+          <div style={{ marginBottom: 24 }}>
+            <label style={labelStyle}>Nilai Diskon <span style={{ color: C.red }}>*</span></label>
             <input
               type="number"
               value={form.discount_value}
               onChange={(e) => setForm({ ...form, discount_value: e.target.value })}
               placeholder={form.discount_type === "percentage" ? "15" : "50000"}
               style={inputStyle}
+              onFocus={e => e.target.style.borderColor = C.teal}
+              onBlur={e => e.target.style.borderColor = C.border}
             />
           </div>
 
-          <div style={{ marginBottom: 20 }}>
+          <div style={{ marginBottom: 24 }}>
             <label style={labelStyle}>Minimum Pembelian (Rp)</label>
             <input
               type="number"
@@ -313,10 +361,12 @@ function CouponModal({
               onChange={(e) => setForm({ ...form, minimum_purchase: e.target.value })}
               placeholder="100000"
               style={inputStyle}
+              onFocus={e => e.target.style.borderColor = C.teal}
+              onBlur={e => e.target.style.borderColor = C.border}
             />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 24 }}>
             <div>
               <label style={labelStyle}>Tanggal Kadaluarsa</label>
               <input
@@ -324,6 +374,8 @@ function CouponModal({
                 value={form.expiry_date}
                 onChange={(e) => setForm({ ...form, expiry_date: e.target.value })}
                 style={inputStyle}
+                onFocus={e => e.target.style.borderColor = C.teal}
+                onBlur={e => e.target.style.borderColor = C.border}
               />
             </div>
             <div>
@@ -334,12 +386,14 @@ function CouponModal({
                 onChange={(e) => setForm({ ...form, max_uses: e.target.value })}
                 placeholder="Tidak terbatas"
                 style={inputStyle}
+                onFocus={e => e.target.style.borderColor = C.teal}
+                onBlur={e => e.target.style.borderColor = C.border}
               />
             </div>
           </div>
 
           {form.coupon_type === "referral" && (
-            <div style={{ marginBottom: 20 }}>
+            <div style={{ marginBottom: 24 }}>
               <label style={labelStyle}>Threshold Referral (jumlah referral)</label>
               <input
                 type="number"
@@ -347,39 +401,44 @@ function CouponModal({
                 onChange={(e) => setForm({ ...form, referral_threshold: e.target.value })}
                 placeholder="5"
                 style={inputStyle}
+                onFocus={e => e.target.style.borderColor = C.teal}
+                onBlur={e => e.target.style.borderColor = C.border}
               />
             </div>
           )}
 
-          <div style={{ display: "flex", gap: 12 }}>
+          <div style={{ display: "flex", gap: 16, marginTop: 32 }}>
             <button
               type="submit"
               disabled={saving}
               style={{
                 flex: 1,
-                padding: "12px 0",
-                background: GREEN,
-                color: "white",
+                padding: "14px 0",
+                background: C.teal,
+                color: C.white,
                 border: "none",
-                borderRadius: 12,
+                borderRadius: 100,
                 fontWeight: 800,
+                fontSize: 15,
                 cursor: saving ? "not-allowed" : "pointer",
-                opacity: saving ? 0.6 : 1,
+                opacity: saving ? 0.7 : 1,
+                boxShadow: "0 4px 12px rgba(13,148,136,0.2)"
               }}
             >
-              {saving ? "Menyimpan…" : "💾 Simpan"}
+              {saving ? "Menyimpan…" : "Simpan Kupon"}
             </button>
             <button
               type="button"
               onClick={onClose}
               style={{
                 flex: 1,
-                padding: "12px 0",
-                background: "#F3F4F6",
-                color: "#374151",
-                border: "none",
-                borderRadius: 12,
-                fontWeight: 700,
+                padding: "14px 0",
+                background: C.bg,
+                color: C.text,
+                border: `1px solid ${C.border}`,
+                borderRadius: 100,
+                fontWeight: 800,
+                fontSize: 15,
                 cursor: "pointer",
               }}
             >
@@ -438,114 +497,139 @@ function SendCouponModal({
     <div style={{
       position: "fixed",
       inset: 0,
-      background: "rgba(17, 24, 39, 0.7)",
+      background: "rgba(15, 23, 42, 0.6)",
       backdropFilter: "blur(4px)",
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
       zIndex: 100,
+      animation: "fadeIn 0.2s ease"
     }}>
+      <style>{`
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+      `}</style>
       <div style={{
-        background: "white",
+        background: C.white,
         borderRadius: 24,
-        padding: 32,
+        padding: 36,
         width: "100%",
         maxWidth: 500,
         maxHeight: "90vh",
         overflowY: "auto",
+        boxShadow: "0 24px 64px rgba(0,0,0,0.2)",
+        animation: "fadeIn 0.3s ease",
+        position: "relative"
       }}>
-        <h3 style={{ margin: "0 0 8px", color: GREEN, fontSize: 18, fontWeight: 800 }}>
-          📨 Kirim "{coupon.code}"
-        </h3>
-        <p style={{ margin: "0 0 20px", color: "#6B7280", fontSize: 13 }}>
-          Pilih pelanggan penerima kupon ini
-        </p>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+          <div>
+            <h3 style={{ margin: "0 0 4px", color: C.text, fontSize: 22, fontWeight: 800, display: "flex", alignItems: "center", gap: 10 }}>
+              <Send size={24} color={C.blue} /> Kirim Kupon
+            </h3>
+            <p style={{ margin: 0, color: C.muted, fontSize: 14, fontWeight: 500 }}>
+              Pilih pelanggan penerima kupon <strong style={{ color: C.text }}>"{coupon.code}"</strong>
+            </p>
+          </div>
+          <button onClick={onClose} style={{ background: C.bg, border: "none", borderRadius: "50%", width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: C.muted, transition: "background 0.2s" }} onMouseEnter={e => e.currentTarget.style.background = C.border} onMouseLeave={e => e.currentTarget.style.background = C.bg}>
+            <X size={20} />
+          </button>
+        </div>
 
         <div style={{
-          padding: "12px 14px",
-          background: "#F9FAFB",
-          borderRadius: 12,
-          marginBottom: 16,
+          padding: "16px 20px",
+          background: C.bg,
+          borderRadius: 16,
+          marginBottom: 20,
           cursor: "pointer",
           display: "flex",
           alignItems: "center",
-          gap: 10,
-        }}>
-          <input
-            type="checkbox"
-            checked={selected.size === customers.length && customers.length > 0}
-            onChange={toggleAll}
-            style={{ cursor: "pointer" }}
-          />
-          <label style={{ flex: 1, margin: 0, fontWeight: 700, cursor: "pointer" }}>
+          gap: 16,
+          border: `1px solid ${C.border}`
+        }} onClick={toggleAll}>
+          <div style={{
+            width: 20, height: 20, borderRadius: 6,
+            border: `2px solid ${selected.size === customers.length && customers.length > 0 ? C.blue : C.border}`,
+            background: selected.size === customers.length && customers.length > 0 ? C.blue : "transparent",
+            display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.2s"
+          }}>
+            {selected.size === customers.length && customers.length > 0 && <Check size={14} color={C.white} strokeWidth={3} />}
+          </div>
+          <label style={{ flex: 1, margin: 0, fontWeight: 800, cursor: "pointer", color: C.text, fontSize: 14 }}>
             Pilih Semua ({customers.length})
           </label>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 20, maxHeight: 300, overflowY: "auto" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 24, maxHeight: 320, overflowY: "auto", paddingRight: 4 }}>
           {customers.map((customer) => (
             <div
               key={customer.id}
+              onClick={() => toggleCustomer(customer.id)}
               style={{
-                padding: "12px 14px",
-                background: "#F9FAFB",
-                borderRadius: 12,
+                padding: "16px 20px",
+                background: selected.has(customer.id) ? C.blueLight : C.white,
+                borderRadius: 16,
                 cursor: "pointer",
                 display: "flex",
                 alignItems: "center",
-                gap: 10,
-                border: selected.has(customer.id) ? "2px solid " + GREEN : "1px solid #E5E7EB",
+                gap: 16,
+                border: selected.has(customer.id) ? `2px solid ${C.blueBorder}` : `1px solid ${C.border}`,
+                transition: "all 0.2s"
               }}
             >
-              <input
-                type="checkbox"
-                checked={selected.has(customer.id)}
-                onChange={() => toggleCustomer(customer.id)}
-                style={{ cursor: "pointer" }}
-              />
+              <div style={{
+                width: 20, height: 20, borderRadius: 6,
+                border: `2px solid ${selected.has(customer.id) ? C.blue : C.border}`,
+                background: selected.has(customer.id) ? C.blue : "transparent",
+                display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.2s"
+              }}>
+                {selected.has(customer.id) && <Check size={14} color={C.white} strokeWidth={3} />}
+              </div>
               <div style={{ flex: 1 }}>
-                <p style={{ fontWeight: 700, color: GREEN, margin: 0, fontSize: 13 }}>
+                <p style={{ fontWeight: 800, color: C.text, margin: 0, fontSize: 14 }}>
                   {customer.name || "Tanpa Nama"}
                 </p>
-                <p style={{ fontSize: 11, color: "#9CA3AF", margin: "2px 0 0" }}>
+                <p style={{ fontSize: 13, color: C.muted, margin: "2px 0 0", fontWeight: 500 }}>
                   +{customer.phone}
                 </p>
               </div>
-              <span style={{ fontSize: 11, color: "#6B7280" }}>
+              <span style={{ fontSize: 12, color: C.blue, background: C.white, padding: "4px 10px", borderRadius: 100, border: `1px solid ${C.blueBorder}`, fontWeight: 800 }}>
                 {customer.order_count} pesanan
               </span>
             </div>
           ))}
         </div>
 
-        <div style={{ display: "flex", gap: 12 }}>
+        <div style={{ display: "flex", gap: 16 }}>
           <button
             onClick={handleSend}
             disabled={sending}
             style={{
               flex: 1,
-              padding: "12px 0",
-              background: GREEN,
-              color: "white",
+              padding: "14px 0",
+              background: C.blue,
+              color: C.white,
               border: "none",
-              borderRadius: 12,
+              borderRadius: 100,
               fontWeight: 800,
+              fontSize: 15,
               cursor: sending ? "not-allowed" : "pointer",
-              opacity: sending ? 0.6 : 1,
+              opacity: sending ? 0.7 : 1,
+              boxShadow: "0 4px 12px rgba(59,130,246,0.2)",
+              display: "flex", alignItems: "center", justifyContent: "center", gap: 8
             }}
           >
-            {sending ? "Mengirim…" : "📨 Kirim"}
+            {sending ? "Mengirim…" : <><Send size={18} /> Kirim Kupon</>}
           </button>
           <button
             onClick={onClose}
             style={{
               flex: 1,
-              padding: "12px 0",
-              background: "#F3F4F6",
-              color: "#374151",
-              border: "none",
-              borderRadius: 12,
-              fontWeight: 700,
+              padding: "14px 0",
+              background: C.bg,
+              color: C.text,
+              border: `1px solid ${C.border}`,
+              borderRadius: 100,
+              fontWeight: 800,
+              fontSize: 15,
               cursor: "pointer",
             }}
           >
@@ -569,16 +653,13 @@ export default function CouponsPage() {
   const [sendingCouponId, setSendingCouponId] = useState<string | null>(null);
   const [showSendModal, setShowSendModal] = useState<string | null>(null);
 
-  // ✅ FIX #1: Load business AND coupons in proper sequence
   useEffect(() => {
     const loadInitialData = async () => {
       try {
-        // Step 1: Load business data first
         const businessRes = await authApi.me();
         const businessData = businessRes.data as Business;
         setBusiness(businessData);
 
-        // Step 2: Load coupons (now business data exists)
         if (businessData?.id) {
           const [couponsRes, customersRes] = await Promise.all([
             couponsApi.list(),
@@ -617,7 +698,7 @@ export default function CouponsPage() {
     try {
       await authApi.updateSettings({ coupons_enabled: enabled });
       setBusiness({ ...business, coupons_enabled: enabled });
-      toast.success(enabled ? "✅ Kupon diaktifkan" : "❌ Kupon dinonaktifkan");
+      toast.success(enabled ? "Kupon diaktifkan" : "Kupon dinonaktifkan");
     } catch (err) {
       console.error("Failed to toggle coupons:", err);
       toast.error("Gagal mengubah pengaturan");
@@ -653,15 +734,11 @@ export default function CouponsPage() {
     return code;
   };
 
-  // ✅ FIX #2: Enhanced delete with better error handling
   const handleDeleteCoupon = async (id: string) => {
     if (!confirm("Hapus kupon ini?")) {
-      console.log("Delete cancelled by user");
       return;
     }
-
     try {
-      console.log("Deleting coupon:", id);
       await couponsApi.delete(id);
       toast.success("Kupon dihapus");
       await loadCoupons();
@@ -687,140 +764,165 @@ export default function CouponsPage() {
     }
   };
 
-  if (loading) return null;
+  if (loading) return (
+    <div style={{ display: "flex", justifyContent: "center", padding: "80px 0" }}>
+      <div className="animate-spin"><Ticket size={32} color={C.muted} /></div>
+    </div>
+  );
   if (!business) return <p>Gagal memuat data</p>;
 
   return (
-    <div style={{ maxWidth: 1000, margin: "0 auto" }}>
+    <div style={{ maxWidth: 1100, margin: "0 auto", paddingBottom: 40 }}>
+      <header style={{ marginBottom: 32, marginTop: 8 }}>
+        <h1 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 32, fontWeight: 800, color: C.text, margin: 0, letterSpacing: "-0.02em", display: "flex", alignItems: "center", gap: 12 }}>
+          <Ticket size={36} color={C.teal} /> Sistem Kupon
+        </h1>
+        <p style={{ color: C.muted, fontSize: 15, margin: "6px 0 0", fontWeight: 500 }}>
+          Kelola program loyalitas dan referral untuk pelanggan setia Anda
+        </p>
+      </header>
+
       {/* Enable toggle */}
       <Card>
-        <SectionTitle icon="🎟️" title="Sistem Kupon" />
         <Toggle
           checked={business.coupons_enabled ?? false}
           onChange={handleToggleCoupons}
           label="Aktifkan Sistem Kupon"
           desc={
-            (business.coupons_enabled ?? false)
-              ? "✅ Pelanggan dapat menggunakan kupon"
-              : "❌ Fitur kupon dinonaktifkan"
+            <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              {(business.coupons_enabled ?? false)
+                ? <><CheckCircle size={14} color={C.emerald} /> Pelanggan dapat menggunakan kupon</>
+                : <><BoxSelect size={14} /> Fitur kupon saat ini dinonaktifkan</>}
+            </span>
           }
         />
       </Card>
+
       <>
         {/* Coupon list */}
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-            <SectionTitle icon="📋" title="Daftar Kupon" />
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 32 }}>
+            <SectionTitle icon={<ClipboardList size={24} color={C.teal} />} title="Daftar Kupon" />
             <button
               onClick={() => { setEditingId(null); setShowForm(true); }}
               style={{
-                padding: "10px 20px",
-                background: GREEN,
-                color: "white",
+                padding: "12px 24px",
+                background: C.navy,
+                color: C.white,
                 border: "none",
-                borderRadius: 12,
+                borderRadius: 100,
                 fontWeight: 800,
                 cursor: "pointer",
                 fontSize: 14,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                boxShadow: "0 4px 12px rgba(30,41,59,0.15)"
               }}
             >
-              + Kupon Baru
+              <Plus size={16} /> Kupon Baru
             </button>
           </div>
 
           {coupons.length === 0 ? (
             <div style={{
               textAlign: "center",
-              padding: 40,
-              background: "#F9FAFB",
-              borderRadius: 16,
-              border: "1px dashed #D1D5DB",
+              padding: "60px 20px",
+              background: C.white,
+              borderRadius: 20,
+              border: `2px dashed ${C.border}`,
             }}>
-              <p style={{ fontSize: 32, margin: "0 0 8px" }}>🎟️</p>
-              <p style={{ fontWeight: 700, color: GREEN, margin: "0 0 4px" }}>Belum ada kupon</p>
-              <p style={{ color: "#9CA3AF", fontSize: 13, margin: 0 }}>
-                Buat kupon pertama Anda untuk mulai program loyalitas
+              <Ticket size={48} color={C.muted} style={{ margin: "0 auto 16px", display: "block", opacity: 0.5 }} strokeWidth={1.5} />
+              <p style={{ fontWeight: 800, color: C.text, fontSize: 18, margin: "0 0 8px" }}>Belum ada kupon</p>
+              <p style={{ color: C.muted, fontSize: 15, margin: 0, fontWeight: 500 }}>
+                Buat kupon pertama Anda untuk memulai program loyalitas
               </p>
             </div>
           ) : (
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
-                  <tr style={{ borderBottom: "2px solid #E5E7EB" }}>
-                    <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Kode</th>
-                    <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Tipe</th>
-                    <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Diskon</th>
-                    <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Min Pembelian</th>
-                    <th style={{ textAlign: "left", padding: 12, fontWeight: 700, color: "#6B7280" }}>Penggunaan</th>
-                    <th style={{ textAlign: "center", padding: 12, fontWeight: 700, color: "#6B7280" }}>Aksi</th>
+                  <tr style={{ borderBottom: `2px solid ${C.bg}` }}>
+                    <th style={{ textAlign: "left", padding: "16px", fontWeight: 800, color: C.muted, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.05em" }}>Kode Kupon</th>
+                    <th style={{ textAlign: "left", padding: "16px", fontWeight: 800, color: C.muted, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.05em" }}>Tipe</th>
+                    <th style={{ textAlign: "left", padding: "16px", fontWeight: 800, color: C.muted, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.05em" }}>Diskon</th>
+                    <th style={{ textAlign: "left", padding: "16px", fontWeight: 800, color: C.muted, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.05em" }}>Min Pembelian</th>
+                    <th style={{ textAlign: "left", padding: "16px", fontWeight: 800, color: C.muted, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.05em" }}>Penggunaan</th>
+                    <th style={{ textAlign: "center", padding: "16px", fontWeight: 800, color: C.muted, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.05em" }}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
                   {coupons.map((coupon) => (
-                    <tr key={coupon.id} style={{ borderBottom: "1px solid #E5E7EB" }}>
-                      <td style={{ padding: 12 }}>
-                        <span style={{ fontWeight: 700, color: GREEN }}>
+                    <tr key={coupon.id} style={{ borderBottom: `1px solid ${C.bg}`, transition: "background 0.2s" }} onMouseEnter={e => e.currentTarget.style.background = C.bg} onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
+                      <td style={{ padding: "16px" }}>
+                        <span style={{ fontWeight: 800, color: C.text, fontSize: 15 }}>
                           {coupon.code}
                         </span>
                       </td>
-                      <td style={{ padding: 12 }}>
+                      <td style={{ padding: "16px" }}>
                         <CouponTypeBadge type={coupon.coupon_type} />
                       </td>
-                      <td style={{ padding: 12 }}>
+                      <td style={{ padding: "16px" }}>
                         <DiscountDisplay type={coupon.discount_type} value={coupon.discount_value} />
                       </td>
-                      <td style={{ padding: 12, fontSize: 13, color: "#6B7280" }}>
+                      <td style={{ padding: "16px", fontSize: 14, color: C.muted, fontWeight: 600 }}>
                         {coupon.minimum_purchase ? formatCurrency(coupon.minimum_purchase) : "—"}
                       </td>
-                      <td style={{ padding: 12, fontSize: 13, color: "#6B7280" }}>
+                      <td style={{ padding: "16px", fontSize: 14, color: C.muted, fontWeight: 600 }}>
                         {coupon.times_used}/{coupon.max_uses || "∞"}
                       </td>
-                      <td style={{ padding: 12, textAlign: "center" }}>
+                      <td style={{ padding: "16px", textAlign: "center" }}>
                         <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
                           <button
                             onClick={() => setShowSendModal(coupon.id)}
+                            title="Kirim"
                             style={{
-                              padding: "6px 12px",
-                              background: TEAL,
-                              color: "white",
-                              border: "none",
-                              borderRadius: 8,
-                              fontSize: 11,
-                              fontWeight: 700,
-                              cursor: "pointer",
+                              width: 36, height: 36,
+                              background: C.blueLight,
+                              color: C.blue,
+                              border: `1px solid ${C.blueBorder}`,
+                              borderRadius: 10,
+                              display: "flex", alignItems: "center", justifyContent: "center",
+                              cursor: "pointer", transition: "all 0.2s"
                             }}
+                            onMouseEnter={e => e.currentTarget.style.background = C.blueBorder}
+                            onMouseLeave={e => e.currentTarget.style.background = C.blueLight}
                           >
-                            📨
+                            <Send size={16} />
                           </button>
                           <button
                             onClick={() => setEditingId(coupon.id as any)}
+                            title="Edit"
                             style={{
-                              padding: "6px 12px",
-                              background: "#F3F4F6",
-                              color: "#374151",
-                              border: "none",
-                              borderRadius: 8,
-                              fontSize: 11,
-                              fontWeight: 700,
-                              cursor: "pointer",
+                              width: 36, height: 36,
+                              background: C.bg,
+                              color: C.text,
+                              border: `1px solid ${C.border}`,
+                              borderRadius: 10,
+                              display: "flex", alignItems: "center", justifyContent: "center",
+                              cursor: "pointer", transition: "all 0.2s"
                             }}
+                            onMouseEnter={e => e.currentTarget.style.background = C.border}
+                            onMouseLeave={e => e.currentTarget.style.background = C.bg}
                           >
-                            ✏️
+                            <Edit2 size={16} />
                           </button>
                           <button
                             onClick={() => handleDeleteCoupon(coupon.id as any)}
+                            title="Hapus"
                             style={{
-                              padding: "6px 12px",
-                              background: "#FEE2E2",
-                              color: "#DC2626",
-                              border: "none",
-                              borderRadius: 8,
-                              fontSize: 11,
-                              fontWeight: 700,
-                              cursor: "pointer",
+                              width: 36, height: 36,
+                              background: C.redLight,
+                              color: C.red,
+                              border: `1px solid ${C.redBorder}`,
+                              borderRadius: 10,
+                              display: "flex", alignItems: "center", justifyContent: "center",
+                              cursor: "pointer", transition: "all 0.2s"
                             }}
+                            onMouseEnter={e => e.currentTarget.style.background = C.redBorder}
+                            onMouseLeave={e => e.currentTarget.style.background = C.redLight}
                           >
-                            🗑️
+                            <Trash2 size={16} />
                           </button>
                         </div>
                       </td>
@@ -834,13 +936,13 @@ export default function CouponsPage() {
 
         {/* Loyal customers */}
         <Card>
-          <SectionTitle icon="👥" title="Pelanggan Paling Setia" />
+          <SectionTitle icon={<Users size={24} color={C.teal} />} title="Pelanggan Paling Setia" />
           {loyalCustomers.length === 0 ? (
-            <p style={{ textAlign: "center", color: "#9CA3AF", margin: 0 }}>
+            <p style={{ textAlign: "center", color: C.muted, margin: "40px 0", fontSize: 14, fontWeight: 600 }}>
               Belum ada pelanggan dengan pesanan
             </p>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 16 }}>
               {loyalCustomers.map((customer) => (
                 <div
                   key={customer.id}
@@ -848,34 +950,41 @@ export default function CouponsPage() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
-                    padding: "12px 14px",
-                    background: "#F9FAFB",
-                    borderRadius: 12,
-                    border: "1px solid #E5E7EB",
+                    padding: "20px",
+                    background: C.white,
+                    borderRadius: 16,
+                    border: `1px solid ${C.border}`,
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.02)"
                   }}
                 >
                   <div style={{ flex: 1 }}>
-                    <p style={{ fontWeight: 700, color: GREEN, margin: 0, fontSize: 13 }}>
+                    <p style={{ fontWeight: 800, color: C.text, margin: 0, fontSize: 15 }}>
                       {customer.name || "Tanpa Nama"}
                     </p>
-                    <p style={{ fontSize: 11, color: "#9CA3AF", margin: "2px 0 0" }}>
-                      +{customer.phone} · {customer.order_count} pesanan
+                    <p style={{ fontSize: 13, color: C.muted, margin: "4px 0 0", fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
+                      +{customer.phone} <span style={{ color: C.border }}>|</span> <span style={{ color: C.teal }}>{customer.order_count} pesanan</span>
                     </p>
                   </div>
                   <button
                     onClick={() => setShowSendModal("loyalty-to-" + customer.id)}
                     style={{
-                      padding: "6px 14px",
-                      background: GOLD,
-                      color: "white",
-                      border: "none",
-                      borderRadius: 8,
-                      fontSize: 12,
-                      fontWeight: 700,
+                      padding: "10px 16px",
+                      background: C.tealLight,
+                      color: C.teal,
+                      border: `1px solid ${C.tealBorder}`,
+                      borderRadius: 100,
+                      fontSize: 13,
+                      fontWeight: 800,
                       cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      transition: "all 0.2s"
                     }}
+                    onMouseEnter={e => e.currentTarget.style.background = C.tealBorder}
+                    onMouseLeave={e => e.currentTarget.style.background = C.tealLight}
                   >
-                    📨 Kirim
+                    <Gift size={14} /> Beri Kupon
                   </button>
                 </div>
               ))}
