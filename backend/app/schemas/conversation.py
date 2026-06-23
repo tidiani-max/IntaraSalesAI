@@ -13,6 +13,7 @@ from datetime import datetime
 from app.models.conversation import ConversationState
 from app.models.message import MessageDirection, MessageType
 from app.models.customer_document import DocumentType
+from app.schemas.complaint import ComplaintResponse
 
 
 class MessageResponse(BaseModel):
@@ -57,6 +58,8 @@ class ConversationResponse(BaseModel):
 
     messages:         Optional[List[MessageResponse]]  = None
     documents:        Optional[List[DocumentResponse]] = None
+    complaints: list["ComplaintResponse"] = []
+    
 
     class Config:
         from_attributes = True

@@ -44,7 +44,7 @@ from app.services.otp_service import (
     clear_otp, send_otp_whatsapp,
 )
 from app.redis_client import get_redis, redis_get, redis_delete
-
+from app.services.capabilities import is_payment_in_chat_overridable
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 logger = logging.getLogger(__name__)
 
@@ -55,8 +55,14 @@ EVOLUTION_KEY  = settings.EVOLUTION_API_KEY
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
 def _normalize_phone(phone: str) -> str:
-    phone = phone.strip()
-    return phone if phone.startswith("+") else "+" + phone
+    phone = phone.strip().replace(" ", "")
+    if phone.startswith("0"):
+        return "+62" + phone[1:]
+    if phone.startswith("62") and not phone.startswith("+"):
+        return "+" + phone
+    if not phone.startswith("+"):
+        return "+" + phone
+    return phone
 
 
 def _prehash(password: str) -> bytes:
@@ -573,7 +579,28 @@ async def update_settings(
     business: Business = Depends(get_current_business),
     db: AsyncSession = Depends(get_db),
 ):
-    for field, value in data.model_dump(exclude_none=True).items():
+    updates = data.model_dump(exclude_none=True)
+
+    # payment_in_chat_override is only meaningful for BusinessTypes whose
+    # capabilities.py policy is BUSINESS_CHOICE for the relevant flow
+    # (service_information, transport, health, education,
+    # travel_packages). For "always ON"/"always OFF" types (e.g.
+    # products_seller, fnb, real_estate, events) this is rejected rather
+    # than silently ignored, so the frontend gets a clear signal if it
+    # renders a toggle it should not.
+    if "payment_in_chat_override" in updates:
+        if not is_payment_in_chat_overridable(business.business_type):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "payment_in_chat_override tidak berlaku untuk tipe "
+                    f"bisnis '{business.business_type.value}' - metode "
+                    "pembayaran untuk tipe ini sudah ditetapkan dan "
+                    "tidak bisa diubah."
+                ),
+            )
+
+    for field, value in updates.items():
         setattr(business, field, value)
     await db.flush()
     await db.commit()

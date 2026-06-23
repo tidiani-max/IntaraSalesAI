@@ -34,7 +34,8 @@ async def list_conversations(
         .options(
             selectinload(Conversation.messages),
             selectinload(Conversation.customer),
-            selectinload(Conversation.documents),   # ← was missing → caused MissingGreenlet 500
+            selectinload(Conversation.documents),    # ← was missing → caused MissingGreenlet 500
+            selectinload(Conversation.complaints),   # ← same bug, just for complaints this time
         )
         .order_by(Conversation.last_message_at.desc())
     )
@@ -47,7 +48,7 @@ async def get_conversation(
     business: Business = Depends(get_current_business),
     db: AsyncSession = Depends(get_db),
 ):
-    """Get a single conversation with messages, customer and documents."""
+    """Get a single conversation with messages, customer, documents and complaints."""
     result = await db.execute(
         select(Conversation)
         .where(
@@ -57,7 +58,8 @@ async def get_conversation(
         .options(
             selectinload(Conversation.messages),
             selectinload(Conversation.customer),
-            selectinload(Conversation.documents),   # ← was missing here too
+            selectinload(Conversation.documents),
+            selectinload(Conversation.complaints),
         )
     )
     conv = result.scalar_one_or_none()

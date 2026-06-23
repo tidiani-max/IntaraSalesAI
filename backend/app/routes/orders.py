@@ -21,6 +21,38 @@ from app.config import settings
 router = APIRouter(prefix="/orders", tags=["Orders"])
 logger = logging.getLogger(__name__)
 
+# ── Tracking helpers ──────────────────────────────────────────────────────────
+
+def _get_provider_name(provider: str) -> str:
+    """Get display name for tracking provider."""
+    providers = {
+        "jne":      "JNE",
+        "jnt":      "J&T",
+        "gojek":    "Gojek",
+        "grab":     "Grab",
+        "pos":      "Pos Indonesia",
+        "sicepat":  "SiCepat",
+        "other":    "Kurir Lain",
+    }
+    return providers.get(provider.lower(), provider)
+
+
+def _build_tracking_url(provider: str, tracking_number: str) -> str:
+    """Build tracking URL based on provider."""
+    provider = provider.lower()
+    
+    urls = {
+        "jne":     f"https://tracking.jne.co.id/?track={tracking_number}",
+        "jnt":     f"https://jntrack.jnt.co.id/tracking/search?track={tracking_number}",
+        "gojek":   f"https://www.gojek.com/order/{tracking_number}",
+        "grab":    f"https://www.grab.com/id/en/delivery/{tracking_number}",
+        "pos":     f"https://tracking.posindonesia.co.id/?tracking={tracking_number}",
+        "sicepat": f"https://tracking.sicepat.com/tracking/{tracking_number}",
+        "other":   tracking_number,  # For custom/other providers, just show the number
+    }
+    
+    return urls.get(provider, tracking_number)
+
 
 # ── Shorthand: load order with all relations ──────────────────────────────────
 def _order_options():
@@ -198,3 +230,52 @@ async def mark_order_as_paid(
     await db.commit()
     await db.refresh(order)
     return OrderResponse.model_validate(order)
+
+@router.patch("/{order_id}/tracking", response_model=OrderResponse)
+async def update_order_tracking(
+    order_id: uuid.UUID,
+    tracking_provider: str,
+    tracking_number: str,
+    business: Business = Depends(get_current_business),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update order tracking info and send tracking link to customer via WhatsApp."""
+    result = await db.execute(
+        select(Order)
+        .where(Order.id == order_id, Order.business_id == business.id)
+        .options(*_order_options())
+    )
+    order = result.scalar_one_or_none()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    order.tracking_provider = tracking_provider
+    order.tracking_number = tracking_number
+
+    await db.commit()
+    await db.refresh(order)
+
+    # Send tracking link to customer via WhatsApp
+    if order.customer_phone and business.evolution_instance_id:
+        try:
+            tracking_url = _build_tracking_url(tracking_provider, tracking_number)
+            tracking_msg = (
+                f"📦 Pesanan #{order.order_number} sedang dalam perjalanan!\n\n"
+                f"🚚 Kurir: {_get_provider_name(tracking_provider).upper()}\n"
+                f"📍 Tracking: {tracking_number}\n\n"
+                f"Cek status pengiriman di sini:\n"
+                f"{tracking_url}\n\n"
+                f"Terima kasih telah berbelanja di {business.name} 🙏"
+            )
+            from app.services import whatsapp_service
+            await whatsapp_service.send_text_message(
+                phone_number_id=business.evolution_instance_id,
+                access_token=settings.EVOLUTION_API_KEY,
+                to=order.customer_phone,
+                text=tracking_msg,
+            )
+        except Exception as e:
+            logger.error(f"Tracking WhatsApp send failed: {e}")
+
+    return OrderResponse.model_validate(order)
+
