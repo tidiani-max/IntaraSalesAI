@@ -1,33 +1,22 @@
 "use client";
-import { useEffect, useState, useRef, ReactNode } from "react";
+import { useEffect, useState, useRef } from "react";
 import { productsApi, uploadApi } from "@/lib/api";
 import { authApi } from "@/lib/api";
 import { Product, ProductVariant, BusinessType } from "@/types";
 import toast from "react-hot-toast";
-import {
-  Map, Sparkles, Crown, Star, Globe, Target, MoonStar, Calendar,
-  Utensils, Coffee, CupSoda, Leaf, ChefHat, Pizza, Cake,
-  Bus, Car, Plane, Key, MapPin, 
-  Stethoscope, HeartPulse, Activity, Syringe, PlusSquare, Hospital,
-  GraduationCap, School, BookOpen, Briefcase, Laptop, PenTool,
-  Building, Home, KeyRound, Trees, Factory, Banknote,
-  Music, Camera, Gift, PartyPopper, Users, Ticket, Mic,
-  Scissors, HandHeart, Scale, Calculator, Wrench, Droplets,
-  Package, ShoppingBag, Shirt, Glasses, Monitor, Hammer, 
-  Edit2, Trash2, X, Plus, AlertCircle, CheckCircle, UploadCloud, AlertTriangle, Save, Loader2, Info,
-  CalendarDays, ImageIcon
-} from "lucide-react";
 
 const C = {
-  text: "#0F172A", muted: "#64748B", border: "#E2E8F0",
-  bg: "#F8FAFC", white: "#FFFFFF",
-  teal: "#0D9488", tealLight: "#F0FDFA", tealBorder: "#CCFBF1",
-  navy: "#1E293B", navyLight: "#F1F5F9", navyBorder: "#E2E8F0",
-  blue: "#3B82F6", blueLight: "#EFF6FF", blueBorder: "#BFDBFE",
-  purple: "#8B5CF6", purpleLight: "#F5F3FF", purpleBorder: "#DDD6FE",
-  red: "#DC2626", redLight: "#FEF2F2", redBorder: "#FECACA",
-  orange: "#D97706", orangeLight: "#FFFBEB", orangeBorder: "#FDE68A",
-  emerald: "#10B981", emeraldLight: "#ECFDF5", emeraldBorder: "#A7F3D0",
+  gold: "#C5A034", goldLight: "#FFF8E7", goldBorder: "#F0D88A",
+  green: "#1B4332", greenLight: "#F0FDF4", greenBorder: "#BBF7D0",
+  text: "#111827", muted: "#6B7280", border: "#E5E7EB",
+  bg: "#F9FAFB", white: "#FFFFFF",
+  blue: "#1E40AF", blueLight: "#EFF6FF", blueBorder: "#BFDBFE",
+  purple: "#6D28D9", purpleLight: "#F5F3FF", purpleBorder: "#C4B5FD",
+  red: "#991B1B", redLight: "#FEF2F2", redBorder: "#FECACA",
+  orange: "#92400E", orangeLight: "#FFFBEB", orangeBorder: "#FDE68A",
+  // Travel / Hajj accent
+  teal: "#0F766E", tealLight: "#F0FDFA", tealBorder: "#99F6E4",
+  indigo: "#3730A3", indigoLight: "#EEF2FF", indigoBorder: "#C7D2FE",
 };
 
 function useBusinessType(): BusinessType | null {
@@ -40,7 +29,7 @@ function useBusinessType(): BusinessType | null {
 
 // ── Catalog config ─────────────────────────────────────────────────────────────
 interface CatalogConfig {
-  pageTitle: string; pageIcon: ReactNode;
+  pageTitle: string; pageIcon: string;
   itemLabel: string; itemLabelPlural: string; addLabel: string;
   emptyTitle: string; emptyDesc: string;
   hasStock: boolean; hasUnit: boolean; hasSizes: boolean; hasDuration: boolean;
@@ -52,7 +41,7 @@ interface CatalogConfig {
 
 type UnitMode = "single" | "sizes";
 interface Category {
-  value: string; label: string; icon: ReactNode;
+  value: string; label: string; emoji: string;
   unitMode?: UnitMode; units?: string[];
   sizeGroups?: { label: string; sizes: string[] }[];
   defaultUnit?: string;
@@ -64,7 +53,7 @@ function getConfig(type: BusinessType): CatalogConfig {
     // ── TRAVEL / HAJJ & UMRAH ──────────────────────────────────────────────────
     case "travel_packages":
       return {
-        pageTitle: "Paket Haji & Umrah", pageIcon: <MoonStar size={32} color={C.teal} />,
+        pageTitle: "Paket Haji & Umrah", pageIcon: "🕌",
         itemLabel: "paket", itemLabelPlural: "paket", addLabel: "Tambah Paket",
         emptyTitle: "Belum ada paket perjalanan",
         emptyDesc: "Tambahkan paket Haji atau Umrah Anda. Bot WhatsApp akan mempresentasikannya kepada calon jamaah dan memulai proses pendaftaran secara otomatis.",
@@ -74,39 +63,39 @@ function getConfig(type: BusinessType): CatalogConfig {
         descPlaceholder: "Fasilitas, itinerary, jadwal, keunggulan paket…",
         priceLabel: "Harga per orang (pax)",
         categories: [
-          { value: "umrah_reguler",  label: "Umrah Reguler",  icon: <Map size={16} /> },
-          { value: "umrah_plus",     label: "Umrah Plus",     icon: <Sparkles size={16} /> },
-          { value: "umrah_vip",      label: "Umrah VIP",      icon: <Crown size={16} /> },
-          { value: "haji_plus",      label: "Haji Plus",      icon: <Star size={16} /> },
-          { value: "haji_khusus",    label: "Haji Khusus",    icon: <Globe size={16} /> },
-          { value: "wisata_religi",  label: "Wisata Religi",  icon: <MapPin size={16} /> },
-          { value: "paket_custom",   label: "Paket Khusus",   icon: <Target size={16} /> },
+          { value: "umrah_reguler",  label: "Umrah Reguler",  emoji: "🕌" },
+          { value: "umrah_plus",     label: "Umrah Plus",     emoji: "✨" },
+          { value: "umrah_vip",      label: "Umrah VIP",      emoji: "👑" },
+          { value: "haji_plus",      label: "Haji Plus",      emoji: "🕋" },
+          { value: "haji_khusus",    label: "Haji Khusus",    emoji: "⭐" },
+          { value: "wisata_religi",  label: "Wisata Religi",  emoji: "🌍" },
+          { value: "paket_custom",   label: "Paket Khusus",   emoji: "🎯" },
         ],
       };
 
     case "fnb":
       return {
-        pageTitle: "Menu Saya", pageIcon: <Utensils size={32} color={C.blue} />,
+        pageTitle: "Menu Saya", pageIcon: "🍽️",
         itemLabel: "menu", itemLabelPlural: "menu", addLabel: "Tambah Menu",
         emptyTitle: "Menu Anda masih kosong", emptyDesc: "Tambahkan hidangan, minuman, dan dessert Anda.",
         hasStock: false, hasUnit: false, hasSizes: false, hasDuration: false, hasTravelFields: false,
         priceSuffix: "IDR", namePlaceholder: "Contoh: Nasi goreng, Jus jahe…",
         descPlaceholder: "Bahan-bahan, alergen, porsi…", priceLabel: "Harga",
         categories: [
-          { value: "entree",         label: "Pembuka",        icon: <Leaf size={16} /> },
-          { value: "plat",           label: "Hidangan Utama", icon: <Utensils size={16} /> },
-          { value: "accompagnement", label: "Lauk Pauk",      icon: <ChefHat size={16} /> },
-          { value: "dessert",        label: "Dessert",        icon: <Cake size={16} /> },
-          { value: "boisson",        label: "Minuman",        icon: <CupSoda size={16} /> },
-          { value: "petit_dej",      label: "Sarapan",        icon: <Coffee size={16} /> },
-          { value: "snack",          label: "Camilan",        icon: <Pizza size={16} /> },
-          { value: "special",        label: "Spesial",        icon: <Star size={16} /> },
+          { value: "entree",         label: "Pembuka",        emoji: "🥗" },
+          { value: "plat",           label: "Hidangan Utama", emoji: "🍛" },
+          { value: "accompagnement", label: "Lauk Pauk",      emoji: "🍚" },
+          { value: "dessert",        label: "Dessert",        emoji: "🍰" },
+          { value: "boisson",        label: "Minuman",        emoji: "🥤" },
+          { value: "petit_dej",      label: "Sarapan",        emoji: "☕" },
+          { value: "snack",          label: "Camilan",        emoji: "🍟" },
+          { value: "special",        label: "Spesial",        emoji: "⭐" },
         ],
       };
 
     case "transport":
       return {
-        pageTitle: "Rute Saya", pageIcon: <Bus size={32} color={C.teal} />,
+        pageTitle: "Rute Saya", pageIcon: "🚌",
         itemLabel: "rute", itemLabelPlural: "rute", addLabel: "Tambah Rute",
         emptyTitle: "Belum ada rute terdaftar",
         emptyDesc: "Tambahkan rute perjalanan beserta tarifnya.",
@@ -115,19 +104,19 @@ function getConfig(type: BusinessType): CatalogConfig {
         descPlaceholder: "Jadwal keberangkatan, titik berangkat, durasi…",
         priceLabel: "Harga per tempat duduk",
         categories: [
-          { value: "bus",       label: "Bus",               icon: <Bus size={16} />, units: ["tempat duduk", "tiket"], defaultUnit: "tempat duduk" },
-          { value: "minibus",   label: "Minibus",           icon: <Bus size={16} />, units: ["tempat duduk", "tiket"], defaultUnit: "tempat duduk" },
-          { value: "taxi",      label: "Taksi / Mobil",     icon: <Car size={16} />, units: ["tempat duduk", "perjalanan"], defaultUnit: "tempat duduk" },
-          { value: "moto",      label: "Kendaraan Roda 2",  icon: <Car size={16} />, units: ["tempat duduk", "perjalanan"], defaultUnit: "tempat duduk" },
-          { value: "avion",     label: "Penerbangan",       icon: <Plane size={16} />, units: ["tiket", "tempat duduk"], defaultUnit: "tiket" },
-          { value: "location",  label: "Sewa Kendaraan",    icon: <Key size={16} />, units: ["hari", "jam", "km"], defaultUnit: "hari" },
-          { value: "transfert", label: "Transfer Bandara",  icon: <MapPin size={16} />, units: ["perjalanan", "tempat duduk"], defaultUnit: "perjalanan" },
+          { value: "bus",       label: "Bus",               emoji: "🚌", units: ["tempat duduk", "tiket"], defaultUnit: "tempat duduk" },
+          { value: "minibus",   label: "Minibus",           emoji: "🚐", units: ["tempat duduk", "tiket"], defaultUnit: "tempat duduk" },
+          { value: "taxi",      label: "Taksi / Mobil",     emoji: "🚗", units: ["tempat duduk", "perjalanan"], defaultUnit: "tempat duduk" },
+          { value: "moto",      label: "Ojek",              emoji: "🛺", units: ["tempat duduk", "perjalanan"], defaultUnit: "tempat duduk" },
+          { value: "avion",     label: "Penerbangan",       emoji: "✈️", units: ["tiket", "tempat duduk"], defaultUnit: "tiket" },
+          { value: "location",  label: "Sewa Kendaraan",    emoji: "🔑", units: ["hari", "jam", "km"], defaultUnit: "hari" },
+          { value: "transfert", label: "Transfer Bandara",  emoji: "🛬", units: ["perjalanan", "tempat duduk"], defaultUnit: "perjalanan" },
         ],
       };
 
     case "health":
       return {
-        pageTitle: "Layanan Medis", pageIcon: <HeartPulse size={32} color={C.emerald} />,
+        pageTitle: "Layanan Saya", pageIcon: "🏥",
         itemLabel: "layanan", itemLabelPlural: "layanan", addLabel: "Tambah Layanan",
         emptyTitle: "Belum ada layanan terdaftar", emptyDesc: "Tambahkan konsultasi dan layanan medis Anda.",
         hasStock: false, hasUnit: false, hasSizes: false, hasDuration: true, hasTravelFields: false,
@@ -135,19 +124,21 @@ function getConfig(type: BusinessType): CatalogConfig {
         descPlaceholder: "Deskripsi layanan, persiapan yang diperlukan…",
         priceLabel: "Tarif",
         categories: [
-          { value: "consultation", label: "Konsultasi",   icon: <Stethoscope size={16} /> },
-          { value: "analyse",      label: "Pemeriksaan",  icon: <Activity size={16} /> },
-          { value: "imagerie",     label: "Pencitraan",   icon: <Hospital size={16} /> },
-          { value: "chirurgie",    label: "Operasi",      icon: <Syringe size={16} /> },
-          { value: "pharmacie",    label: "Apotek",       icon: <PlusSquare size={16} /> },
-          { value: "maternite",    label: "Maternitas",   icon: <Users size={16} /> },
-          { value: "autre_sante",  label: "Lainnya",      icon: <HeartPulse size={16} /> },
+          { value: "consultation", label: "Konsultasi",   emoji: "🩺" },
+          { value: "analyse",      label: "Pemeriksaan",  emoji: "🔬" },
+          { value: "imagerie",     label: "Pencitraan",   emoji: "🩻" },
+          { value: "chirurgie",    label: "Operasi",      emoji: "🔪" },
+          { value: "pharmacie",    label: "Apotek",       emoji: "💊" },
+          { value: "maternite",    label: "Maternitas",   emoji: "🤱" },
+          { value: "dentaire",     label: "Gigi",         emoji: "🦷" },
+          { value: "ophtalmologie",label: "Optalmologi",  emoji: "👁️" },
+          { value: "autre_sante",  label: "Lainnya",      emoji: "🏥" },
         ],
       };
 
     case "education":
       return {
-        pageTitle: "Kelas & Pelatihan", pageIcon: <GraduationCap size={32} color={C.blue} />,
+        pageTitle: "Kelas Saya", pageIcon: "📚",
         itemLabel: "kelas", itemLabelPlural: "kelas", addLabel: "Tambah Kelas",
         emptyTitle: "Belum ada kelas terdaftar", emptyDesc: "Tambahkan kelas dan pelatihan Anda.",
         hasStock: true, hasUnit: true, hasSizes: false, hasDuration: true, hasTravelFields: false,
@@ -155,108 +146,113 @@ function getConfig(type: BusinessType): CatalogConfig {
         descPlaceholder: "Silabus, level yang dibutuhkan, materi…",
         priceLabel: "Biaya pendaftaran / SPP",
         categories: [
-          { value: "primaire",     label: "SD",               icon: <School size={16} />, units: ["bulan", "triwulan", "tahun"], defaultUnit: "bulan" },
-          { value: "secondaire",   label: "SMP/SMA",          icon: <Building size={16} />, units: ["bulan", "triwulan", "tahun"], defaultUnit: "bulan" },
-          { value: "superieur",    label: "Perguruan Tinggi", icon: <GraduationCap size={16} />, units: ["bulan", "semester", "tahun"], defaultUnit: "semester" },
-          { value: "formation",    label: "Pelatihan Kerja",  icon: <Briefcase size={16} />, units: ["sesi", "minggu", "bulan"], defaultUnit: "bulan" },
-          { value: "langue",       label: "Bahasa",           icon: <Globe size={16} />, units: ["sesi", "minggu", "bulan"], defaultUnit: "bulan" },
-          { value: "informatique", label: "Komputer",         icon: <Laptop size={16} />, units: ["sesi", "minggu", "bulan"], defaultUnit: "bulan" },
-          { value: "cours_part",   label: "Les Privat",       icon: <BookOpen size={16} />, units: ["sesi", "jam", "bulan"], defaultUnit: "sesi" },
-          { value: "autre_edu",    label: "Lainnya",          icon: <PenTool size={16} />, units: ["sesi", "bulan", "tahun"], defaultUnit: "bulan" },
+          { value: "primaire",     label: "SD",               emoji: "🏫", units: ["bulan", "triwulan", "tahun"], defaultUnit: "bulan" },
+          { value: "secondaire",   label: "SMP/SMA",          emoji: "🏛️", units: ["bulan", "triwulan", "tahun"], defaultUnit: "bulan" },
+          { value: "superieur",    label: "Perguruan Tinggi", emoji: "🎓", units: ["bulan", "semester", "tahun"], defaultUnit: "semester" },
+          { value: "formation",    label: "Pelatihan Kerja",  emoji: "💼", units: ["sesi", "minggu", "bulan"], defaultUnit: "bulan" },
+          { value: "langue",       label: "Bahasa",           emoji: "🌍", units: ["sesi", "minggu", "bulan"], defaultUnit: "bulan" },
+          { value: "informatique", label: "Komputer",         emoji: "💻", units: ["sesi", "minggu", "bulan"], defaultUnit: "bulan" },
+          { value: "cours_part",   label: "Les Privat",       emoji: "📖", units: ["sesi", "jam", "bulan"], defaultUnit: "sesi" },
+          { value: "autre_edu",    label: "Lainnya",          emoji: "📚", units: ["sesi", "bulan", "tahun"], defaultUnit: "bulan" },
         ],
       };
 
     case "real_estate":
       return {
-        pageTitle: "Katalog Properti", pageIcon: <Home size={32} color={C.teal} />,
+        pageTitle: "Properti Saya", pageIcon: "🏠",
         itemLabel: "properti", itemLabelPlural: "properti", addLabel: "Tambah Properti",
         emptyTitle: "Belum ada properti terdaftar", emptyDesc: "Tambahkan properti untuk disewa atau dijual.",
         hasStock: true, hasUnit: true, hasSizes: false, hasDuration: false, hasTravelFields: false,
         priceSuffix: "IDR", namePlaceholder: "Contoh: Villa 3 kamar Bali…",
         descPlaceholder: "Luas, lokasi lengkap, fasilitas, kondisi…",
-        priceLabel: "Harga",
+        priceLabel: "Harga (sewa bulanan atau harga jual)",
         categories: [
-          { value: "location_maison",  label: "Sewa Rumah",     icon: <Home size={16} />, units: ["bulan", "tahun"], defaultUnit: "bulan" },
-          { value: "location_appart",  label: "Sewa Apartemen", icon: <Building size={16} />, units: ["bulan", "tahun"], defaultUnit: "bulan" },
-          { value: "location_bureau",  label: "Sewa Kantor",    icon: <Briefcase size={16} />, units: ["bulan", "tahun"], defaultUnit: "bulan" },
-          { value: "vente_maison",     label: "Jual Rumah",     icon: <KeyRound size={16} />, units: ["unit", "properti"], defaultUnit: "unit" },
-          { value: "vente_terrain",    label: "Jual Tanah",     icon: <Trees size={16} />, units: ["unit", "m²"], defaultUnit: "unit" },
-          { value: "vente_immeuble",   label: "Jual Gedung",    icon: <Factory size={16} />, units: ["unit", "properti"], defaultUnit: "unit" },
-          { value: "autre_immo",       label: "Lainnya",        icon: <MapPin size={16} />, units: ["unit", "bulan"], defaultUnit: "unit" },
+          { value: "location_maison",  label: "Sewa Rumah",     emoji: "🏠", units: ["bulan", "tahun"], defaultUnit: "bulan" },
+          { value: "location_appart",  label: "Sewa Apartemen", emoji: "🏢", units: ["bulan", "tahun"], defaultUnit: "bulan" },
+          { value: "location_bureau",  label: "Sewa Kantor",    emoji: "🏗️", units: ["bulan", "tahun"], defaultUnit: "bulan" },
+          { value: "vente_maison",     label: "Jual Rumah",     emoji: "🔑", units: ["unit", "properti"], defaultUnit: "unit" },
+          { value: "vente_terrain",    label: "Jual Tanah",     emoji: "🌳", units: ["unit", "m²"], defaultUnit: "unit" },
+          { value: "vente_immeuble",   label: "Jual Gedung",    emoji: "🏦", units: ["unit", "properti"], defaultUnit: "unit" },
+          { value: "autre_immo",       label: "Lainnya",        emoji: "🏘️", units: ["unit", "bulan"], defaultUnit: "unit" },
         ],
       };
 
     case "events":
       return {
-        pageTitle: "Layanan Acara", pageIcon: <PartyPopper size={32} color={C.purple} />,
+        pageTitle: "Layanan Acara Saya", pageIcon: "🎉",
         itemLabel: "layanan", itemLabelPlural: "layanan", addLabel: "Tambah Layanan",
-        emptyTitle: "Belum ada layanan acara", emptyDesc: "Tambahkan layanan acara Anda.",
+        emptyTitle: "Belum ada layanan acara terdaftar", emptyDesc: "Tambahkan layanan acara Anda.",
         hasStock: false, hasUnit: false, hasSizes: false, hasDuration: false, hasTravelFields: false,
         priceSuffix: "IDR", namePlaceholder: "Contoh: DJ + Sound System 6 jam…",
         descPlaceholder: "Yang termasuk, durasi, peralatan yang disediakan…",
         priceLabel: "Tarif dasar",
         categories: [
-          { value: "dj",          label: "DJ / Musik",    icon: <Music size={16} /> },
-          { value: "photo",       label: "Foto / Video",  icon: <Camera size={16} /> },
-          { value: "deco",        label: "Dekorasi",      icon: <Gift size={16} /> },
-          { value: "traiteur",    label: "Katering",      icon: <Utensils size={16} /> },
-          { value: "animation",   label: "Hiburan",       icon: <Mic size={16} /> },
-          { value: "organisation",label: "Penyelenggara", icon: <Ticket size={16} /> },
-          { value: "autre_event", label: "Lainnya",       icon: <PartyPopper size={16} /> },
+          { value: "dj",          label: "DJ / Musik",    emoji: "🎵" },
+          { value: "photo",       label: "Foto / Video",  emoji: "📸" },
+          { value: "deco",        label: "Dekorasi",      emoji: "💐" },
+          { value: "traiteur",    label: "Katering",      emoji: "🍽️" },
+          { value: "animation",   label: "Hiburan",       emoji: "🎤" },
+          { value: "organisation",label: "Penyelenggara", emoji: "🎪" },
+          { value: "autre_event", label: "Lainnya",       emoji: "🎉" },
         ],
       };
 
     case "service_information":
       return {
-        pageTitle: "Layanan Saya", pageIcon: <Wrench size={32} color={C.blue} />,
+        pageTitle: "Layanan Saya", pageIcon: "🛠️",
         itemLabel: "layanan", itemLabelPlural: "layanan", addLabel: "Tambah Layanan",
         emptyTitle: "Belum ada layanan", emptyDesc: "Tambahkan layanan Anda.",
         hasStock: false, hasUnit: false, hasSizes: false, hasDuration: true, hasTravelFields: false,
-        priceSuffix: "IDR", namePlaceholder: "Contoh: Potong rambut, Pijat relaksasi…",
+        priceSuffix: "IDR", namePlaceholder: "Contoh: Potong + blow dry, Pijat relaksasi…",
         descPlaceholder: "Deskripsikan layanan Anda…", priceLabel: "Harga",
         categories: [
-          { value: "coiffure",       label: "Rambut",                icon: <Scissors size={16} /> },
-          { value: "beaute",         label: "Kecantikan",            icon: <Sparkles size={16} /> },
-          { value: "massage",        label: "Pijat & Spa",           icon: <HandHeart size={16} /> },
-          { value: "medical",        label: "Medis",                 icon: <HeartPulse size={16} /> },
-          { value: "juridique",      label: "Hukum",                 icon: <Scale size={16} /> },
-          { value: "comptabilite",   label: "Akuntansi",             icon: <Calculator size={16} /> },
-          { value: "informatique",   label: "Komputer",              icon: <Laptop size={16} /> },
-          { value: "formation",      label: "Pelatihan",             icon: <GraduationCap size={16} /> },
-          { value: "transport",      label: "Transportasi",          icon: <Car size={16} /> },
-          { value: "nettoyage",      label: "Kebersihan",            icon: <Droplets size={16} /> },
-          { value: "evenement",      label: "Acara",                 icon: <PartyPopper size={16} /> },
-          { value: "autre_service",  label: "Lainnya",               icon: <Wrench size={16} /> },
+          { value: "coiffure",       label: "Rambut",                emoji: "✂️" },
+          { value: "beaute",         label: "Kecantikan & Perawatan", emoji: "💅" },
+          { value: "massage",        label: "Pijat & Spa",           emoji: "💆" },
+          { value: "medical",        label: "Medis / Kesehatan",     emoji: "🏥" },
+          { value: "juridique",      label: "Hukum",                 emoji: "⚖️" },
+          { value: "comptabilite",   label: "Akuntansi",             emoji: "📊" },
+          { value: "informatique",   label: "Komputer",              emoji: "💻" },
+          { value: "formation",      label: "Pelatihan",             emoji: "📚" },
+          { value: "transport",      label: "Transportasi",          emoji: "🚗" },
+          { value: "nettoyage",      label: "Kebersihan",            emoji: "🧹" },
+          { value: "evenement",      label: "Acara",                 emoji: "🎉" },
+          { value: "photo",          label: "Foto / Video",          emoji: "📷" },
+          { value: "autre_service",  label: "Lainnya",               emoji: "🔧" },
         ],
       };
 
     default:
       return {
-        pageTitle: "Katalog Produk", pageIcon: <Package size={32} color={C.teal} />,
+        pageTitle: "Produk Saya", pageIcon: "📦",
         itemLabel: "produk", itemLabelPlural: "produk", addLabel: "Tambah Produk",
-        emptyTitle: "Katalog belum memiliki produk",
+        emptyTitle: "Tambahkan produk pertama Anda",
         emptyDesc: "Setelah ditambahkan, bot WhatsApp dapat mempresentasikan produk ini dan menerima pesanan secara otomatis.",
         hasStock: true, hasUnit: true, hasSizes: true, hasDuration: false, hasTravelFields: false,
-        priceSuffix: "IDR", namePlaceholder: "Contoh: Dress biru, Beras 5kg…",
+        priceSuffix: "IDR", namePlaceholder: "Contoh: Dress batik biru, Beras 5kg…",
         descPlaceholder: "Bahan, warna, penggunaan…", priceLabel: "Harga",
         categories: [
-          { value: "vetements",    label: "Pakaian",            icon: <Shirt size={16} />, unitMode: "sizes" as UnitMode, sizeGroups: [
+          { value: "vetements",    label: "Pakaian",            emoji: "👗", unitMode: "sizes" as UnitMode, sizeGroups: [
             { label: "Ukuran standar", sizes: ["XS","S","M","L","XL","XXL","XXXL"] },
             { label: "Ukuran angka",   sizes: ["34","36","38","40","42","44","46","48","50"] },
             { label: "Satu ukuran",    sizes: ["Satu ukuran"] },
           ]},
-          { value: "chaussures",   label: "Sepatu",             icon: <Briefcase size={16} />, unitMode: "sizes" as UnitMode, sizeGroups: [
+          { value: "chaussures",   label: "Sepatu",             emoji: "👟", unitMode: "sizes" as UnitMode, sizeGroups: [
             { label: "Dewasa",    sizes: ["36","37","38","39","40","41","42","43","44","45","46"] },
             { label: "Anak-anak", sizes: ["20","21","22","23","24","25","26","27","28","29","30","31","32","33","34","35"] },
           ]},
-          { value: "accessoires",  label: "Aksesori",           icon: <Glasses size={16} />, units: ["pcs","paket 2","paket 3","paket 5"] },
-          { value: "alimentation", label: "Makanan",            icon: <Utensils size={16} />, units: ["kg","g","500g","liter","karung","kotak","botol","sachet","pcs","paket"] },
-          { value: "boissons",     label: "Minuman",            icon: <CupSoda size={16} />, units: ["liter","cl","botol","karton","paket 6","paket 12"] },
-          { value: "cosmetiques",  label: "Kosmetik",           icon: <Sparkles size={16} />, units: ["botol","tube","pot","pcs","kit","paket 2"] },
-          { value: "electronique", label: "Elektronik",         icon: <Monitor size={16} />, units: ["pcs","kit"], defaultUnit: "pcs" },
-          { value: "meubles",      label: "Furnitur",           icon: <Home size={16} />, units: ["pcs","set"], defaultUnit: "pcs" },
-          { value: "materiel",     label: "Material",           icon: <Hammer size={16} />, units: ["pcs","kg","ton","karung","meter","karton"] },
-          { value: "autre",        label: "Lainnya",            icon: <Package size={16} />, units: ["pcs","kg","liter","meter","karung","kotak","paket"] },
+          { value: "accessoires",  label: "Tas & Aksesori",     emoji: "👜", units: ["pcs","paket 2","paket 3","paket 5"] },
+          { value: "alimentation", label: "Makanan",            emoji: "🥕", units: ["kg","g","500g","liter","karung","kotak","botol","sachet","pcs","paket"] },
+          { value: "boissons",     label: "Minuman & Jus",      emoji: "🥤", units: ["liter","cl","botol","karton","paket 6","paket 12"] },
+          { value: "cosmetiques",  label: "Kosmetik",           emoji: "💄", units: ["botol","tube","pot","pcs","kit","paket 2"] },
+          { value: "electronique", label: "Elektronik",         emoji: "📱", units: ["pcs","kit"], defaultUnit: "pcs" },
+          { value: "electromenager",label: "Peralatan Rumah",   emoji: "🍳", units: ["pcs"], defaultUnit: "pcs" },
+          { value: "meubles",      label: "Furnitur & Dekorasi",emoji: "🛋️", units: ["pcs","set"], defaultUnit: "pcs" },
+          { value: "tissus",       label: "Kain & Batik",       emoji: "🧵", units: ["meter","2 meter","6 yard","rol","pcs"] },
+          { value: "materiel",     label: "Material Bangunan",  emoji: "🧱", units: ["pcs","kg","ton","karung","meter","karton"] },
+          { value: "medicaments",  label: "Farmasi",            emoji: "💊", units: ["kotak","botol","tablet","sachet","tube"] },
+          { value: "jouets",       label: "Mainan",             emoji: "🧸", units: ["pcs","paket","kit"], defaultUnit: "pcs" },
+          { value: "autre",        label: "Lainnya",            emoji: "📦", units: ["pcs","kg","liter","meter","karung","kotak","paket"] },
         ],
       };
   }
@@ -319,8 +315,9 @@ const PRICING_TYPES = [
   { value: "from",   label: "Mulai dari" },
 ];
 const PRESET_COLORS = [
-  "#0F172A","#FFFFFF","#EF4444","#F97316","#EAB308","#10B981",
-  "#3B82F6","#8B5CF6","#EC4899","#14B8A6","#F59E0B","#64748B",
+  "#111827","#FFFFFF","#EF4444","#F97316","#EAB308","#22C55E",
+  "#3B82F6","#8B5CF6","#EC4899","#14B8A6","#F59E0B","#6B7280",
+  "#92400E","#065F46","#1E40AF","#7C3AED","#BE185D","#0F766E",
 ];
 
 const STAR_RATINGS = ["3","4","5"];
@@ -428,28 +425,27 @@ function fromProduct(p: Product, config: CatalogConfig): FormState {
 }
 
 // ── UI atoms ───────────────────────────────────────────────────────────────────
-function Chip({ label, selected, onClick, accent = C.teal }: { label: string; selected: boolean; onClick: () => void; accent?: string }) {
-  return <button type="button" onClick={onClick} style={{ padding: "6px 14px", borderRadius: 100, fontSize: 13, fontFamily: "inherit", cursor: "pointer", transition: "all 0.2s ease", border: `1px solid ${selected ? accent : C.border}`, background: selected ? `${accent}15` : C.white, color: selected ? accent : C.muted, fontWeight: selected ? 700 : 500 }}>{label}</button>;
+function Chip({ label, selected, onClick, accent = C.green }: { label: string; selected: boolean; onClick: () => void; accent?: string }) {
+  return <button type="button" onClick={onClick} style={{ padding: "6px 13px", borderRadius: 100, fontSize: 12, fontFamily: "inherit", cursor: "pointer", transition: "all 0.12s", border: `1px solid ${selected ? accent : C.border}`, background: selected ? C.greenLight : C.white, color: selected ? accent : C.muted, fontWeight: selected ? 700 : 500 }}>{label}</button>;
 }
 function FL({ children }: { children: React.ReactNode }) {
-  return <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.muted, textTransform: "uppercase" as const, letterSpacing: "0.05em", marginBottom: 8 }}>{children}</label>;
+  return <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 8 }}>{children}</label>;
 }
-const inp: React.CSSProperties = { width: "100%", padding: "12px 16px", background: "#fff", border: `1px solid ${C.border}`, borderRadius: 12, color: C.text, fontSize: 14, fontFamily: "inherit", outline: "none", boxSizing: "border-box", transition: "border-color 0.2s ease, box-shadow 0.2s ease" };
+const inp: React.CSSProperties = { width: "100%", padding: "11px 14px", background: "#fff", border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 14, fontFamily: "inherit", outline: "none", boxSizing: "border-box", transition: "border-color 0.2s" };
 
 // ── Star rating selector ───────────────────────────────────────────────────────
 function StarSelector({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <div style={{ display: "flex", gap: 8 }}>
-      {STAR_RATINGS.map(r => {
-        const isSel = value === r;
-        return (
-          <button key={r} type="button" onClick={() => onChange(r)}
-            style={{ padding: "8px 16px", borderRadius: 10, fontSize: 13, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, transition: "all 0.2s",
-              border: `1px solid ${isSel ? C.orange : C.border}`, background: isSel ? C.orangeLight : C.white, color: isSel ? C.orange : C.muted, fontWeight: isSel ? 700 : 500 }}>
-            <Star size={16} fill={isSel ? C.orange : "none"} strokeWidth={isSel ? 0 : 2} /> {r}
-          </button>
-        );
-      })}
+    <div style={{ display: "flex", gap: 6 }}>
+      {STAR_RATINGS.map(r => (
+        <button key={r} type="button" onClick={() => onChange(r)}
+          style={{ padding: "5px 12px", borderRadius: 8, fontSize: 13, fontFamily: "inherit", cursor: "pointer",
+            border: `1px solid ${value === r ? C.gold : C.border}`,
+            background: value === r ? C.goldLight : C.white,
+            color: value === r ? C.orange : C.muted, fontWeight: value === r ? 700 : 500 }}>
+          {"⭐".repeat(parseInt(r))} {r}★
+        </button>
+      ))}
     </div>
   );
 }
@@ -462,53 +458,52 @@ function TravelFieldsPanel({ travel, onChange }: {
   const set = (k: keyof TravelFields, v: string) => onChange({ ...travel, [k]: v });
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       {/* Banner */}
-      <div style={{ background: C.blueLight, border: `1px solid ${C.blueBorder}`, borderRadius: 14, padding: "14px 18px", display: "flex", gap: 12, alignItems: "center" }}>
-        <Info size={24} color={C.blue} style={{ flexShrink: 0 }} />
-        <p style={{ fontSize: 13, fontWeight: 600, color: C.blue, margin: 0, lineHeight: 1.5 }}>
-          Lengkapi detail paket di bawah. Bot akan menyampaikan informasi ini kepada calon jamaah secara otomatis saat mereka bertanya.
+      <div style={{ background: C.indigoLight, border: `1px solid ${C.indigoBorder}`, borderRadius: 12, padding: "12px 16px" }}>
+        <p style={{ fontSize: 12, fontWeight: 700, color: C.indigo, margin: 0 }}>
+          🕌 Lengkapi detail paket — bot akan menyampaikan informasi ini kepada calon jamaah secara otomatis.
         </p>
       </div>
 
       {/* Dates & duration */}
       <div>
-        <FL><div style={{ display: "flex", gap: 6, alignItems: "center" }}><Calendar size={16} /> Tanggal Keberangkatan & Kepulangan</div></FL>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <FL>📅 Tanggal Keberangkatan & Kepulangan</FL>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <div>
-            <p style={{ fontSize: 12, color: C.muted, marginBottom: 6, fontWeight: 600 }}>Berangkat</p>
+            <p style={{ fontSize: 11, color: C.muted, marginBottom: 4 }}>Berangkat</p>
             <input type="date" style={{ ...inp }} value={travel.departureDate} onChange={e => set("departureDate", e.target.value)} />
           </div>
           <div>
-            <p style={{ fontSize: 12, color: C.muted, marginBottom: 6, fontWeight: 600 }}>Pulang</p>
+            <p style={{ fontSize: 11, color: C.muted, marginBottom: 4 }}>Pulang</p>
             <input type="date" style={{ ...inp }} value={travel.returnDate} onChange={e => set("returnDate", e.target.value)} />
           </div>
         </div>
-        <div style={{ marginTop: 12 }}>
-          <p style={{ fontSize: 12, color: C.muted, marginBottom: 6, fontWeight: 600 }}>Durasi (hari)</p>
-          <input type="number" min="1" style={{ ...inp, width: 140 }} placeholder="Contoh: 9" value={travel.durationDays} onChange={e => set("durationDays", e.target.value)} />
+        <div style={{ marginTop: 10 }}>
+          <p style={{ fontSize: 11, color: C.muted, marginBottom: 4 }}>Durasi (hari)</p>
+          <input type="number" min="1" style={{ ...inp, width: 120 }} placeholder="9" value={travel.durationDays} onChange={e => set("durationDays", e.target.value)} />
         </div>
       </div>
 
       {/* Cities */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         <div>
-          <FL><div style={{ display: "flex", gap: 6, alignItems: "center" }}><Plane size={16} /> Kota Keberangkatan</div></FL>
-          <input style={{ ...inp }} placeholder="Jakarta, Surabaya…" value={travel.departureCity} onChange={e => set("departureCity", e.target.value)} />
+          <FL>✈️ Kota Keberangkatan</FL>
+          <input style={{ ...inp }} placeholder="Jakarta, Surabaya, Medan…" value={travel.departureCity} onChange={e => set("departureCity", e.target.value)} />
         </div>
         <div>
-          <FL><div style={{ display: "flex", gap: 6, alignItems: "center" }}><Globe size={16} /> Destinasi</div></FL>
+          <FL>🌍 Destinasi</FL>
           <input style={{ ...inp }} placeholder="Arab Saudi" value={travel.destination} onChange={e => set("destination", e.target.value)} />
         </div>
       </div>
 
       {/* Airline */}
       <div>
-        <FL><div style={{ display: "flex", gap: 6, alignItems: "center" }}><Plane size={16} /> Maskapai Penerbangan</div></FL>
+        <FL>✈️ Maskapai</FL>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {AIRLINES.map(a => (
             <button key={a} type="button" onClick={() => set("airline", a)}
-              style={{ padding: "8px 14px", borderRadius: 10, fontSize: 13, fontFamily: "inherit", cursor: "pointer", transition: "all 0.2s",
+              style={{ padding: "6px 12px", borderRadius: 8, fontSize: 12, fontFamily: "inherit", cursor: "pointer",
                 border: `1px solid ${travel.airline === a ? C.teal : C.border}`,
                 background: travel.airline === a ? C.tealLight : C.white,
                 color: travel.airline === a ? C.teal : C.muted, fontWeight: travel.airline === a ? 700 : 500 }}>
@@ -517,44 +512,44 @@ function TravelFieldsPanel({ travel, onChange }: {
           ))}
         </div>
         {travel.airline === "Lainnya" && (
-          <input style={{ ...inp, marginTop: 12 }} placeholder="Masukkan nama maskapai…" value={travel.airline === "Lainnya" ? "" : travel.airline} onChange={e => set("airline", e.target.value)} />
+          <input style={{ ...inp, marginTop: 8 }} placeholder="Nama maskapai…" value={travel.airline === "Lainnya" ? "" : travel.airline} onChange={e => set("airline", e.target.value)} />
         )}
       </div>
 
       {/* Hotels */}
       <div>
-        <FL><div style={{ display: "flex", gap: 6, alignItems: "center" }}><Building size={16} /> Hotel Makkah</div></FL>
-        <input style={{ ...inp, marginBottom: 10 }} placeholder="Contoh: Hotel Hilton Makkah Convention…" value={travel.hotelMakkah} onChange={e => set("hotelMakkah", e.target.value)} />
+        <FL>🏨 Hotel Makkah</FL>
+        <input style={{ ...inp, marginBottom: 8 }} placeholder="Contoh: Hotel Hilton Makkah Convention…" value={travel.hotelMakkah} onChange={e => set("hotelMakkah", e.target.value)} />
         <StarSelector value={travel.hotelMakkahRating} onChange={v => set("hotelMakkahRating", v)} />
       </div>
 
       <div>
-        <FL><div style={{ display: "flex", gap: 6, alignItems: "center" }}><Building size={16} /> Hotel Madinah</div></FL>
-        <input style={{ ...inp, marginBottom: 10 }} placeholder="Contoh: Hotel Dar Al Iman Intercontinental…" value={travel.hotelMadinah} onChange={e => set("hotelMadinah", e.target.value)} />
+        <FL>🏨 Hotel Madinah</FL>
+        <input style={{ ...inp, marginBottom: 8 }} placeholder="Contoh: Hotel Dar Al Iman Intercontinental…" value={travel.hotelMadinah} onChange={e => set("hotelMadinah", e.target.value)} />
         <StarSelector value={travel.hotelMadinahRating} onChange={v => set("hotelMadinahRating", v)} />
       </div>
 
       {/* Quota */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         <div>
-          <FL><div style={{ display: "flex", gap: 6, alignItems: "center" }}><Users size={16} /> Total Kuota (pax)</div></FL>
-          <input type="number" min="1" style={{ ...inp }} placeholder="Contoh: 40" value={travel.quotaTotal} onChange={e => set("quotaTotal", e.target.value)} />
+          <FL>👥 Total Kuota (seat)</FL>
+          <input type="number" min="1" style={{ ...inp }} placeholder="40" value={travel.quotaTotal} onChange={e => set("quotaTotal", e.target.value)} />
         </div>
         <div>
-          <FL><div style={{ display: "flex", gap: 6, alignItems: "center" }}><CheckCircle size={16} /> Kuota Tersisa</div></FL>
+          <FL>✅ Kuota Tersisa</FL>
           <input type="number" min="0" style={{ ...inp }} placeholder="Sama dengan total jika baru" value={travel.quotaRemaining} onChange={e => set("quotaRemaining", e.target.value)} />
         </div>
       </div>
 
       {/* DP minimum */}
       <div>
-        <FL><div style={{ display: "flex", gap: 6, alignItems: "center" }}><Banknote size={16} /> Uang Muka / DP Minimum</div></FL>
+        <FL>💰 DP Minimum (Rp)</FL>
         <div style={{ position: "relative" }}>
-          <input type="number" min="0" style={{ ...inp, paddingRight: 60 }} placeholder="Contoh: 5000000" value={travel.dpMinimum} onChange={e => set("dpMinimum", e.target.value)} />
-          <span style={{ position: "absolute", right: 16, top: "50%", transform: "translateY(-50%)", fontSize: 13, fontWeight: 700, color: C.muted }}>IDR</span>
+          <input type="number" min="0" style={{ ...inp, paddingRight: 60 }} placeholder="5000000" value={travel.dpMinimum} onChange={e => set("dpMinimum", e.target.value)} />
+          <span style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", fontSize: 12, fontWeight: 700, color: C.muted }}>IDR</span>
         </div>
         {travel.dpMinimum && !isNaN(parseFloat(travel.dpMinimum)) && (
-          <p style={{ fontSize: 13, color: C.teal, marginTop: 6, fontWeight: 600 }}>
+          <p style={{ fontSize: 12, color: C.teal, marginTop: 5, fontWeight: 600 }}>
             ✓ DP minimum: Rp {parseFloat(travel.dpMinimum).toLocaleString("id-ID")}
           </p>
         )}
@@ -568,52 +563,51 @@ function VariantRow({ variant, index, onChange, onDelete, onUpload }: { variant:
   const fileRef = useRef<HTMLInputElement>(null);
   const [showColorPicker, setShowColorPicker] = useState(false);
   return (
-    <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 16, padding: 16, position: "relative", animation: "fadeIn 0.2s ease" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-        <span style={{ fontSize: 13, fontWeight: 800, color: C.muted }}>Varian {index + 1}</span>
-        <button type="button" onClick={() => onDelete(variant._key)} style={{ background: C.redLight, border: `1px solid ${C.redBorder}`, borderRadius: 8, color: C.red, cursor: "pointer", padding: "6px 12px", fontSize: 12, fontFamily: "inherit", fontWeight: 700, display: "flex", gap: 6, alignItems: "center" }}><X size={14} /> Hapus</button>
+    <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 14, padding: 14, position: "relative", animation: "fadeIn 0.2s ease" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: C.muted }}>Varian {index + 1}</span>
+        <button type="button" onClick={() => onDelete(variant._key)} style={{ background: C.redLight, border: `1px solid ${C.redBorder}`, borderRadius: 8, color: C.red, cursor: "pointer", padding: "3px 10px", fontSize: 12, fontFamily: "inherit", fontWeight: 700 }}>✕ Hapus</button>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(variant._key, f); if (fileRef.current) fileRef.current.value = ""; }} />
           {variant.image_url ? (
-            <div style={{ position: "relative", borderRadius: 12, overflow: "hidden", height: 100, background: C.border }}>
+            <div style={{ position: "relative", borderRadius: 10, overflow: "hidden", height: 80, background: C.border }}>
               <img src={variant.image_url} alt={variant.name || "varian"} style={{ width: "100%", height: "100%", objectFit: "cover", opacity: variant.uploading ? 0.5 : 1 }} />
-              {variant.uploading && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.7)" }}><Loader2 size={24} color={C.teal} className="animate-spin" /></div>}
-              <button type="button" onClick={() => onChange(variant._key, "image_url", "")} style={{ position: "absolute", top: 6, right: 6, background: C.white, border: `1px solid ${C.border}`, borderRadius: "50%", width: 26, height: 26, cursor: "pointer", color: C.muted, display: "flex", alignItems: "center", justifyContent: "center" }}><X size={14} /></button>
+              {variant.uploading && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.7)" }}><span style={{ width: 18, height: 18, border: `2px solid ${C.border}`, borderTopColor: C.green, borderRadius: "50%", animation: "spin 0.8s linear infinite", display: "inline-block" }} /></div>}
+              <button type="button" onClick={() => onChange(variant._key, "image_url", "")} style={{ position: "absolute", top: 4, right: 4, background: C.white, border: `1px solid ${C.border}`, borderRadius: "50%", width: 22, height: 22, cursor: "pointer", color: C.muted, fontSize: 11, display: "flex", alignItems: "center", justifyContent: "center" }}>✕</button>
             </div>
           ) : (
-            <button type="button" onClick={() => fileRef.current?.click()} style={{ height: 100, background: C.white, border: `2px dashed ${C.border}`, borderRadius: 12, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, fontFamily: "inherit", transition: "all 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.borderColor = C.teal} onMouseLeave={(e) => e.currentTarget.style.borderColor = C.border}>
-              <Camera size={24} color={C.muted} />
-              <span style={{ fontSize: 12, color: C.muted, fontWeight: 600 }}>Tambah Foto</span>
+            <button type="button" onClick={() => fileRef.current?.click()} style={{ height: 80, background: C.goldLight, border: `2px dashed ${C.goldBorder}`, borderRadius: 10, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, fontFamily: "inherit" }}>
+              <span style={{ fontSize: 20 }}>📸</span><span style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>Foto</span>
             </button>
           )}
           <div style={{ position: "relative" }}>
-            <button type="button" onClick={() => setShowColorPicker(!showColorPicker)} style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.white, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, fontFamily: "inherit", fontSize: 13, transition: "border-color 0.2s" }}>
-              <span style={{ width: 18, height: 18, borderRadius: 6, background: variant.color_hex || "#E2E8F0", border: `1px solid ${C.border}`, flexShrink: 0 }} />
-              <span style={{ color: variant.color_hex ? C.text : C.muted }}>{variant.color_hex || "Warna (opsional)"}</span>
+            <button type="button" onClick={() => setShowColorPicker(!showColorPicker)} style={{ width: "100%", padding: "7px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.white, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, fontFamily: "inherit", fontSize: 12 }}>
+              <span style={{ width: 16, height: 16, borderRadius: 4, background: variant.color_hex || "#E5E7EB", border: `1px solid ${C.border}`, flexShrink: 0 }} />
+              <span style={{ color: variant.color_hex ? C.text : C.muted, fontSize: 11 }}>{variant.color_hex || "Warna (opsional)"}</span>
             </button>
             {showColorPicker && (
-              <div style={{ position: "absolute", top: "110%", left: 0, zIndex: 50, background: C.white, border: `1px solid ${C.border}`, borderRadius: 16, padding: 16, boxShadow: "0 12px 32px rgba(0,0,0,0.12)", width: 220 }}>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(6,1fr)", gap: 8, marginBottom: 14 }}>
-                  {PRESET_COLORS.map((col) => <button key={col} type="button" onClick={() => { onChange(variant._key, "color_hex", col); setShowColorPicker(false); }} style={{ width: 24, height: 24, borderRadius: 6, background: col, border: variant.color_hex === col ? "2px solid #0F172A" : `1px solid ${C.border}`, cursor: "pointer" }} />)}
+              <div style={{ position: "absolute", top: "110%", left: 0, zIndex: 50, background: C.white, border: `1px solid ${C.border}`, borderRadius: 12, padding: 12, boxShadow: "0 8px 24px rgba(0,0,0,0.12)", width: 200 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(6,1fr)", gap: 6, marginBottom: 10 }}>
+                  {PRESET_COLORS.map((col) => <button key={col} type="button" onClick={() => { onChange(variant._key, "color_hex", col); setShowColorPicker(false); }} style={{ width: 24, height: 24, borderRadius: 6, background: col, border: variant.color_hex === col ? "2px solid #1B4332" : `1px solid ${C.border}`, cursor: "pointer" }} />)}
                 </div>
-                <input type="text" value={variant.color_hex} onChange={(e) => onChange(variant._key, "color_hex", e.target.value)} placeholder="#000000" style={{ ...inp, padding: "8px 12px", fontSize: 13 }} />
-                {variant.color_hex && <button type="button" onClick={() => { onChange(variant._key, "color_hex", ""); setShowColorPicker(false); }} style={{ marginTop: 10, width: "100%", padding: "8px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.white, color: C.muted, cursor: "pointer", fontSize: 12, fontFamily: "inherit", fontWeight: 600 }}>Hapus warna</button>}
+                <input type="text" value={variant.color_hex} onChange={(e) => onChange(variant._key, "color_hex", e.target.value)} placeholder="#000000" style={{ ...inp, padding: "6px 10px", fontSize: 12 }} />
+                {variant.color_hex && <button type="button" onClick={() => { onChange(variant._key, "color_hex", ""); setShowColorPicker(false); }} style={{ marginTop: 6, width: "100%", padding: "5px", borderRadius: 6, border: `1px solid ${C.border}`, background: C.white, color: C.muted, cursor: "pointer", fontSize: 11, fontFamily: "inherit" }}>Hapus warna</button>}
               </div>
             )}
           </div>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div>
-            <p style={{ fontSize: 12, color: C.muted, fontWeight: 700, marginBottom: 6 }}>Nama Varian <span style={{ color: C.orange }}>*</span></p>
-            <input className="inp" value={variant.name} onChange={(e) => onChange(variant._key, "name", e.target.value)} placeholder="Contoh: Merah, L…" style={{ ...inp, borderColor: variant.name ? C.tealBorder : C.border }} />
+            <p style={{ fontSize: 11, color: C.muted, fontWeight: 600, marginBottom: 4 }}>Nama *</p>
+            <input className="inp" value={variant.name} onChange={(e) => onChange(variant._key, "name", e.target.value)} placeholder="Contoh: Merah, Motif bunga…" style={{ ...inp, fontSize: 13, padding: "9px 12px", borderColor: variant.name ? C.greenBorder : C.border }} />
           </div>
           <div>
-            <p style={{ fontSize: 12, color: C.muted, fontWeight: 700, marginBottom: 6 }}>Stok <span style={{ color: C.orange }}>*</span></p>
-            <input type="number" min="0" className="inp" value={variant.stock} onChange={(e) => onChange(variant._key, "stock", e.target.value)} placeholder="0" style={{ ...inp, textAlign: "center", fontWeight: 700 }} />
+            <p style={{ fontSize: 11, color: C.muted, fontWeight: 600, marginBottom: 4 }}>Stok *</p>
+            <input type="number" min="0" className="inp" value={variant.stock} onChange={(e) => onChange(variant._key, "stock", e.target.value)} placeholder="0" style={{ ...inp, fontSize: 13, padding: "9px 12px", textAlign: "center", fontWeight: 700 }} />
           </div>
-          {variant.stock && parseInt(variant.stock) > 0 && <div style={{ background: C.emeraldLight, borderRadius: 10, padding: "8px 12px", textAlign: "center" }}><span style={{ fontSize: 12, color: C.emerald, fontWeight: 700 }}>{parseInt(variant.stock)} unit tersedia</span></div>}
+          {variant.stock && parseInt(variant.stock) > 0 && <div style={{ background: C.greenLight, borderRadius: 8, padding: "6px 10px", textAlign: "center" }}><span style={{ fontSize: 12, color: C.green, fontWeight: 700 }}>{parseInt(variant.stock)} stok tersedia</span></div>}
         </div>
       </div>
     </div>
@@ -632,31 +626,28 @@ function TravelProductCard({ p }: { p: Product }) {
       {/* Quota bar */}
       {quotaTotal > 0 && (
         <div>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-            <span style={{ fontSize: 12, color: C.muted, fontWeight: 600 }}>Kuota terisi</span>
-            <span style={{ fontSize: 12, fontWeight: 700, color: quota <= 5 ? C.red : C.emerald }}>
-              {quota} seat sisa
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
+            <span style={{ fontSize: 11, color: C.muted }}>Kuota terisi</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: quota <= 5 ? C.red : C.green }}>
+              {quota} seat tersisa
             </span>
           </div>
-          <div style={{ height: 6, background: C.border, borderRadius: 100, overflow: "hidden" }}>
-            <div style={{ width: `${pct}%`, height: "100%", background: pct >= 80 ? C.red : pct >= 50 ? C.orange : C.teal, borderRadius: 100 }} />
+          <div style={{ height: 5, background: C.border, borderRadius: 100, overflow: "hidden" }}>
+            <div style={{ width: `${pct}%`, height: "100%", background: pct >= 80 ? "#EF4444" : pct >= 50 ? "#F59E0B" : C.teal, borderRadius: 100 }} />
           </div>
         </div>
       )}
       {pp.departure_date && (
-        <div style={{ display: "flex", gap: 6, alignItems: "center", color: C.muted }}>
-          <CalendarDays size={14} />
-          <span style={{ fontSize: 13, fontWeight: 500 }}>
-            {new Date(pp.departure_date).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })}
-            {pp.return_date && ` - ${new Date(pp.return_date).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })}`}
-          </span>
-        </div>
+        <p style={{ fontSize: 12, color: C.muted }}>
+          ✈️ {new Date(pp.departure_date).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })}
+          {pp.return_date && ` → ${new Date(pp.return_date).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })}`}
+        </p>
       )}
-      {pp.departure_city && (
-        <div style={{ display: "flex", gap: 6, alignItems: "center", color: C.muted }}>
-          <Plane size={14} />
-          <span style={{ fontSize: 13, fontWeight: 500 }}>{pp.departure_city}</span>
-        </div>
+      {pp.departure_city && <p style={{ fontSize: 12, color: C.muted }}>🛫 {pp.departure_city}</p>}
+      {pp.dp_minimum && (
+        <p style={{ fontSize: 12, color: C.teal, fontWeight: 700 }}>
+          💰 DP min: Rp {Number(pp.dp_minimum).toLocaleString("id-ID")}
+        </p>
       )}
     </div>
   );
@@ -708,7 +699,7 @@ export default function ProductsPage() {
     try {
       const res = await uploadApi.uploadImage(file);
       setForm((p) => ({ ...p, image_url: res.data.url, imageUploading: false }));
-      toast.success("Foto berhasil ditambahkan!");
+      toast.success("📷 Foto berhasil ditambahkan!");
     } catch { setForm((p) => ({ ...p, image_url: "", imageUploading: false })); toast.error("Gagal mengunggah foto."); }
     finally { URL.revokeObjectURL(previewUrl); if (fileInputRef.current) fileInputRef.current.value = ""; }
   };
@@ -734,7 +725,7 @@ export default function ProductsPage() {
     try {
       const res = await uploadApi.uploadImage(file);
       setForm((p) => ({ ...p, variants: p.variants.map((v) => v._key === key ? { ...v, image_url: res.data.url, uploading: false } : v) }));
-      toast.success("Foto varian berhasil ditambahkan!");
+      toast.success("📷 Foto varian berhasil ditambahkan!");
     } catch {
       setForm((p) => ({ ...p, variants: p.variants.map((v) => v._key === key ? { ...v, image_url: "", uploading: false } : v) }));
       toast.error("Gagal mengunggah foto.");
@@ -771,7 +762,7 @@ export default function ProductsPage() {
     try {
       const payload = buildPayload(form, config, selectedCat);
       editing ? await productsApi.update(editing.id, payload) : await productsApi.create(payload);
-      toast.success(editing ? `${config.itemLabel} berhasil diperbarui!` : `${config.itemLabel} berhasil ditambahkan!`);
+      toast.success(editing ? `✅ ${config.itemLabel} berhasil diperbarui!` : `✅ ${config.itemLabel} berhasil ditambahkan!`);
       setShowModal(false); load();
     } catch { toast.error("Terjadi kesalahan. Coba lagi."); }
     finally { setSaving(false); }
@@ -787,20 +778,20 @@ export default function ProductsPage() {
     if (isTravel) {
       const pp = p as any;
       const remaining = pp.quota_remaining ?? pp.quota_total ?? p.stock;
-      if (remaining === 0) return <span style={{ color: C.red, fontWeight: 700, fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}><AlertCircle size={14} /> Penuh</span>;
-      if (remaining <= 5) return <span style={{ color: C.orange, fontWeight: 700, fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}><AlertCircle size={14} /> {remaining} seat</span>;
-      return <span style={{ color: C.emerald, fontWeight: 700, fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}><CheckCircle size={14} /> {remaining} seat</span>;
+      if (remaining === 0) return <span style={{ color: C.red, fontWeight: 700, fontSize: 13 }}>🔴 Kuota Penuh</span>;
+      if (remaining <= 5) return <span style={{ color: C.orange, fontWeight: 700, fontSize: 13 }}>⚠️ {remaining} seat</span>;
+      return <span style={{ color: C.teal, fontWeight: 700, fontSize: 13 }}>✅ {remaining} seat</span>;
     }
-    if (config.hasDuration || !config.hasStock) return <span style={{ color: C.emerald, fontWeight: 700, fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}><CheckCircle size={14} /> Tersedia</span>;
+    if (config.hasDuration || !config.hasStock) return <span style={{ color: C.green, fontWeight: 600, fontSize: 13 }}>✓ Tersedia</span>;
     const hasVariants = p.variants && p.variants.length > 0;
     if (hasVariants) {
       const active = p.variants.filter((v) => v.is_active);
       const inStock = active.filter((v) => v.stock > 0);
-      if (inStock.length === 0) return <span style={{ color: C.red, fontWeight: 700, fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}><AlertCircle size={14} /> Habis</span>;
-      return <span style={{ color: C.emerald, fontWeight: 700, fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}><CheckCircle size={14} /> {inStock.length}/{active.length} varian</span>;
+      if (inStock.length === 0) return <span style={{ color: C.red, fontWeight: 700, fontSize: 13 }}>⚠️ Habis</span>;
+      return <span style={{ color: C.green, fontWeight: 700, fontSize: 13 }}>{inStock.length}/{active.length} varian</span>;
     }
-    if (p.stock === 0) return <span style={{ color: C.red, fontWeight: 700, fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}><AlertCircle size={14} /> Stok habis</span>;
-    return <span style={{ color: p.stock <= 3 ? C.orange : C.emerald, fontWeight: 800, fontSize: 14 }}>{p.stock} <span style={{ fontWeight: 600, color: C.muted, fontSize: 12 }}>{p.unit}</span></span>;
+    if (p.stock === 0) return <span style={{ color: C.red, fontWeight: 700, fontSize: 13 }}>⚠️ Stok habis</span>;
+    return <span style={{ color: p.stock <= 3 ? "#D97706" : C.green, fontWeight: 700, fontSize: 14 }}>{p.stock} <span style={{ fontWeight: 500, color: C.muted, fontSize: 12 }}>{p.unit}</span></span>;
   };
 
   if (!bizType) return null;
@@ -808,108 +799,91 @@ export default function ProductsPage() {
   return (
     <div style={{ maxWidth: 1280, margin: "0 auto", padding: "24px 20px" }}>
       <style>{`
-        .prod-row { transition: background 0.2s ease; }
-        .prod-row:hover { background: #F8FAFC !important; }
-        .inp:focus { border-color: ${C.teal} !important; box-shadow: 0 0 0 4px ${C.tealLight} !important; }
+        .prod-row { transition: background 0.15s; }
+        .prod-row:hover { background: ${isTravel ? C.tealLight : C.goldLight} !important; }
+        .inp:focus { border-color: ${isTravel ? C.tealBorder : C.greenBorder} !important; }
         @keyframes spin   { to { transform: rotate(360deg); } }
-        @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
-        @keyframes modalFadeIn { from { opacity:0; transform:translate(-50%, -45%); } to { opacity:1; transform:translate(-50%, -50%); } }
+        @keyframes fadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
       `}</style>
 
       {/* Header */}
-      <div style={{ marginBottom: 32 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 16 }}>
+      <div style={{ marginBottom: 28 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
           <div>
-            <h1 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 28, fontWeight: 800, color: C.text, margin: "0 0 6px", display: "flex", alignItems: "center", gap: 12, letterSpacing: "-0.02em" }}>
-              {config.pageIcon} {config.pageTitle}
-            </h1>
-            <p style={{ color: C.muted, fontSize: 15, margin: 0 }}>
-              {loading ? "Memuat data katalog..." : products.length === 0 ? `Belum ada ${config.itemLabel} yang terdaftar.` : `${products.length} ${config.itemLabel} aktif dalam katalog Anda.`}
+            <h1 style={{ fontSize: 28, fontWeight: 900, color: C.text, marginBottom: 4 }}>{config.pageIcon} {config.pageTitle}</h1>
+            <p style={{ color: C.muted, fontSize: 14 }}>
+              {loading ? "Memuat…" : products.length === 0 ? `Belum ada ${config.itemLabel}` : `${products.length} ${config.itemLabel} dalam katalog Anda`}
             </p>
           </div>
-          <button onClick={openCreate} style={{ background: C.text, color: C.white, border: "none", borderRadius: 100, padding: "12px 24px", fontSize: 14, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, boxShadow: "0 8px 16px rgba(15,23,42,0.15)", transition: "transform 0.2s" }} onMouseEnter={e => e.currentTarget.style.transform = "translateY(-2px)"} onMouseLeave={e => e.currentTarget.style.transform = "none"}>
-            <Plus size={18} strokeWidth={2.5} /> {config.addLabel}
+          <button onClick={openCreate} style={{ background: isTravel ? C.teal : C.green, color: C.white, border: "none", borderRadius: 12, padding: "12px 22px", fontSize: 15, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, boxShadow: `0 4px 14px ${isTravel ? "rgba(15,118,110,0.25)" : "rgba(27,67,50,0.25)"}` }}>
+            + {config.addLabel}
           </button>
         </div>
 
         {/* Travel info banner */}
         {isTravel && (
-          <div style={{ marginTop: 24, background: C.blueLight, border: `1px solid ${C.blueBorder}`, borderRadius: 16, padding: "16px 20px", display: "flex", gap: 14, alignItems: "flex-start", boxShadow: "0 4px 12px rgba(59, 130, 246, 0.05)" }}>
-            <Info size={24} color={C.blue} style={{ flexShrink: 0, marginTop: 2 }} />
-            <div>
-              <p style={{ fontSize: 14, color: C.blue, fontWeight: 800, margin: "0 0 4px", letterSpacing: "-0.01em" }}>
-                Katalog Paket Haji & Umrah
-              </p>
-              <p style={{ fontSize: 13, color: "#1E3A8A", margin: 0, lineHeight: 1.6 }}>
-                Setiap paket yang Anda tambahkan akan otomatis direkomendasikan oleh bot kepada calon jamaah beserta detail akomodasi, maskapai, dan prosedur pembayarannya.
-              </p>
-            </div>
+          <div style={{ marginTop: 16, background: C.indigoLight, border: `1px solid ${C.indigoBorder}`, borderRadius: 14, padding: "14px 18px" }}>
+            <p style={{ fontSize: 13, color: C.indigo, fontWeight: 700, margin: "0 0 4px" }}>
+              🕌 Katalog Paket Haji & Umrah
+            </p>
+            <p style={{ fontSize: 12, color: "#4338CA", margin: 0, lineHeight: 1.6 }}>
+              Setiap paket yang Anda tambahkan akan otomatis ditampilkan oleh bot kepada calon jamaah beserta detail hotel, maskapai, kuota, dan ketentuan DP.
+            </p>
           </div>
         )}
       </div>
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: "120px 0", color: C.muted, display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
-          <Loader2 size={40} className="animate-spin" color={C.teal} />
-          <span style={{ fontSize: 15, fontWeight: 600 }}>Memuat katalog...</span>
-        </div>
+        <div style={{ textAlign: "center", padding: "100px 0", color: C.muted }}><div style={{ fontSize: 32, marginBottom: 12 }}>⏳</div>Memuat…</div>
       ) : products.length === 0 ? (
-        <div style={{ background: C.white, borderRadius: 24, border: `1px solid ${C.border}`, padding: "100px 40px", textAlign: "center", boxShadow: "0 4px 20px rgba(0,0,0,0.02)" }}>
-          <div style={{ display: "flex", justifyContent: "center", marginBottom: 24, opacity: 0.8 }}>{config.pageIcon}</div>
-          <h2 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 22, fontWeight: 800, color: C.text, margin: "0 0 10px", letterSpacing: "-0.02em" }}>{config.emptyTitle}</h2>
-          <p style={{ color: C.muted, maxWidth: 420, margin: "0 auto 32px", lineHeight: 1.6, fontSize: 15 }}>{config.emptyDesc}</p>
-          <button onClick={openCreate} style={{ background: C.text, color: C.white, border: "none", borderRadius: 100, padding: "14px 32px", fontSize: 15, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 10, boxShadow: "0 8px 16px rgba(15,23,42,0.15)" }}>
-            <Plus size={20} strokeWidth={2.5} /> {config.addLabel}
-          </button>
+        <div style={{ background: C.white, borderRadius: 20, border: `1px solid ${C.border}`, padding: "80px 40px", textAlign: "center" }}>
+          <div style={{ fontSize: 64, marginBottom: 16 }}>{config.pageIcon}</div>
+          <h2 style={{ fontSize: 20, fontWeight: 800, color: C.text, marginBottom: 8 }}>{config.emptyTitle}</h2>
+          <p style={{ color: C.muted, maxWidth: 380, margin: "0 auto 24px", lineHeight: 1.6 }}>{config.emptyDesc}</p>
+          <button onClick={openCreate} style={{ background: isTravel ? C.teal : C.green, color: C.white, border: "none", borderRadius: 12, padding: "12px 28px", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>+ {config.addLabel}</button>
         </div>
       ) : (
-        <div style={{ background: C.white, borderRadius: 24, border: `1px solid ${C.border}`, overflow: "hidden", boxShadow: "0 4px 24px rgba(0,0,0,0.03)" }}>
+        <div style={{ background: C.white, borderRadius: 20, border: `1px solid ${C.border}`, overflow: "hidden" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr style={{ background: C.bg, borderBottom: `1px solid ${C.border}` }}>
                 {["Foto", "Nama", "Harga", isTravel ? "Detail Keberangkatan" : "Ketersediaan", "Status", "Aksi"].map((h) => (
-                  <th key={h} style={{ padding: "16px 20px", textAlign: "left", fontSize: 12, color: C.muted, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em" }}>{h}</th>
+                  <th key={h} style={{ padding: "14px 16px", textAlign: "left", fontSize: 11, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5 }}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {products.map((p) => (
                 <tr key={p.id} className="prod-row" style={{ borderBottom: `1px solid ${C.border}` }}>
-                  <td style={{ padding: "16px 20px", width: 80 }}>
+                  <td style={{ padding: "14px 16px", width: 64 }}>
                     {p.image_url
-                      ? <img src={p.image_url} alt={p.name} style={{ width: 64, height: 64, borderRadius: 12, objectFit: "cover", border: `1px solid ${C.border}`, display: "block", boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
-                      : <div style={{ width: 64, height: 64, borderRadius: 12, background: C.bg, border: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center", color: C.muted }}>
-                          <ImageIcon size={24} strokeWidth={1.5} />
-                        </div>
+                      ? <img src={p.image_url} alt={p.name} style={{ width: 52, height: 52, borderRadius: 10, objectFit: "cover", border: `1px solid ${C.border}`, display: "block" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                      : <div style={{ width: 52, height: 52, borderRadius: 10, background: isTravel ? C.indigoLight : C.bg, border: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>{config.pageIcon}</div>
                     }
                   </td>
-                  <td style={{ padding: "16px 20px" }}>
-                    <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 800, color: C.text, fontSize: 15, margin: "0 0 4px" }}>{p.name}</p>
-                    {p.description && <p style={{ color: C.muted, fontSize: 13, maxWidth: 300, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", margin: 0 }}>{p.description}</p>}
+                  <td style={{ padding: "14px 16px" }}>
+                    <p style={{ fontWeight: 700, color: C.text, fontSize: 14, marginBottom: 2 }}>{p.name}</p>
+                    {p.description && <p style={{ color: C.muted, fontSize: 12, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.description}</p>}
                   </td>
-                  <td style={{ padding: "16px 20px", whiteSpace: "nowrap" }}>
-                    <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 800, color: C.text, fontSize: 16, margin: 0 }}>
+                  <td style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
+                    <p style={{ fontWeight: 900, color: C.gold, fontSize: 15 }}>
                       {Number(p.price) > 0
-                        ? <>Rp {Number(p.price).toLocaleString("id-ID")} <span style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>/pax</span></>
-                        : <span style={{ color: C.muted, fontWeight: 600, fontSize: 14 }}>Hubungi admin</span>}
+                        ? <>{Number(p.price).toLocaleString("id-ID")} <span style={{ fontSize: 11, fontWeight: 600, color: C.muted }}>IDR/pax</span></>
+                        : <span style={{ color: C.muted, fontWeight: 600, fontSize: 13 }}>Sesuai kesepakatan</span>}
                     </p>
                   </td>
-                  <td style={{ padding: "16px 20px", verticalAlign: "middle" }}>
+                  <td style={{ padding: "14px 16px" }}>
                     {isTravel ? <TravelProductCard p={p} /> : renderStock(p)}
                   </td>
-                  <td style={{ padding: "16px 20px" }}>
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 100, fontSize: 12, fontWeight: 700, background: p.is_active ? C.emeraldLight : C.bg, color: p.is_active ? C.emerald : C.muted, border: `1px solid ${p.is_active ? C.emeraldBorder : C.border}` }}>
-                      {p.is_active ? <><CheckCircle size={14} /> Aktif</> : <><AlertCircle size={14} /> Sembunyi</>}
-                    </div>
+                  <td style={{ padding: "14px 16px" }}>
+                    <span style={{ padding: "4px 12px", borderRadius: 100, fontSize: 12, fontWeight: 700, background: p.is_active ? (isTravel ? C.tealLight : C.greenLight) : C.bg, color: p.is_active ? (isTravel ? C.teal : C.green) : C.muted, border: `1px solid ${p.is_active ? (isTravel ? C.tealBorder : C.greenBorder) : C.border}` }}>
+                      {p.is_active ? "✓ Aktif" : "Tersembunyi"}
+                    </span>
                   </td>
-                  <td style={{ padding: "16px 20px" }}>
+                  <td style={{ padding: "14px 16px" }}>
                     <div style={{ display: "flex", gap: 8 }}>
-                      <button onClick={() => openEdit(p)} style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, cursor: "pointer", padding: "8px", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.2s", boxShadow: "0 2px 4px rgba(0,0,0,0.02)" }} onMouseEnter={e => { e.currentTarget.style.borderColor = C.blue; e.currentTarget.style.color = C.blue; }} onMouseLeave={e => { e.currentTarget.style.borderColor = C.border; e.currentTarget.style.color = C.text; }}>
-                        <Edit2 size={16} />
-                      </button>
-                      <button onClick={() => handleDelete(p.id, p.name)} style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, cursor: "pointer", padding: "8px", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.2s", boxShadow: "0 2px 4px rgba(0,0,0,0.02)" }} onMouseEnter={e => { e.currentTarget.style.borderColor = C.red; e.currentTarget.style.color = C.red; }} onMouseLeave={e => { e.currentTarget.style.borderColor = C.border; e.currentTarget.style.color = C.text; }}>
-                        <Trash2 size={16} />
-                      </button>
+                      <button onClick={() => openEdit(p)} style={{ background: C.blueLight, border: `1px solid ${C.blueBorder}`, borderRadius: 8, color: C.blue, cursor: "pointer", padding: "6px 12px", fontSize: 13, fontWeight: 700, fontFamily: "inherit" }}>✏️ Edit</button>
+                      <button onClick={() => handleDelete(p.id, p.name)} style={{ background: C.redLight, border: `1px solid ${C.redBorder}`, borderRadius: 8, color: C.red, cursor: "pointer", padding: "6px 10px", fontSize: 13, fontFamily: "inherit" }}>🗑️</button>
                     </div>
                   </td>
                 </tr>
@@ -922,67 +896,63 @@ export default function ProductsPage() {
       {/* ── Modal ── */}
       {showModal && (
         <>
-          <div onClick={() => setShowModal(false)} style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.6)", zIndex: 1000, backdropFilter: "blur(4px)", animation: "fadeIn 0.2s ease" }} />
-          <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", zIndex: 1001, background: C.white, borderRadius: 24, width: "min(640px, calc(100vw - 32px))", maxHeight: "calc(100vh - 48px)", display: "flex", flexDirection: "column", boxShadow: "0 24px 64px rgba(0,0,0,0.2)", overflow: "hidden", animation: "modalFadeIn 0.3s ease" }}>
+          <div onClick={() => setShowModal(false)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 1000, backdropFilter: "blur(2px)" }} />
+          <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", zIndex: 1001, background: C.white, borderRadius: 24, width: "min(600px, calc(100vw - 32px))", maxHeight: "calc(100vh - 48px)", display: "flex", flexDirection: "column", boxShadow: "0 24px 64px rgba(0,0,0,0.18)", overflow: "hidden", animation: "fadeIn 0.2s ease" }}>
 
             {/* Modal header */}
-            <div style={{ padding: "24px 32px", borderBottom: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", background: C.white, flexShrink: 0 }}>
+            <div style={{ padding: "20px 24px", borderBottom: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", background: isTravel ? C.tealLight : C.goldLight, flexShrink: 0 }}>
               <div>
-                <p style={{ fontSize: 12, color: C.muted, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em", margin: "0 0 4px" }}>{editing ? `Edit ${config.itemLabel}` : `${config.itemLabel} baru`}</p>
-                <h3 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 22, fontWeight: 800, color: C.text, margin: 0, letterSpacing: "-0.02em" }}>{editing ? form.name || config.itemLabel : config.addLabel}</h3>
+                <p style={{ fontSize: 11, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1 }}>{editing ? `Edit ${config.itemLabel}` : `${config.itemLabel} baru`}</p>
+                <h3 style={{ fontSize: 18, fontWeight: 900, color: isTravel ? C.teal : C.green, marginTop: 2 }}>{editing ? form.name || config.itemLabel : config.addLabel}</h3>
               </div>
-              <button onClick={() => setShowModal(false)} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: "50%", width: 40, height: 40, cursor: "pointer", color: C.muted, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "background 0.2s" }} onMouseEnter={e => e.currentTarget.style.background = C.border} onMouseLeave={e => e.currentTarget.style.background = C.bg}>
-                <X size={20} />
-              </button>
+              <button onClick={() => setShowModal(false)} style={{ background: C.border, border: "none", borderRadius: "50%", width: 36, height: 36, cursor: "pointer", color: C.muted, fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>✕</button>
             </div>
 
             {/* Modal body */}
-            <div style={{ padding: "32px", overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 28 }}>
+            <div style={{ padding: 24, overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 20 }}>
 
               {/* Photo */}
               <div>
-                <FL><div style={{ display: "flex", gap: 6, alignItems: "center" }}><Camera size={16} /> Foto utama <span style={{ fontWeight: 500, textTransform: "none", letterSpacing: 0, fontSize: 12, color: C.muted }}>(opsional)</span></div></FL>
+                <FL>📷 Foto utama <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0, fontSize: 11, color: C.muted }}>(opsional)</span></FL>
                 <input ref={fileInputRef} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={handleImageFile} />
                 {form.image_url ? (
-                  <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", height: 180, background: C.bg, border: `1px solid ${C.border}`, boxShadow: "0 4px 12px rgba(0,0,0,0.05)" }}>
+                  <div style={{ position: "relative", borderRadius: 12, overflow: "hidden", height: 140, background: C.bg, border: `1px solid ${C.border}` }}>
                     <img src={form.image_url} alt="Pratinjau" style={{ width: "100%", height: "100%", objectFit: "cover", opacity: form.imageUploading ? 0.5 : 1 }} />
                     {form.imageUploading ? (
-                      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, background: "rgba(255,255,255,0.8)", backdropFilter: "blur(4px)" }}>
-                        <Loader2 size={32} color={C.teal} className="animate-spin" />
-                        <span style={{ fontSize: 13, color: C.text, fontWeight: 700 }}>Mengunggah gambar...</span>
+                      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, background: "rgba(255,255,255,0.7)" }}>
+                        <span style={{ width: 24, height: 24, border: `3px solid ${C.border}`, borderTopColor: C.green, borderRadius: "50%", animation: "spin 0.8s linear infinite", display: "inline-block" }} />
+                        <span style={{ fontSize: 12, color: C.muted }}>Mengunggah…</span>
                       </div>
                     ) : (
-                      <button type="button" onClick={() => set("image_url", "")} style={{ position: "absolute", top: 12, right: 12, background: C.white, border: `1px solid ${C.border}`, borderRadius: "50%", width: 36, height: 36, color: C.muted, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}>
-                        <X size={18} />
-                      </button>
+                      <button type="button" onClick={() => set("image_url", "")} style={{ position: "absolute", top: 8, right: 8, background: C.white, border: `1px solid ${C.border}`, borderRadius: "50%", width: 28, height: 28, color: C.muted, cursor: "pointer", fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center" }}>✕</button>
                     )}
                   </div>
                 ) : (
-                  <button type="button" onClick={() => fileInputRef.current?.click()} style={{ width: "100%", padding: "32px 20px", background: C.bg, border: `2px dashed ${C.border}`, borderRadius: 16, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, boxSizing: "border-box", fontFamily: "inherit", transition: "all 0.2s" }} onMouseEnter={e => { e.currentTarget.style.borderColor = C.teal; e.currentTarget.style.background = C.tealLight; }} onMouseLeave={e => { e.currentTarget.style.borderColor = C.border; e.currentTarget.style.background = C.bg; }}>
-                    <UploadCloud size={40} color={C.muted} strokeWidth={1.5} />
-                    <span style={{ fontWeight: 800, color: C.text, fontSize: 15 }}>Unggah foto produk</span>
-                    <span style={{ fontSize: 13, color: C.muted }}>Mendukung format JPG, PNG</span>
+                  <button type="button" onClick={() => fileInputRef.current?.click()} style={{ width: "100%", padding: "24px 20px", background: isTravel ? C.tealLight : C.goldLight, border: `2px dashed ${isTravel ? C.tealBorder : C.goldBorder}`, borderRadius: 12, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 8, boxSizing: "border-box", fontFamily: "inherit" }}>
+                    <span style={{ fontSize: 32 }}>📸</span>
+                    <span style={{ fontWeight: 700, color: C.text, fontSize: 14 }}>Ketuk untuk menambah foto</span>
+                    <span style={{ fontSize: 12, color: C.muted }}>Dari galeri atau kamera Anda</span>
                   </button>
                 )}
               </div>
 
               {/* Name */}
               <div>
-                <FL>Nama {config.itemLabel} <span style={{ color: C.orange }}>*</span></FL>
-                <input className="inp" required value={form.name} onChange={(e) => set("name", e.target.value)} placeholder={config.namePlaceholder} style={{ ...inp, borderColor: form.name ? C.tealBorder : C.border, fontSize: 15, padding: "14px 16px" }} />
+                <FL>Nama Paket <span style={{ color: C.gold }}>*</span></FL>
+                <input className="inp" required value={form.name} onChange={(e) => set("name", e.target.value)} placeholder={config.namePlaceholder} style={{ ...inp, borderColor: form.name ? (isTravel ? C.tealBorder : C.greenBorder) : C.border }} />
               </div>
 
               {/* Category */}
               <div>
-                <FL>Kategori <span style={{ color: C.orange }}>*</span></FL>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                <FL>Kategori <span style={{ color: C.gold }}>*</span></FL>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   {config.categories.map((cat) => {
                     const active = form.category === cat.value;
                     return (
                       <button key={cat.value} type="button"
                         onClick={() => { set("category", cat.value); if (!cat.unitMode || cat.unitMode === "single") { set("unit", cat.defaultUnit || cat.units?.[0] || "pax"); } else { set("unit", ""); } set("selectedSizes", []); set("stockPerSize", {}); }}
-                        style={{ padding: "10px 18px", borderRadius: 100, fontSize: 14, fontFamily: "inherit", cursor: "pointer", transition: "all 0.2s ease", border: `1px solid ${active ? C.teal : C.border}`, background: active ? C.text : C.white, color: active ? C.white : C.text, fontWeight: active ? 700 : 600, display: "flex", alignItems: "center", gap: 8, boxShadow: active ? "0 4px 12px rgba(15,23,42,0.15)" : "none" }}>
-                        {cat.icon} {cat.label}
+                        style={{ padding: "8px 14px", borderRadius: 100, fontSize: 13, fontFamily: "inherit", cursor: "pointer", transition: "all 0.12s", border: `1px solid ${active ? (isTravel ? C.teal : C.green) : C.border}`, background: active ? (isTravel ? C.teal : C.green) : C.white, color: active ? C.white : C.text, fontWeight: active ? 700 : 500, display: "flex", alignItems: "center", gap: 6 }}>
+                        {cat.emoji} {cat.label}
                       </button>
                     );
                   })}
@@ -992,21 +962,21 @@ export default function ProductsPage() {
               {/* Price */}
               {form.category && (
                 <div style={{ animation: "fadeIn 0.2s ease" }}>
-                  <FL>{config.priceLabel} <span style={{ color: C.orange }}>*</span></FL>
+                  <FL>{config.priceLabel} <span style={{ color: C.gold }}>*</span></FL>
                   <div style={{ position: "relative" }}>
                     <input type="number" min="0" className="inp" required value={form.price} onChange={(e) => set("price", e.target.value)} placeholder="Contoh: 25000000"
-                      style={{ ...inp, borderColor: form.price ? C.tealBorder : C.border, paddingRight: 90, fontSize: 18, fontWeight: 800, padding: "16px" }} />
-                    <span style={{ position: "absolute", right: 16, top: "50%", transform: "translateY(-50%)", fontSize: 13, fontWeight: 800, color: C.muted }}>IDR/pax</span>
+                      style={{ ...inp, borderColor: form.price ? C.goldBorder : C.border, paddingRight: 90, fontSize: 16, fontWeight: 600 }} />
+                    <span style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", fontSize: 12, fontWeight: 700, color: C.muted }}>IDR/pax</span>
                   </div>
                   {form.price && !isNaN(parseFloat(form.price)) && (
-                    <p style={{ fontSize: 13, color: C.teal, marginTop: 8, fontWeight: 700, display: "flex", gap: 6, alignItems: "center" }}><CheckCircle size={14} /> Rp {parseFloat(form.price).toLocaleString("id-ID")} {isTravel ? "per orang" : ""}</p>
+                    <p style={{ fontSize: 12, color: C.teal, marginTop: 5, fontWeight: 600 }}>✓ Rp {parseFloat(form.price).toLocaleString("id-ID")} per orang</p>
                   )}
                 </div>
               )}
 
               {/* Travel-specific fields */}
               {isTravel && form.category && (
-                <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 24, animation: "fadeIn 0.2s ease" }}>
+                <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 20, animation: "fadeIn 0.2s ease" }}>
                   <TravelFieldsPanel travel={form.travel} onChange={setTravel} />
                 </div>
               )}
@@ -1014,15 +984,15 @@ export default function ProductsPage() {
               {/* Duration (service types) */}
               {config.hasDuration && !isTravel && form.category && (
                 <div style={{ animation: "fadeIn 0.2s ease" }}>
-                  <FL>Durasi <span style={{ fontWeight: 500, textTransform: "none", letterSpacing: 0, fontSize: 12, color: C.muted }}>(opsional)</span></FL>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 20 }}>
-                    {DURATIONS.map((d) => <Chip key={d} label={d} selected={form.duration === d} onClick={() => set("duration", form.duration === d ? "" : d)} />)}
+                  <FL>Durasi <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0, fontSize: 11, color: C.muted }}>(opsional)</span></FL>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
+                    {DURATIONS.map((d) => <Chip key={d} label={d} selected={form.duration === d} onClick={() => set("duration", form.duration === d ? "" : d)} accent={C.purple} />)}
                   </div>
                   <FL>Jenis harga</FL>
-                  <div style={{ display: "flex", gap: 10 }}>
+                  <div style={{ display: "flex", gap: 8 }}>
                     {PRICING_TYPES.map((pt) => {
                       const active = form.pricingType === pt.value;
-                      return <button key={pt.value} type="button" onClick={() => set("pricingType", pt.value)} style={{ flex: 1, padding: "12px", borderRadius: 12, fontSize: 13, fontFamily: "inherit", cursor: "pointer", border: `1px solid ${active ? C.teal : C.border}`, background: active ? C.tealLight : C.white, color: active ? C.teal : C.muted, fontWeight: active ? 800 : 600, transition: "all 0.2s" }}>{pt.label}</button>;
+                      return <button key={pt.value} type="button" onClick={() => set("pricingType", pt.value)} style={{ flex: 1, padding: 10, borderRadius: 10, fontSize: 12, fontFamily: "inherit", cursor: "pointer", border: `1px solid ${active ? C.purpleBorder : C.border}`, background: active ? C.purpleLight : C.white, color: active ? C.purple : C.muted, fontWeight: active ? 700 : 500 }}>{pt.label}</button>;
                     })}
                   </div>
                 </div>
@@ -1031,8 +1001,8 @@ export default function ProductsPage() {
               {/* Unit selector */}
               {config.hasUnit && !isTravel && selectedCat && !selectedCat.unitMode && selectedCat.units && (
                 <div style={{ animation: "fadeIn 0.2s ease" }}>
-                  <FL>Satuan <span style={{ color: C.orange }}>*</span></FL>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                  <FL>Satuan <span style={{ color: C.gold }}>*</span></FL>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {selectedCat.units.map((u) => <Chip key={u} label={u} selected={form.unit === u} onClick={() => set("unit", u)} />)}
                   </div>
                 </div>
@@ -1041,23 +1011,23 @@ export default function ProductsPage() {
               {/* Sizes */}
               {config.hasSizes && !isTravel && selectedCat?.unitMode === "sizes" && !form.hasVariants && (
                 <div style={{ animation: "fadeIn 0.2s ease" }}>
-                  <FL>Ukuran tersedia <span style={{ color: C.orange }}>*</span></FL>
+                  <FL>Ukuran tersedia <span style={{ color: C.gold }}>*</span></FL>
                   {selectedCat.sizeGroups!.map((group) => (
-                    <div key={group.label} style={{ marginBottom: 16 }}>
-                      <p style={{ fontSize: 13, color: C.muted, marginBottom: 8, fontWeight: 700 }}>{group.label}</p>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-                        {group.sizes.map((size) => <Chip key={size} label={size} selected={form.selectedSizes.includes(size)} onClick={() => toggleSize(size)} />)}
+                    <div key={group.label} style={{ marginBottom: 14 }}>
+                      <p style={{ fontSize: 11, color: C.muted, marginBottom: 7, fontWeight: 600 }}>{group.label}</p>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                        {group.sizes.map((size) => <Chip key={size} label={size} selected={form.selectedSizes.includes(size)} onClick={() => toggleSize(size)} accent={C.purple} />)}
                       </div>
                     </div>
                   ))}
                   {form.selectedSizes.length > 0 && (
-                    <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 16, padding: "16px 20px", marginTop: 8 }}>
-                      <p style={{ fontSize: 13, color: C.text, marginBottom: 16, fontWeight: 800 }}>Atur stok per ukuran:</p>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(100px, 1fr))", gap: 12 }}>
+                    <div style={{ background: C.purpleLight, border: `1px solid ${C.purpleBorder}`, borderRadius: 12, padding: "14px 16px", marginTop: 4 }}>
+                      <p style={{ fontSize: 12, color: C.purple, marginBottom: 12, fontWeight: 700 }}>Stok per ukuran:</p>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))", gap: 10 }}>
                         {form.selectedSizes.map((size) => (
                           <div key={size}>
-                            <p style={{ fontSize: 12, color: C.muted, marginBottom: 6, fontWeight: 800, textAlign: "center" }}>Size {size}</p>
-                            <input type="number" min="0" className="inp" value={form.stockPerSize[size] || ""} onChange={(e) => set("stockPerSize", { ...form.stockPerSize, [size]: e.target.value })} placeholder="0" style={{ ...inp, textAlign: "center", padding: "10px", fontSize: 15, fontWeight: 700 }} />
+                            <p style={{ fontSize: 11, color: C.purple, marginBottom: 5, fontWeight: 700, textAlign: "center" }}>{size}</p>
+                            <input type="number" min="0" className="inp" value={form.stockPerSize[size] || ""} onChange={(e) => set("stockPerSize", { ...form.stockPerSize, [size]: e.target.value })} placeholder="0" style={{ ...inp, textAlign: "center", padding: "8px", fontSize: 14, fontWeight: 600 }} />
                           </div>
                         ))}
                       </div>
@@ -1069,31 +1039,31 @@ export default function ProductsPage() {
               {/* Global stock */}
               {config.hasStock && !isTravel && selectedCat && selectedCat.unitMode !== "sizes" && form.unit && !form.hasVariants && (
                 <div style={{ animation: "fadeIn 0.2s ease" }}>
-                  <FL>Jumlah stok <span style={{ color: C.orange }}>*</span></FL>
-                  <input type="number" min="0" className="inp" required value={form.globalStock} onChange={(e) => set("globalStock", e.target.value)} placeholder="Contoh: 30" style={{ ...inp, borderColor: form.globalStock ? C.tealBorder : C.border, fontSize: 15, padding: "14px 16px" }} />
+                  <FL>Jumlah stok <span style={{ color: C.gold }}>*</span></FL>
+                  <input type="number" min="0" className="inp" required value={form.globalStock} onChange={(e) => set("globalStock", e.target.value)} placeholder="Contoh: 30" style={{ ...inp, borderColor: form.globalStock ? C.greenBorder : C.border }} />
                 </div>
               )}
 
               {/* Variants */}
               {!isTravel && form.category && bizType === "products_seller" && (
-                <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 24 }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+                <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 20 }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                     <div>
-                      <p style={{ fontSize: 15, fontWeight: 800, color: C.text, display: "flex", alignItems: "center", gap: 8 }}><ShoppingBag size={18} /> Variasi Produk</p>
-                      <p style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>Tambahkan warna, desain, atau model berbeda.</p>
+                      <p style={{ fontSize: 13, fontWeight: 800, color: C.text }}>🎨 Warna / Desain / Varian</p>
+                      <p style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>Punya beberapa warna atau desain? Tambahkan di sini.</p>
                     </div>
-                    {!form.hasVariants && <button type="button" onClick={() => { set("hasVariants", true); addVariant(); }} style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 100, color: C.text, cursor: "pointer", padding: "10px 20px", fontSize: 13, fontWeight: 800, fontFamily: "inherit", whiteSpace: "nowrap", display: "flex", gap: 6, alignItems: "center", boxShadow: "0 2px 4px rgba(0,0,0,0.02)" }}><Plus size={16} /> Tambah Variasi</button>}
+                    {!form.hasVariants && <button type="button" onClick={() => { set("hasVariants", true); addVariant(); }} style={{ background: C.purpleLight, border: `1px solid ${C.purpleBorder}`, borderRadius: 10, color: C.purple, cursor: "pointer", padding: "8px 14px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap" }}>+ Tambah</button>}
                   </div>
                   {form.hasVariants && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                       {form.variants.length > 0 && (
-                        <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "12px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                          <span style={{ fontSize: 14, color: C.text, fontWeight: 800 }}>{form.variants.length} varian — total stok: {variantTotalStock}</span>
+                        <div style={{ background: C.purpleLight, border: `1px solid ${C.purpleBorder}`, borderRadius: 10, padding: "10px 14px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                          <span style={{ fontSize: 13, color: C.purple, fontWeight: 700 }}>{form.variants.length} varian — total stok: {variantTotalStock}</span>
                         </div>
                       )}
                       {form.variants.map((v, i) => <VariantRow key={v._key} variant={v} index={i} onChange={changeVariant} onDelete={deleteVariant} onUpload={uploadVariantImage} />)}
-                      <button type="button" onClick={addVariant} style={{ width: "100%", padding: "16px", background: C.bg, border: `2px dashed ${C.border}`, borderRadius: 16, color: C.text, cursor: "pointer", fontSize: 14, fontWeight: 800, fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "all 0.2s" }} onMouseEnter={e => { e.currentTarget.style.background = C.border; }} onMouseLeave={e => { e.currentTarget.style.background = C.bg; }}><Plus size={18} /> Tambah Varian Lain</button>
-                      <button type="button" onClick={() => { set("variants", []); set("hasVariants", false); }} style={{ background: "none", border: "none", color: C.red, cursor: "pointer", fontSize: 13, fontWeight: 700, fontFamily: "inherit", padding: "8px", alignSelf: "center" }}>Hapus semua varian</button>
+                      <button type="button" onClick={addVariant} style={{ width: "100%", padding: "12px", background: C.white, border: `2px dashed ${C.purpleBorder}`, borderRadius: 12, color: C.purple, cursor: "pointer", fontSize: 14, fontWeight: 700, fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>+ Tambah varian</button>
+                      <button type="button" onClick={() => { set("variants", []); set("hasVariants", false); }} style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 12, fontFamily: "inherit", textDecoration: "underline", padding: 0, alignSelf: "center" }}>Hapus semua varian</button>
                     </div>
                   )}
                 </div>
@@ -1101,18 +1071,16 @@ export default function ProductsPage() {
 
               {/* Description */}
               {form.category && (
-                <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 24 }}>
-                  <button type="button" onClick={() => setShowDesc(!showDesc)} style={{ background: "none", border: "none", color: C.text, cursor: "pointer", fontSize: 14, fontFamily: "inherit", padding: 0, display: "flex", alignItems: "center", gap: 8, fontWeight: 800 }}>
-                    <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: "50%", width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", transition: "transform 0.2s", transform: showDesc ? "rotate(180deg)" : "none" }}>
-                      <Plus size={16} />
-                    </div>
-                    {showDesc ? "Sembunyikan detail" : isTravel ? "Tambah itinerary (opsional)" : "Tambah deskripsi lengkap (opsional)"}
+                <div>
+                  <button type="button" onClick={() => setShowDesc(!showDesc)} style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 13, fontFamily: "inherit", padding: 0, display: "flex", alignItems: "center", gap: 6, fontWeight: 600 }}>
+                    <span style={{ display: "inline-block", transition: "transform 0.2s", transform: showDesc ? "rotate(90deg)" : "none" }}>▶</span>
+                    {showDesc ? "Sembunyikan deskripsi" : isTravel ? "Tambah deskripsi itinerary (opsional)" : "Tambah deskripsi (opsional)"}
                   </button>
                   {showDesc && (
-                    <div style={{ marginTop: 16, animation: "fadeIn 0.2s ease" }}>
-                      <textarea className="inp" value={form.description} onChange={(e) => set("description", e.target.value)} rows={5} placeholder={config.descPlaceholder} style={{ ...inp, resize: "vertical", padding: "16px" }} />
-                      <p style={{ fontSize: 12, color: C.muted, marginTop: 8, display: "flex", gap: 6, alignItems: "center" }}>
-                        <Info size={14} /> {isTravel ? "Bot akan membacakan itinerary ini kepada calon jamaah." : "Bot akan menggunakan teks ini untuk mendeskripsikan produk."}
+                    <div style={{ marginTop: 10, animation: "fadeIn 0.2s ease" }}>
+                      <textarea className="inp" value={form.description} onChange={(e) => set("description", e.target.value)} rows={4} placeholder={config.descPlaceholder} style={{ ...inp, resize: "none", marginTop: 6 }} />
+                      <p style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
+                        {isTravel ? "Bot akan membacakan itinerary ini kepada calon jamaah yang bertanya." : "Bot akan menggunakan teks ini untuk mendeskripsikan produk kepada pelanggan."}
                       </p>
                     </div>
                   )}
@@ -1121,15 +1089,15 @@ export default function ProductsPage() {
             </div>
 
             {/* Modal footer */}
-            <div style={{ padding: "24px 32px", borderTop: `1px solid ${C.border}`, display: "flex", gap: 12, flexShrink: 0, background: C.white }}>
-              <button type="button" onClick={() => setShowModal(false)} style={{ flex: 1, padding: "14px", borderRadius: 100, border: `1px solid ${C.border}`, background: C.white, fontSize: 15, fontWeight: 700, cursor: "pointer", color: C.text, fontFamily: "inherit", transition: "background 0.2s" }} onMouseEnter={e => e.currentTarget.style.background = C.bg} onMouseLeave={e => e.currentTarget.style.background = C.white}>Batal</button>
+            <div style={{ padding: "16px 24px", borderTop: `1px solid ${C.border}`, display: "flex", gap: 10, flexShrink: 0, background: C.white }}>
+              <button type="button" onClick={() => setShowModal(false)} style={{ flex: 1, padding: 12, borderRadius: 12, border: `1px solid ${C.border}`, background: C.white, fontSize: 14, fontWeight: 700, cursor: "pointer", color: C.muted, fontFamily: "inherit" }}>Batal</button>
               <button type="button" onClick={handleSave} disabled={saving || !canSave}
-                style={{ flex: 2, padding: "14px", borderRadius: 100, border: "none", background: !canSave ? C.bg : saving ? C.muted : C.text, color: !canSave ? C.muted : C.white, fontSize: 15, fontWeight: 800, cursor: saving || !canSave ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, boxShadow: (!canSave || saving) ? "none" : "0 8px 24px rgba(15,23,42,0.2)", transition: "all 0.2s", fontFamily: "inherit" }}>
+                style={{ flex: 2, padding: 12, borderRadius: 12, border: "none", background: !canSave ? C.bg : saving ? "#9CA3AF" : isTravel ? C.teal : C.green, color: !canSave ? C.muted : C.white, fontSize: 15, fontWeight: 900, cursor: saving || !canSave ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: (!canSave || saving) ? "none" : `0 4px 14px ${isTravel ? "rgba(15,118,110,0.25)" : "rgba(27,67,50,0.25)"}`, transition: "all 0.2s", fontFamily: "inherit" }}>
                 {saving || form.imageUploading || anyVariantUploading
-                  ? <><Loader2 size={18} className="animate-spin" /> {form.imageUploading ? "Mengunggah gambar..." : "Menyimpan data..."}</>
-                  : !canSave ? "Lengkapi form wajib"
-                  : editing ? <><Save size={18} /> Simpan Perubahan</>
-                  : <><Save size={18} /> Tambahkan Data</>}
+                  ? <><span style={{ width: 14, height: 14, border: "2px solid rgba(255,255,255,0.3)", borderTopColor: "#fff", borderRadius: "50%", animation: "spin 0.8s linear infinite", display: "inline-block" }} />{form.imageUploading ? "Mengunggah…" : "Menyimpan…"}</>
+                  : !canSave ? "Lengkapi kolom yang wajib diisi"
+                  : editing ? "✅ Simpan perubahan"
+                  : `✅ Tambah ${config.itemLabel}`}
               </button>
             </div>
           </div>

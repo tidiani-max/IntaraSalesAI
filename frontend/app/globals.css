@@ -1,51 +1,42 @@
-@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-@theme {
-  --font-sans: var(--font-outfit), sans-serif;
-  
-  --color-navy: #1B2A6B;
-  --color-navy-dark: #111C4E;
-  --color-navy-light: #243580;
-  
-  --color-teal: #2A9D8F;
-  --color-teal-light: #3AB5A6;
-  --color-teal-pale: #E0F5F3;
-  
-  --color-surface: #FFFFFF;
-  --color-surface-light: #F9FAFB;
-  --color-surface-cream: #f2f0f8;
-  
-  --color-border: #E5E7EB;
-  --color-border-light: #F3F4F6;
-  
-  --animate-marquee: marquee 40s linear infinite;
-
-  @keyframes marquee {
-    0% { transform: translateX(0); }
-    100% { transform: translateX(-50%); }
-  }
+:root {
+  /* Updated to match Landing Page Colors */
+  --bg: #f9fafb;        /* Light grey background like the landing page */
+  --surface: #ffffff;   /* White cards */
+  --surface2: #f3f4f6;
+  --border: #e5e7eb;    /* Subtle border */
+  --accent: #c5a034;    /* SUGU AI GOLD */
+  --accent-dim: #b08d2a;
+  --text: #1a2e21;      /* Dark green/black text */
+  --text-muted: #6b7280;
+  --danger: #dc2626;
+  --warning: #f59e0b;
+  --info: #2563eb;
 }
 
-@layer base {
-  body {
-    background-color: var(--color-surface-light);
-    color: var(--color-navy-dark);
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-  }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Custom scrollbar to match the clean design */
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { 
-  background-color: var(--color-border); 
-  border-radius: 9999px; 
-  transition: background-color 150ms ease;
-}
-::-webkit-scrollbar-thumb:hover { background-color: var(--color-border-light); }
+::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
 
-/* Hide Next.js Dev Indicator */
+/* 
+   ==========================================================================
+   FORCE HIDE NEXT.JS DEV INDICATOR (The "N" sign)
+   ==========================================================================
+*/
 nextjs-portal,
 #nxt-static-indicator,
 .__next-static-indicator-wrapper,
