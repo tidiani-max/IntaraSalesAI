@@ -5,35 +5,38 @@ import toast from "react-hot-toast";
 import { authApi } from "@/lib/api";
 import Cookies from "js-cookie";
 import Link from "next/link";
-
-// Intara colors: Navy #1B2A6B | Teal #2A9D8F
+import { 
+  ShoppingCart, Coffee, Bus, Plane, HeartPulse, GraduationCap, 
+  Home, PartyPopper, Scissors, Bot, ChevronDown, Eye, EyeOff, 
+  Check, ShieldCheck, MessageCircle, Sparkles, ArrowRight, ArrowLeft, Loader2, Info
+} from "lucide-react";
 
 type Step = "form" | "otp" | "creating";
 
 const COUNTRIES = [
-  { code: "ID", dial: "62",  flag: "🇮🇩", name: "Indonesia" },
-  { code: "MY", dial: "60",  flag: "🇲🇾", name: "Malaysia" },
-  { code: "SG", dial: "65",  flag: "🇸🇬", name: "Singapura" },
-  { code: "PH", dial: "63",  flag: "🇵🇭", name: "Filipina" },
-  { code: "TH", dial: "66",  flag: "🇹🇭", name: "Thailand" },
-  { code: "VN", dial: "84",  flag: "🇻🇳", name: "Vietnam" },
-  { code: "AU", dial: "61",  flag: "🇦🇺", name: "Australia" },
-  { code: "US", dial: "1",   flag: "🇺🇸", name: "Amerika Serikat" },
-  { code: "GB", dial: "44",  flag: "🇬🇧", name: "Inggris" },
-  { code: "NL", dial: "31",  flag: "🇳🇱", name: "Belanda" },
+  { code: "ID", dial: "62",  name: "Indonesia" },
+  { code: "MY", dial: "60",  name: "Malaysia" },
+  { code: "SG", dial: "65",  name: "Singapura" },
+  { code: "PH", dial: "63",  name: "Filipina" },
+  { code: "TH", dial: "66",  name: "Thailand" },
+  { code: "VN", dial: "84",  name: "Vietnam" },
+  { code: "AU", dial: "61",  name: "Australia" },
+  { code: "US", dial: "1",   name: "Amerika Serikat" },
+  { code: "GB", dial: "44",  name: "Inggris" },
+  { code: "NL", dial: "31",  name: "Belanda" },
 ];
 
 const BUSINESS_TYPES = [
-  { value: "products_seller",     icon: "🛒", label: "Jual Produk",           sub: "Pakaian, HP, makanan, kecantikan…",        color: "#1B2A6B", bg: "#EEF2FF", border: "#C7D2FE" },
-  { value: "fnb",                 icon: "🍽️", label: "Restoran / Kafe",       sub: "Makanan, minuman, katering…",               color: "#9A3412", bg: "#FFF7ED", border: "#FED7AA" },
-  { value: "transport",           icon: "🚌", label: "Transportasi",           sub: "Bus, travel, taksi, rental…",              color: "#1E3A5F", bg: "#EFF6FF", border: "#BFDBFE" },
-  { value: "travel_packages",     icon: "🕌", label: "Travel Haji/Umrah",     sub: "Paket umrah, haji, wisata religi…",         color: "#0F6E56", bg: "#F0FDF9", border: "#99F6E4" },
-  { value: "health",              icon: "🏥", label: "Kesehatan / Klinik",     sub: "Dokter, apotek, laboratorium…",             color: "#065F46", bg: "#ECFDF5", border: "#6EE7B7" },
-  { value: "education",           icon: "📚", label: "Pendidikan / Kursus",   sub: "Les, sekolah, pelatihan…",                  color: "#1E40AF", bg: "#EFF6FF", border: "#BFDBFE" },
-  { value: "real_estate",         icon: "🏠", label: "Properti",              sub: "Sewa/jual rumah, kos, ruko…",               color: "#92400E", bg: "#FFFBEB", border: "#FDE68A" },
-  { value: "events",              icon: "🎉", label: "Event / Organizer",     sub: "DJ, foto, dekorasi, wedding…",              color: "#6B21A8", bg: "#FAF5FF", border: "#E9D5FF" },
-  { value: "service_information", icon: "✂️", label: "Jasa / Layanan",        sub: "Salon, jahit, servis, coaching…",           color: "#1B2A6B", bg: "#EEF2FF", border: "#C7D2FE" },
-  { value: "custom",              icon: "🤖", label: "Lainnya / Bot Info",    sub: "Saya hanya perlu bot penjawab pertanyaan",  color: "#374151", bg: "#F9FAFB", border: "#E5E7EB" },
+  { value: "products_seller",     icon: ShoppingCart, label: "Jual Produk",           sub: "Pakaian, HP, makanan",        color: "#2DD4BF" }, // Teal-400
+  { value: "fnb",                 icon: Coffee,       label: "Restoran / Kafe",       sub: "Makanan, minuman",            color: "#FBBF24" }, // Amber-400
+  { value: "transport",           icon: Bus,          label: "Transportasi",           sub: "Bus, travel, rental",         color: "#60A5FA" }, // Blue-400
+  { value: "travel_packages",     icon: Plane,        label: "Travel Haji/Umrah",     sub: "Paket wisata religi",         color: "#34D399" }, // Emerald-400
+  { value: "health",              icon: HeartPulse,   label: "Kesehatan",             sub: "Dokter, apotek, klinik",      color: "#F87171" }, // Red-400
+  { value: "education",           icon: GraduationCap,label: "Pendidikan",            sub: "Les, pelatihan",              color: "#A78BFA" }, // Violet-400
+  { value: "real_estate",         icon: Home,         label: "Properti",              sub: "Rumah, kos, ruko",            color: "#FCD34D" }, // Yellow-300
+  { value: "events",              icon: PartyPopper,  label: "Event Organizer",       sub: "WO, dekorasi",                color: "#E879F9" }, // Fuchsia-400
+  { value: "service_information", icon: Scissors,     label: "Jasa / Layanan",        sub: "Salon, servis",               color: "#38BDF8" }, // Sky-400
+  { value: "custom",              icon: Bot,          label: "Lainnya",               sub: "Hanya bot penjawab",          color: "#9CA3AF" }, // Gray-400
 ];
 
 export default function RegisterPage() {
@@ -64,18 +67,18 @@ export default function RegisterPage() {
       await authApi.sendOtp(phone);
       setStep("otp");
       setResendCooldown(60);
-      toast.success("Kode dikirim via WhatsApp! 📲");
+      toast.success("Kode dikirim via WhatsApp!");
       setTimeout(() => otpRefs.current[0]?.focus(), 300);
     } catch (err: any) {
       const status = err.response?.status;
       const detail = err.response?.data?.detail || "";
       if (status === 400 && detail.includes("déjà enregistré")) {
-        toast.error("❌ Nomor ini sudah terdaftar. Silakan masuk.");
+        toast.error("Nomor ini sudah terdaftar. Silakan masuk.");
         setTimeout(() => router.push("/login"), 2000);
       } else if (status === 503) {
-        toast.error("📵 Nomor ini tidak ada di WhatsApp atau tidak dapat dijangkau.", { duration: 5000 });
+        toast.error("Nomor ini tidak ada di WhatsApp atau tidak dapat dijangkau.", { duration: 5000 });
       } else if (status === 429) {
-        toast.error("⏰ Terlalu banyak percobaan. Tunggu beberapa menit.");
+        toast.error("Terlalu banyak percobaan. Tunggu beberapa menit.");
       } else {
         toast.error(detail || "Terjadi kesalahan. Periksa nomor Anda dan coba lagi.");
       }
@@ -101,371 +104,237 @@ export default function RegisterPage() {
       const res = await authApi.register({ ...form, phone_number: phone });
       if (res.data?.access_token) {
         Cookies.set("access_token", res.data.access_token, { expires: 7 });
-        toast.success("Selamat datang di Intara Sales AI! 🎉");
+        toast.success("Selamat datang di Intara Sales AI!");
         router.push("/dashboard");
       }
     } catch (err: any) {
       const status = err.response?.status;
       const detail = err.response?.data?.detail || "";
       if (status === 400 && detail.includes("invalide")) {
-        toast.error("❌ Kode salah. Periksa dan coba lagi.");
+        toast.error("Kode salah. Periksa dan coba lagi.");
         setOtp(["","","","","",""]); setTimeout(() => otpRefs.current[0]?.focus(), 100);
       } else if (status === 400 && detail.includes("expiré")) {
-        toast.error("⏰ Kode kedaluwarsa. Minta kode baru.");
+        toast.error("Kode kedaluwarsa. Minta kode baru.");
         setStep("otp"); setOtp(["","","","","",""]);
       } else if (status === 403) {
-        toast.error("⚠️ Nomor belum diverifikasi. Mulai dari awal."); setStep("form");
+        toast.error("Nomor belum diverifikasi. Mulai dari awal."); setStep("form");
       } else { toast.error(detail || "Gagal verifikasi."); }
       setStep("otp");
     } finally { setLoading(false); }
   };
 
-  const STEPS = [
-    { n: 1, icon: "📝", label: "Data Anda" },
-    { n: 2, icon: "📱", label: "Verifikasi" },
-    { n: 3, icon: "🚀", label: "Siap!" },
-  ];
   const currentStep = step === "form" ? 1 : step === "otp" ? 2 : 3;
-  const selectedType = BUSINESS_TYPES.find(t => t.value === form.business_type);
 
   return (
-    <>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Baloo+2:wght@400;600;700;800&display=swap');
-        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Nunito', sans-serif; }
+    <div className="min-h-screen flex items-center justify-center font-sans bg-[#F8FAFC] relative overflow-y-auto overflow-x-hidden p-6 py-12">
+      {/* Light Mode Cinematic Background */}
+      <div className="fixed top-[-20%] left-[-10%] w-[800px] h-[800px] rounded-full bg-teal/10 blur-[150px] pointer-events-none animate-pulse" style={{ animationDuration: '10s' }} />
+      <div className="fixed bottom-[-20%] right-[-10%] w-[800px] h-[800px] rounded-full bg-blue-600/10 blur-[150px] pointer-events-none animate-pulse" style={{ animationDuration: '12s' }} />
+      <div className="fixed top-[30%] left-[40%] w-[500px] h-[500px] rounded-full bg-indigo-500/5 blur-[120px] pointer-events-none" />
 
-        .reg-root {
-          min-height: 100vh;
-          background: linear-gradient(135deg, #111C4E 0%, #1B2A6B 50%, #243580 100%);
-          display: flex; align-items: center; justify-content: center;
-          padding: 24px 16px; position: relative; overflow: hidden;
-        }
-        .reg-root::before, .reg-root::after {
-          content: ""; position: absolute; border-radius: 50%;
-          background: rgba(42,157,143,0.07); pointer-events: none;
-        }
-        .reg-root::before { width: 600px; height: 600px; top: -200px; right: -150px; }
-        .reg-root::after  { width: 400px; height: 400px; bottom: -150px; left: -100px; }
+      {/* Abstract Noise/Pattern Overlay */}
+      <div className="fixed inset-0 opacity-[0.02] pointer-events-none" style={{ backgroundImage: "url('data:image/svg+xml,%3Csvg width=\\'60\\' height=\\'60\\' viewBox=\\'0 0 60 60\\' xmlns=\\'http://www.w3.org/2000/svg\\'%3E%3Cg fill=\\'none\\' fill-rule=\\'evenodd\\'%3E%3Cg fill=\\'%23ffffff\\' fill-opacity=\\'1\\'%3E%3Cpath d=\\'M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z\\'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E')" }} />
 
-        .reg-card {
-          width: 100%; max-width: 1020px; background: #fff; border-radius: 28px;
-          box-shadow: 0 32px 80px rgba(0,0,0,0.3); overflow: hidden;
-          position: relative; z-index: 1;
-          animation: slideUp .5s cubic-bezier(.22,1,.36,1) both;
-        }
-        @keyframes slideUp { from{opacity:0;transform:translateY(40px)} to{opacity:1;transform:translateY(0)} }
-
-        .reg-layout { display: grid; grid-template-columns: 260px 1fr; min-height: 600px; }
-
-        .reg-left {
-          background: linear-gradient(180deg, #1B2A6B 0%, #111C4E 100%);
-          padding: 40px 28px; display: flex; flex-direction: column; justify-content: space-between;
-        }
-        .reg-step-item {
-          display: flex; align-items: center; gap: 12px;
-          padding: 12px 14px; border-radius: 14px; transition: background .25s;
-        }
-        .reg-step-item.active { background: rgba(42,157,143,.18); }
-        .reg-step-item.done   { background: rgba(42,157,143,.08); }
-        .reg-step-bubble {
-          width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
-          display: flex; align-items: center; justify-content: center; font-size: 17px;
-          background: rgba(255,255,255,.08); border: 2px solid transparent; transition: all .25s;
-        }
-        .reg-step-item.active .reg-step-bubble { background: #2A9D8F; border-color: #2A9D8F; }
-        .reg-step-item.done   .reg-step-bubble { background: rgba(42,157,143,.3); border-color: rgba(42,157,143,.5); }
-        .reg-step-label h4 { font-size: 13px; font-weight: 700; color: #fff; }
-        .reg-step-label p  { font-size: 11px; color: rgba(255,255,255,.45); margin-top:1px; }
-
-        .reg-right { padding: 36px 44px; display: flex; flex-direction: column; justify-content: center; overflow-y: auto; }
-        .reg-title { font-family:'Baloo 2',sans-serif; font-size:26px; font-weight:800; color:#1B2A6B; margin-bottom:4px; }
-        .reg-sub   { font-size:14px; color:#6B7280; margin-bottom:24px; }
-
-        .reg-input {
-          width:100%; padding:13px 16px; background:#F9FAFB;
-          border:2px solid #E5E7EB; border-radius:12px; color:#1B2A6B;
-          font-family:'Nunito',sans-serif; font-size:15px; font-weight:600;
-          outline:none; transition:border-color .2s, box-shadow .2s;
-        }
-        .reg-input:focus { border-color:#2A9D8F; box-shadow:0 0 0 4px rgba(42,157,143,.12); }
-        .reg-input.filled { border-color:#1B2A6B; }
-        .reg-label { display:flex; align-items:center; gap:6px; font-size:13px; font-weight:700; color:#374151; margin-bottom:7px; }
-
-        .biz-cards { display:grid; grid-template-columns:1fr 1fr 1fr; gap:9px; }
-        .biz-card {
-          border:2px solid #E5E7EB; border-radius:14px; padding:13px 10px;
-          cursor:pointer; transition:all .2s; text-align:center; background:#F9FAFB;
-        }
-        .biz-card .biz-icon { font-size:28px; margin-bottom:6px; display:block; }
-        .biz-card h4 { font-size:12px; font-weight:800; color:#1B2A6B; margin-bottom:3px; line-height:1.3; }
-        .biz-card p  { font-size:10px; color:#6B7280; line-height:1.3; }
-        .biz-card.selected { transform:scale(1.03); }
-
-        .reg-phone-row { display:flex; gap:10px; }
-        .reg-dial-btn {
-          display:flex; align-items:center; gap:8px; padding:12px 14px;
-          background:#F9FAFB; border:2px solid #E5E7EB; border-radius:12px;
-          cursor:pointer; white-space:nowrap;
-          font-family:'Nunito',sans-serif; font-size:14px; font-weight:700; color:#1B2A6B;
-          transition:border-color .2s; flex-shrink:0;
-        }
-        .reg-dial-btn:hover { border-color:#2A9D8F; }
-        .reg-dial-dropdown {
-          position:absolute; z-index:50; top:calc(100% + 6px); left:0;
-          width:250px; background:#fff; border:2px solid #E5E7EB; border-radius:14px;
-          box-shadow:0 16px 40px rgba(0,0,0,.14); max-height:260px; overflow-y:auto;
-          animation:dropDown .18s ease both;
-        }
-        @keyframes dropDown { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
-        .reg-dial-option {
-          display:flex; align-items:center; gap:10px; padding:10px 14px;
-          cursor:pointer; transition:background .15s; font-size:13px; font-weight:600; color:#1B2A6B;
-        }
-        .reg-dial-option:hover { background:#EEF2FF; }
-        .reg-dial-option small { color:#6B7280; font-size:12px; margin-left:auto; }
-
-        .reg-btn {
-          width:100%; padding:15px; margin-top:18px;
-          background:linear-gradient(135deg,#1B2A6B,#2A9D8F);
-          border:none; border-radius:14px; color:#fff;
-          font-family:'Baloo 2',sans-serif; font-size:17px; font-weight:800;
-          cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
-          box-shadow:0 6px 20px rgba(27,42,107,.35); transition:all .15s;
-        }
-        .reg-btn:hover:not(:disabled) { transform:translateY(-2px); }
-        .reg-btn:disabled { opacity:.7; cursor:not-allowed; }
-
-        .reg-otp-row { display:flex; gap:10px; justify-content:center; margin:24px 0; }
-        .reg-otp-box {
-          width:50px; height:58px; background:#F9FAFB; border:2.5px solid #E5E7EB;
-          border-radius:14px; color:#1B2A6B; font-size:24px; font-weight:800;
-          text-align:center; outline:none; font-family:'Baloo 2',sans-serif;
-          transition:border-color .2s, box-shadow .2s;
-        }
-        .reg-otp-box:focus { border-color:#2A9D8F; box-shadow:0 0 0 4px rgba(42,157,143,.15); }
-        .reg-otp-box.filled { border-color:#1B2A6B; }
-        .reg-otp-btn {
-          width:100%; padding:16px; background:linear-gradient(135deg,#1B2A6B,#2A9D8F);
-          border:none; border-radius:14px; color:#fff;
-          font-family:'Baloo 2',sans-serif; font-size:17px; font-weight:800;
-          cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
-          box-shadow:0 6px 20px rgba(27,42,107,.3); transition:all .15s;
-        }
-        .reg-otp-btn:hover:not(:disabled) { transform:translateY(-2px); }
-        .reg-otp-btn:disabled { opacity:.7; cursor:not-allowed; }
-
-        .reg-tip {
-          background:#EEF2FF; border:1px solid #C7D2FE; border-radius:12px;
-          padding:12px 14px; display:flex; gap:10px; align-items:flex-start; margin-top:14px;
-        }
-        .reg-tip p { font-size:13px; color:#1B2A6B; font-weight:600; }
-
-        .reg-creating { text-align:center; padding:60px 20px; }
-        .reg-creating .big-emoji { font-size:64px; margin-bottom:20px; animation:bounce 1s infinite; }
-        @keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-12px)} }
-        .reg-creating h3 { font-family:'Baloo 2',sans-serif; font-size:22px; font-weight:800; color:#1B2A6B; }
-
-        .reg-pass-wrap { position:relative; }
-        .reg-pass-toggle { position:absolute; right:14px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:18px; }
-
-        .reg-login { text-align:center; margin-top:16px; font-size:13px; color:#6B7280; }
-        .reg-login a { color:#1B2A6B; font-weight:700; }
-
-        .reg-feature { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
-        .reg-feature-icon { width:30px; height:30px; border-radius:8px; background:rgba(42,157,143,.15); display:flex; align-items:center; justify-content:center; font-size:14px; flex-shrink:0; }
-        .reg-feature p { font-size:12px; color:rgba(255,255,255,.65); font-weight:600; }
-
-        @media (max-width:700px) {
-          .reg-layout { grid-template-columns:1fr; }
-          .reg-left { display:none; }
-          .reg-right { padding:28px 20px; }
-          .biz-cards { grid-template-columns:1fr 1fr; }
-        }
-      `}</style>
-
-      <div className="reg-root">
-        <div className="reg-card">
-          <div className="reg-layout">
-
-            {/* LEFT */}
-            <div className="reg-left">
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 32 }}>
-                  <div style={{ width: 48, height: 48, borderRadius: 12, background: "linear-gradient(135deg, #1B2A6B, #2A9D8F)", display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontWeight: 900, fontSize: 20 }}>I</div>
-                  <div>
-                    <h2 style={{ fontFamily: "'Baloo 2'", fontSize: 18, fontWeight: 800, color: "#2A9D8F", margin: 0 }}>Intara Sales AI</h2>
-                    <p style={{ fontSize: 11, color: "rgba(255,255,255,.5)" }}>Asisten WhatsApp Anda</p>
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  {STEPS.map(s => (
-                    <div key={s.n} className={`reg-step-item ${currentStep === s.n ? "active" : currentStep > s.n ? "done" : ""}`}>
-                      <div className="reg-step-bubble">{currentStep > s.n ? "✓" : s.icon}</div>
-                      <div className="reg-step-label">
-                        <h4>Langkah {s.n} — {s.label}</h4>
-                        <p>{s.n === 1 ? "Isi data Anda" : s.n === 2 ? "Kode via WhatsApp" : "Akun Anda siap"}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ borderTop: "1px solid rgba(255,255,255,.1)", paddingTop: 20, marginTop: 28 }}>
-                {[
-                  { icon: "🔒", text: "Data terlindungi" },
-                  { icon: "📲", text: "Berjalan di WhatsApp" },
-                  { icon: "🆓", text: "100% Gratis" },
-                ].map((f, i) => (
-                  <div className="reg-feature" key={i}>
-                    <div className="reg-feature-icon">{f.icon}</div>
-                    <p>{f.text}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* RIGHT */}
-            <div className="reg-right">
-
-              {/* STEP 1 */}
-              {step === "form" && (
-                <>
-                  <div className="reg-title">Buat akun Anda</div>
-                  <p className="reg-sub">Cepat — hanya butuh 1 menit!</p>
-
-                  <form onSubmit={handleSendOtp}>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 18 }}>
-                      <div>
-                        <label className="reg-label">Nama Bisnis Anda</label>
-                        <input required className={`reg-input${form.name ? " filled" : ""}`} placeholder="Contoh: Toko Baju Anisa" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
-                      </div>
-                      <div>
-                        <label className="reg-label">Kata Sandi</label>
-                        <div className="reg-pass-wrap">
-                          <input required type={showPass ? "text" : "password"} className={`reg-input${form.password ? " filled" : ""}`} placeholder="Minimal 6 karakter" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} minLength={6} />
-                          <button type="button" className="reg-pass-toggle" onClick={() => setShowPass(p => !p)}>{showPass ? "🙈" : "👁️"}</button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Business type */}
-                    <div style={{ marginBottom: 18 }}>
-                      <label className="reg-label" style={{ marginBottom: 10 }}>
-                        Jenis bisnis Anda?
-                        <span style={{ fontSize: 12, color: "#9CA3AF", fontWeight: 400 }}> (pilih satu)</span>
-                      </label>
-                      <div className="biz-cards">
-                        {BUSINESS_TYPES.map(bt => (
-                          <div
-                            key={bt.value}
-                            className={`biz-card${form.business_type === bt.value ? " selected" : ""}`}
-                            style={{ borderColor: form.business_type === bt.value ? bt.color : "#E5E7EB", background: form.business_type === bt.value ? bt.bg : "#F9FAFB", boxShadow: form.business_type === bt.value ? `0 0 0 3px ${bt.color}22` : "none" }}
-                            onClick={() => setForm({ ...form, business_type: bt.value })}
-                          >
-                            {form.business_type === bt.value && (
-                              <div style={{ display: "inline-block", width: 16, height: 16, borderRadius: "50%", background: bt.color, color: "#fff", fontSize: 9, lineHeight: "16px", textAlign: "center", marginBottom: 3 }}>✓</div>
-                            )}
-                            <span className="biz-icon">{bt.icon}</span>
-                            <h4 style={{ color: form.business_type === bt.value ? bt.color : "#1B2A6B" }}>{bt.label}</h4>
-                            <p>{bt.sub}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Phone */}
-                    <div style={{ marginBottom: 6 }}>
-                      <label className="reg-label">Nomor WhatsApp</label>
-                      <div className="reg-phone-row" style={{ position: "relative" }}>
-                        <div style={{ position: "relative" }}>
-                          <button type="button" className="reg-dial-btn" onClick={() => setShowDial(p => !p)}>
-                            <span style={{ fontSize: 20 }}>{country.flag}</span>
-                            <small style={{ fontSize: 13 }}>+{country.dial}</small>
-                            <span style={{ fontSize: 10, color: "#9CA3AF" }}>▼</span>
-                          </button>
-                          {showDial && (
-                            <div className="reg-dial-dropdown">
-                              {COUNTRIES.map(c => (
-                                <div key={c.code} className="reg-dial-option" onClick={() => { setCountry(c); setShowDial(false); }}>
-                                  <span style={{ fontSize: 20 }}>{c.flag}</span>{c.name}<small>+{c.dial}</small>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                        <input required type="tel" className={`reg-input${localPhone ? " filled" : ""}`} placeholder="Contoh: 81234567890" value={localPhone} onChange={e => setLocalPhone(e.target.value)} style={{ flex: 1 }} />
-                      </div>
-                    </div>
-
-                    <div className="reg-tip">
-                      <span>💬</span>
-                      <p>Masukkan nomor WhatsApp Anda. Anda akan menerima kode konfirmasi via pesan.</p>
-                    </div>
-
-                    <button type="submit" className="reg-btn" disabled={loading || !localPhone || !form.name || !form.password}>
-                      {loading ? "⏳ Mengirim kode…" : <> Terima kode WhatsApp saya <span>→</span></>}
-                    </button>
-                  </form>
-
-                  <div className="reg-login">Sudah punya akun? <Link href="/login">Masuk di sini</Link></div>
-                </>
-              )}
-
-              {/* STEP 2 — OTP */}
-              {step === "otp" && (
-                <>
-                  <div className="reg-title">📲 Kode Konfirmasi</div>
-                  <p className="reg-sub">Cek WhatsApp di <strong>{country.flag} +{country.dial} {localPhone}</strong></p>
-                  <div className="reg-tip" style={{ marginBottom: 8 }}>
-                    <span>👀</span>
-                    <p>Buka WhatsApp dan cari pesan dari Intara Sales AI dengan kode 6 digit.</p>
-                  </div>
-                  <div className="reg-otp-row">
-                    {otp.map((d, i) => (
-                      <input key={i} ref={el => { otpRefs.current[i] = el; }} type="text" inputMode="numeric" maxLength={1} value={d}
-                        className={`reg-otp-box${d ? " filled" : ""}`}
-                        onChange={e => handleOtpChange(i, e.target.value)}
-                        onKeyDown={e => { if (e.key === "Backspace" && !d && i > 0) otpRefs.current[i - 1]?.focus(); }}
-                      />
-                    ))}
-                  </div>
-                  <button className="reg-otp-btn" disabled={loading || otp.some(d => !d)} onClick={() => handleVerifyOtp()}>
-                    {loading ? "⏳ Memverifikasi…" : "✅ Konfirmasi Kode"}
-                  </button>
-                  <div style={{ textAlign: "center", marginTop: 16, fontSize: 13, color: "#6B7280" }}>
-                    {resendCooldown > 0
-                      ? `⏰ Kirim ulang dalam ${resendCooldown}d`
-                      : <><span>Tidak menerima? </span>
-                          <button onClick={handleSendOtp as any} style={{ background: "none", border: "none", cursor: "pointer", color: "#1B2A6B", fontWeight: 700, fontSize: 13, textDecoration: "underline" }}>Kirim ulang kode</button>
-                        </>
-                    }
-                  </div>
-                  <div className="reg-tip" style={{ marginTop: 14 }}>
-                    <span>🔢</span>
-                    <p>Ketik 6 digit satu per satu. Kode berlaku 5 menit.</p>
-                  </div>
-                  <div style={{ textAlign: "center", marginTop: 14 }}>
-                    <button style={{ background: "none", border: "none", cursor: "pointer", color: "#6B7280", fontSize: 13 }} onClick={() => setStep("form")}>
-                      ← Perbaiki nomor saya
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {/* STEP 3 — CREATING */}
-              {step === "creating" && (
-                <div className="reg-creating">
-                  <div className="big-emoji">{selectedType?.icon || "🚀"}</div>
-                  <h3>Sedang menyiapkan akun Anda…</h3>
-                  <p style={{ color: "#6B7280", marginTop: 8 }}>Beberapa detik lagi Anda siap!</p>
-                </div>
-              )}
-            </div>
+      {/* The Hero Card */}
+      <div className="w-full max-w-[640px] m-auto bg-white/90 backdrop-blur-2xl border border-white rounded-[2rem] p-8 sm:p-12 shadow-[0_20px_80px_rgba(42,157,143,0.12)] relative z-10 animate-in fade-in slide-in-from-bottom-8 duration-700">
+        
+        {/* Brand Header */}
+        <div className="flex flex-col items-center justify-center text-center mb-10">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal to-blue-500 flex items-center justify-center font-black text-2xl text-white shadow-[0_8px_20px_rgba(42,157,143,0.3)] mb-6">
+            I
           </div>
+          <h2 className="text-3xl font-black text-navy-dark tracking-tight mb-2">
+            {step === "form" ? "Buat akun Anda" : step === "otp" ? "Verifikasi WhatsApp" : "Menyiapkan akun..."}
+          </h2>
+          <p className="text-gray-500 font-medium text-[15px]">
+            {step === "form" ? "Cepat — hanya butuh 1 menit!" : step === "otp" ? `Masukkan kode yang dikirim ke +${country.dial}${localPhone}` : "Hampir selesai!"}
+          </p>
         </div>
+
+        {/* STEP 1: FORM */}
+        {step === "form" && (
+          <form onSubmit={handleSendOtp} className="space-y-8 animate-in fade-in zoom-in-95 duration-500">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <label className="text-[13px] font-bold text-gray-700 block uppercase tracking-wider">Nama Bisnis Anda</label>
+                <input 
+                  required 
+                  className="w-full px-5 py-4 bg-gray-50 border border-gray-100 rounded-xl text-navy-dark font-semibold text-[15px] placeholder:text-gray-400 focus:bg-white focus:border-teal focus:ring-4 focus:ring-teal/10 outline-none transition-all" 
+                  placeholder="Contoh: Toko Baju Anisa" 
+                  value={form.name} 
+                  onChange={e => setForm({ ...form, name: e.target.value })} 
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[13px] font-bold text-gray-700 block uppercase tracking-wider">Kata Sandi</label>
+                <div className="relative">
+                  <input 
+                    required 
+                    type={showPass ? "text" : "password"} 
+                    className="w-full px-5 py-4 bg-gray-50 border border-gray-100 rounded-xl text-navy-dark font-semibold text-[15px] placeholder:text-gray-400 focus:bg-white focus:border-teal focus:ring-4 focus:ring-teal/10 outline-none transition-all" 
+                    placeholder="Minimal 6 karakter" 
+                    value={form.password} 
+                    onChange={e => setForm({ ...form, password: e.target.value })} 
+                    minLength={6} 
+                  />
+                  <button type="button" className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors" onClick={() => setShowPass(p => !p)}>
+                    {showPass ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Business type */}
+            <div className="space-y-4">
+              <label className="text-[13px] font-bold text-gray-700 flex items-center gap-2 uppercase tracking-wider">
+                Pilih Jenis Bisnis
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {BUSINESS_TYPES.map(bt => {
+                  const Icon = bt.icon;
+                  const isSelected = form.business_type === bt.value;
+                  return (
+                    <div
+                      key={bt.value}
+                      className={`group relative cursor-pointer transition-all duration-300 border rounded-xl p-4 text-center overflow-hidden ${
+                        isSelected 
+                          ? 'border-teal bg-teal/5 shadow-[0_8px_20px_rgba(42,157,143,0.15)] -translate-y-1' 
+                          : 'border-gray-100 bg-white hover:bg-gray-50 hover:border-gray-200'
+                      }`}
+                      onClick={() => setForm({ ...form, business_type: bt.value })}
+                    >
+                      {/* Inner glow on selected */}
+                      {isSelected && <div className="absolute inset-0 bg-teal/5 animate-pulse" />}
+                      
+                      {isSelected && (
+                        <div className="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center bg-teal text-white shadow-lg animate-in zoom-in">
+                          <Check className="w-3 h-3 font-bold" />
+                        </div>
+                      )}
+                      <Icon className={`w-7 h-7 mx-auto mb-3 transition-colors ${isSelected ? 'text-teal' : 'text-gray-400 group-hover:text-gray-600'}`} />
+                      <h4 className={`text-[13px] font-bold mb-1 leading-tight transition-colors ${isSelected ? 'text-teal-700' : 'text-navy-dark'}`}>{bt.label}</h4>
+                      <p className="text-[11px] text-gray-500 leading-tight line-clamp-2">{bt.sub}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Phone */}
+            <div className="space-y-2">
+              <label className="text-[13px] font-bold text-gray-700 block uppercase tracking-wider">Nomor WhatsApp</label>
+              <div className="flex gap-3 relative">
+                <div className="relative">
+                  <button 
+                    type="button" 
+                    className="flex items-center gap-2 px-4 py-4 bg-gray-50 border border-gray-100 rounded-xl text-navy-dark font-bold text-[15px] hover:border-teal focus:ring-4 focus:ring-teal/10 transition-all outline-none" 
+                    onClick={() => setShowDial(p => !p)}
+                  >
+                    <span className="text-gray-500 text-sm">{country.code}</span>
+                    <span>+{country.dial}</span>
+                    <ChevronDown className="w-4 h-4 text-gray-400" />
+                  </button>
+                  {showDial && (
+                    <div className="absolute z-50 top-full left-0 mt-2 w-[280px] bg-white border border-gray-100 rounded-xl shadow-2xl max-h-[300px] overflow-y-auto animate-in fade-in slide-in-from-top-2">
+                      {COUNTRIES.map(c => (
+                        <div key={c.code} className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50 transition-colors" onClick={() => { setCountry(c); setShowDial(false); }}>
+                          <span className="font-bold text-sm text-gray-400 w-8">{c.code}</span>
+                          <span className="font-semibold text-navy-dark text-[14px]">{c.name}</span>
+                          <span className="text-teal-600 text-[13px] ml-auto font-medium">+{c.dial}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <input 
+                  required 
+                  type="tel" 
+                  className="flex-1 px-5 py-4 bg-gray-50 border border-gray-100 rounded-xl text-navy-dark font-semibold text-[15px] placeholder:text-gray-400 focus:bg-white focus:border-teal focus:ring-4 focus:ring-teal/10 outline-none transition-all" 
+                  placeholder="81234567890" 
+                  value={localPhone} 
+                  onChange={e => setLocalPhone(e.target.value)} 
+                />
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 p-4 bg-teal-50/50 border border-teal-100 rounded-xl">
+              <Info className="w-5 h-5 text-teal-600 mt-0.5 shrink-0" />
+              <p className="text-[13px] font-medium text-teal-900/80 leading-relaxed">Masukkan nomor WhatsApp aktif Anda. Kami akan mengirimkan kode konfirmasi 6-digit.</p>
+            </div>
+
+            <button 
+              type="submit" 
+              disabled={loading || !localPhone || !form.name || !form.password}
+              className="group w-full bg-gradient-to-r from-navy to-teal hover:from-navy-dark hover:to-teal-light text-white py-4 rounded-xl font-bold text-[15px] shadow-[0_8px_20px_rgba(42,157,143,0.25)] hover:shadow-[0_8px_30px_rgba(42,157,143,0.4)] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
+            >
+              {loading ? <><Loader2 className="w-5 h-5 animate-spin" /> Mengirim kode…</> : <>Terima kode WhatsApp <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" /></>}
+            </button>
+            
+            <p className="mt-8 text-center text-[14px] font-medium text-gray-500">
+              Sudah punya akun? <Link href="/login" className="font-bold text-teal hover:text-teal-600 transition-colors">Masuk di sini</Link>
+            </p>
+          </form>
+        )}
+
+        {/* STEP 2: OTP */}
+        {step === "otp" && (
+          <div className="max-w-md mx-auto text-center animate-in fade-in zoom-in-95 duration-500">
+            <div className="flex justify-center gap-3 mb-10">
+              {otp.map((d, i) => (
+                <input 
+                  key={i} 
+                  ref={el => { otpRefs.current[i] = el; }} 
+                  type="text" 
+                  inputMode="numeric" 
+                  maxLength={1} 
+                  value={d}
+                  className="w-12 h-14 sm:w-14 sm:h-16 bg-white border-2 border-gray-200 rounded-xl text-center text-2xl font-black text-navy focus:border-teal focus:ring-4 focus:ring-teal/10 outline-none transition-all"
+                  onChange={e => handleOtpChange(i, e.target.value)}
+                  onKeyDown={e => { if (e.key === "Backspace" && !d && i > 0) otpRefs.current[i - 1]?.focus(); }}
+                />
+              ))}
+            </div>
+
+            <button 
+              className="w-full mb-8 bg-gradient-to-r from-navy to-teal hover:from-navy-dark hover:to-teal-light text-white py-4 rounded-xl font-bold text-[15px] shadow-[0_8px_20px_rgba(42,157,143,0.25)] hover:shadow-[0_8px_30px_rgba(42,157,143,0.4)] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
+              disabled={loading || otp.some(d => !d)} 
+              onClick={() => handleVerifyOtp()}
+            >
+              {loading ? <><Loader2 className="w-5 h-5 animate-spin" /> Memverifikasi…</> : "Konfirmasi Kode"}
+            </button>
+
+            <div className="text-[14px] text-gray-500 font-medium mb-8">
+              {resendCooldown > 0
+                ? <span>Kirim ulang tersedia dalam <strong className="text-navy">{resendCooldown}s</strong></span>
+                : <>Tidak menerima? <button onClick={handleSendOtp as any} className="text-teal font-bold hover:text-teal-600">Kirim ulang kode</button></>
+              }
+            </div>
+
+            <button className="flex items-center justify-center gap-2 text-[14px] font-bold text-gray-400 hover:text-navy transition-colors mx-auto" onClick={() => setStep("form")}>
+              <ArrowLeft className="w-4 h-4" /> Perbaiki nomor telepon
+            </button>
+          </div>
+        )}
+
+        {/* STEP 3: CREATING */}
+        {step === "creating" && (
+          <div className="text-center py-10 animate-in fade-in zoom-in duration-500">
+            <div className="w-24 h-24 bg-gradient-to-br from-teal to-blue-500 rounded-full flex items-center justify-center mx-auto mb-8 shadow-[0_8px_30px_rgba(42,157,143,0.4)] animate-pulse" style={{ animationDuration: '2s' }}>
+              {BUSINESS_TYPES.find(t => t.value === form.business_type)?.icon ? (
+                (() => {
+                  const Icon = BUSINESS_TYPES.find(t => t.value === form.business_type)!.icon;
+                  return <Icon className="w-10 h-10 text-white" />;
+                })()
+              ) : (
+                <Sparkles className="w-10 h-10 text-white" />
+              )}
+            </div>
+            <h3 className="text-2xl font-black text-navy-dark tracking-tight mb-2">Membuat Workspace Anda</h3>
+            <p className="text-gray-500 font-medium">Mohon tunggu sebentar...</p>
+          </div>
+        )}
+
       </div>
-    </>
+    </div>
   );
 }

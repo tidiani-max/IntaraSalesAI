@@ -5,9 +5,7 @@ import toast from "react-hot-toast";
 import { authApi } from "@/lib/api";
 import Cookies from "js-cookie";
 import Link from "next/link";
-
-// ── Intara Sales AI brand colors ─────────────────────────────────────────────
-// Navy: #1B2A6B  |  Teal: #2A9D8F
+import { AlertCircle, Eye, EyeOff, Loader2, ArrowRight, ArrowLeft } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -28,22 +26,15 @@ export default function LoginPage() {
     return () => window.removeEventListener("voiceagent:action", handler as EventListener);
   }, [router]);
 
-    const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
     setLoading(true);
-    let phone = form.phone_number.trim().replace(/\s+/g, "");
-    if (phone.startsWith("0")) phone = "+62" + phone.slice(1);
-    else if (phone.startsWith("62") && !phone.startsWith("+")) phone = "+" + phone;
-    else if (!phone.startsWith("+")) phone = "+" + phone;
     try {
-      const res = await authApi.login({ ...form, phone_number: phone });
+      const res = await authApi.login(form);
       Cookies.set("access_token", res.data.access_token, { expires: 7 });
-const check = Cookies.get("access_token");
-if (check) {
-  toast.success("Selamat datang kembali! 🎉");
-  router.replace("/dashboard");
-}
+      toast.success("Selamat datang kembali!");
+      router.push("/dashboard");
     } catch (err: any) {
       const status = err.response?.status;
       const detail = err.response?.data?.detail || "";
@@ -59,184 +50,104 @@ if (check) {
   };
 
   return (
-    <>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Baloo+2:wght@400;600;700;800&display=swap');
+    <div className="min-h-screen flex items-center justify-center font-sans bg-[#F8FAFC] relative overflow-hidden p-6">
+      {/* Back Button */}
+      <Link href="/" className="absolute top-6 left-6 sm:top-8 sm:left-8 flex items-center gap-2 text-gray-500 hover:text-teal font-bold transition-colors z-20">
+        <ArrowLeft className="w-5 h-5" /> Kembali
+      </Link>
 
-        .reg-root {
-          min-height: 100vh;
-          background: linear-gradient(135deg, #111C4E 0%, #1B2A6B 40%, #2A3F8F 100%);
-          display: flex; align-items: center; justify-content: center;
-          padding: 24px 16px; font-family: 'Nunito', sans-serif;
-          position: relative; overflow: hidden;
-        }
+      {/* Light Mode Cinematic Background */}
+      <div className="absolute top-[-20%] left-[-10%] w-[800px] h-[800px] rounded-full bg-teal/10 blur-[150px] pointer-events-none animate-pulse" style={{ animationDuration: '10s' }} />
+      <div className="absolute bottom-[-20%] right-[-10%] w-[800px] h-[800px] rounded-full bg-blue-500/10 blur-[150px] pointer-events-none animate-pulse" style={{ animationDuration: '12s' }} />
+      <div className="absolute top-[30%] left-[40%] w-[500px] h-[500px] rounded-full bg-indigo-500/5 blur-[120px] pointer-events-none" />
 
-        .reg-card {
-          width: 100%; max-width: 850px;
-          background: #fff; border-radius: 28px;
-          box-shadow: 0 32px 80px rgba(0,0,0,0.35);
-          overflow: hidden; z-index: 1;
-          animation: slideUp .5s cubic-bezier(.22,1,.36,1) both;
-        }
+      {/* The Hero Card (Light Mode) */}
+      <div className="w-full max-w-[440px] bg-white/90 backdrop-blur-2xl border border-white rounded-[2rem] p-8 sm:p-10 shadow-[0_20px_80px_rgba(42,157,143,0.12)] relative z-10 animate-in fade-in slide-in-from-bottom-8 duration-700">
+        
+        {/* Brand Header */}
+        <div className="flex flex-col items-center justify-center text-center mb-10">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal to-blue-500 flex items-center justify-center font-black text-2xl text-white shadow-[0_8px_20px_rgba(42,157,143,0.3)] mb-6">
+            I
+          </div>
+          <h2 className="text-3xl font-black text-navy-dark tracking-tight mb-2">Selamat datang!</h2>
+          <p className="text-gray-500 font-medium text-[15px]">Masuk untuk mengakses dasbor Intara.</p>
+        </div>
 
-        @keyframes slideUp { from { opacity:0; transform:translateY(40px); } to { opacity:1; transform:translateY(0); } }
+        {errorMsg && (
+          <div className="mb-8 p-4 rounded-2xl bg-red-50 border border-red-100 flex items-start gap-3 animate-in fade-in slide-in-from-top-2">
+            <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
+            <p className="text-sm font-semibold text-red-700">{errorMsg}</p>
+          </div>
+        )}
 
-        .reg-layout { display: grid; grid-template-columns: 300px 1fr; min-height: 500px; }
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="space-y-2">
+            <label className="text-[13px] font-bold text-gray-700 block uppercase tracking-wider">Nomor WhatsApp</label>
+            <input
+              required
+              type="tel"
+              placeholder="+6281234567890"
+              className="w-full px-5 py-4 bg-gray-50 border border-gray-100 rounded-xl text-navy-dark font-semibold text-[15px] placeholder:text-gray-400 focus:bg-white focus:border-teal focus:ring-4 focus:ring-teal/10 outline-none transition-all"
+              value={form.phone_number}
+              onChange={(e) => setForm({ ...form, phone_number: e.target.value })}
+            />
+          </div>
 
-        .reg-left {
-          background: linear-gradient(180deg, #1B2A6B 0%, #111C4E 100%);
-          padding: 48px 36px; display: flex; flex-direction: column; justify-content: space-between;
-        }
-
-        .reg-left-brand { display: flex; align-items: center; gap: 14px; }
-        .reg-left-brand h2 {
-          font-family: 'Baloo 2', sans-serif; font-size: 22px;
-          font-weight: 800; color: #2A9D8F;
-        }
-
-        .reg-right { padding: 48px 40px; display: flex; flex-direction: column; justify-content: center; }
-        .reg-right-title { font-family: 'Baloo 2', sans-serif; font-size: 28px; font-weight: 800; color: #1B2A6B; margin-bottom: 4px; }
-        .reg-right-sub { font-size: 15px; color: #6B7280; margin-bottom: 32px; }
-
-        .reg-field { margin-bottom: 20px; }
-        .reg-field label { display: block; font-size: 13px; font-weight: 700; color: #374151; margin-bottom: 7px; }
-
-        .reg-input {
-          width: 100%; padding: 14px 16px;
-          background: #F9FAFB; border: 2px solid #E5E7EB;
-          border-radius: 12px; color: #1B2A6B; font-size: 15px; font-weight: 600; outline: none;
-          transition: all .2s; box-sizing: border-box;
-        }
-        .reg-input:focus { border-color: #2A9D8F; box-shadow: 0 0 0 4px rgba(42,157,143,.12); }
-
-        .reg-pass-wrap { position: relative; }
-        .reg-pass-toggle {
-          position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
-          background: none; border: none; cursor: pointer; font-size: 18px;
-        }
-
-        .reg-btn {
-          width: 100%; padding: 16px; margin-top: 10px;
-          background: linear-gradient(135deg, #1B2A6B, #2A9D8F);
-          border: none; border-radius: 14px; color: #fff;
-          font-family: 'Baloo 2', sans-serif; font-size: 17px; font-weight: 800;
-          cursor: pointer; transition: transform .15s;
-          box-shadow: 0 6px 20px rgba(27,42,107,.35);
-        }
-        .reg-btn:hover:not(:disabled) { transform: translateY(-2px); }
-        .reg-btn:disabled { opacity: .7; cursor: not-allowed; }
-
-        .reg-login-link { text-align: center; margin-top: 24px; font-size: 14px; color: #6B7280; }
-        .reg-login-link a { color: #1B2A6B; font-weight: 700; text-decoration: none; }
-
-        @media (max-width: 700px) {
-          .reg-layout { grid-template-columns: 1fr; }
-          .reg-left { display: none; }
-          .reg-right { padding: 32px 24px; }
-        }
-      `}</style>
-
-      <div className="reg-root">
-        <div className="reg-card">
-          <div className="reg-layout">
-
-            {/* Left Panel */}
-            <div className="reg-left">
-              <div className="reg-left-brand">
-                <div style={{
-                  width: 50, height: 50, borderRadius: 12,
-                  background: "linear-gradient(135deg, #1B2A6B, #2A9D8F)",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: 24, color: "white", fontWeight: 900,
-                }}>I</div>
-                <div>
-                  <h2>Intara Sales AI</h2>
-                  <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "12px" }}>Kelola bisnis Anda dengan mudah</p>
-                </div>
-              </div>
-
-              <div style={{ marginBottom: "20px" }}>
-                <div style={{ background: "rgba(42,157,143,0.12)", padding: "20px", borderRadius: "16px", border: "1px solid rgba(42,157,143,0.25)" }}>
-                  <p style={{ color: "#2A9D8F", fontWeight: 800, fontSize: "14px", marginBottom: "8px" }}>💡 Tahukah Anda?</p>
-                  <p style={{ color: "#fff", fontSize: "13px", lineHeight: "1.5", opacity: 0.9 }}>
-                    WhatsApp Anda membalas pesan dan mencatat pesanan secara otomatis. Anda hanya perlu mengkonfirmasinya di dasbor Intara Sales AI.
-                  </p>
-                </div>
-              </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-[13px] font-bold text-gray-700 block uppercase tracking-wider">Kata Sandi</label>
+              <Link 
+                href="/forgot-password" 
+                className="text-[13px] font-bold text-teal hover:text-teal-600 transition-colors"
+              >
+                Lupa sandi?
+              </Link>
             </div>
-
-            {/* Right Panel */}
-            <div className="reg-right">
-              <div className="reg-right-title">Selamat datang kembali!</div>
-              <p className="reg-right-sub">Masuk untuk mengakses dasbor bisnis Anda.</p>
-
-              {errorMsg && (
-                <div style={{
-                  background: "#FEF2F2", color: "#B91C1C", padding: "14px 16px",
-                  borderRadius: 12, fontSize: 14, fontWeight: 600,
-                  marginBottom: 20, border: "1px solid #FEE2E2",
-                  display: "flex", alignItems: "center", gap: 10,
-                }}>
-                  <span style={{ fontSize: 18, flexShrink: 0 }}>⚠️</span>
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleSubmit}>
-                <div className="reg-field">
-                  <label>Nomor WhatsApp</label>
-                  <input
-                    required type="tel" className="reg-input"
-                    placeholder="Contoh: +6281234567890"
-                    value={form.phone_number}
-                    onChange={(e) => setForm({ ...form, phone_number: e.target.value })}
-                  />
-                </div>
-
-                <div className="reg-field">
-                  <label>Kata Sandi</label>
-                  <div className="reg-pass-wrap">
-                    <input
-                      required type={showPass ? "text" : "password"}
-                      className="reg-input"
-                      placeholder="Kata sandi rahasia Anda"
-                      value={form.password}
-                      onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    />
-                    <button type="button" className="reg-pass-toggle" onClick={() => setShowPass(!showPass)}>
-                      {showPass ? "🙈" : "👁️"}
-                    </button>
-                  </div>
-                </div>
-                <div style={{ textAlign: "right", marginBottom: 20 }}>
-                  <Link 
-                    href="/forgot-password" 
-                    style={{ 
-                      color: "#2A9D8F", 
-                      fontSize: "13px", 
-                      fontWeight: 600, 
-                      textDecoration: "none",
-                      transition: "opacity 0.2s"
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.opacity = "0.7"}
-                    onMouseLeave={(e) => e.currentTarget.style.opacity = "1"}
-                  >
-                    Lupa kata sandi?
-                  </Link>
-                </div>
-
-                <button id="login-submit" type="submit" className="reg-btn" disabled={loading}>
-                  {loading ? "Sedang masuk..." : "Masuk →"}
-                </button>
-              </form>
-
-              <div className="reg-login-link">
-                Belum punya akun? <Link href="/register">Daftar dalam 2 menit</Link>
-              </div>
+            <div className="relative">
+              <input
+                required
+                type={showPass ? "text" : "password"}
+                placeholder="Masukkan kata sandi"
+                className="w-full px-5 py-4 bg-gray-50 border border-gray-100 rounded-xl text-navy-dark font-semibold text-[15px] placeholder:text-gray-400 focus:bg-white focus:border-teal focus:ring-4 focus:ring-teal/10 outline-none transition-all"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+              />
+              <button
+                type="button"
+                className="absolute right-5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                onClick={() => setShowPass(!showPass)}
+              >
+                {showPass ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
             </div>
           </div>
-        </div>
+
+          <button
+            id="login-submit"
+            type="submit"
+            disabled={loading}
+            className="group w-full mt-4 bg-gradient-to-r from-navy to-teal hover:from-navy-dark hover:to-teal-light text-white py-4 rounded-xl font-bold text-[15px] shadow-[0_8px_20px_rgba(42,157,143,0.25)] hover:shadow-[0_8px_30px_rgba(42,157,143,0.4)] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" />
+                Membuka Dasbor...
+              </>
+            ) : (
+              <>
+                Masuk <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              </>
+            )}
+          </button>
+        </form>
+
+        <p className="mt-10 text-center text-[14px] font-medium text-gray-500">
+          Belum punya akun?{" "}
+          <Link href="/register" className="font-bold text-teal hover:text-teal-600 transition-colors">
+            Daftar sekarang
+          </Link>
+        </p>
       </div>
-    </>
+    </div>
   );
 }
