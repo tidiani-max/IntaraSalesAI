@@ -192,105 +192,101 @@ function SubscriptionBanner() {
   return null;
 }
 
-// ── Nav items (per business type) ─────────────────────────────────────────────
-// ── Nav items (per business type) ─────────────────────────────────────────────
-// SECTION 6: Added { href: "/dashboard/coupons", label: "Kupon", icon: "🎟️" }
-//            after Promotions in ALL branches.
+// ── Nav items (capability-driven) ───────────────────────────────────────────
+// Replaces the old hardcoded per-type switch. Which items appear is now
+// determined by resolved capability flags on the Business object
+// (has_catalog / supports_order / supports_booking) instead of duplicating
+// a full nav array per business_type. Label/icon variety per type is kept
+// (e.g. "Pesanan" vs "Reservasi" vs "Janji Temu") via small lookup maps,
+// since that's what reads naturally in Indonesian for each vertical —
+// only the *gating* (whether the item shows at all) is now capability-driven.
 interface NavItem {
   href: string;
   label: string;
   icon: string;
 }
 
-function getNavItems(type: BusinessType): NavItem[] {
-  const shared: NavItem[] = [
-    { href: "/dashboard",               label: "Beranda",    icon: "🏠" },
-    { href: "/dashboard/settings",      label: "Pengaturan", icon: "⚙️" },
-    { href: "/dashboard/conversations", label: "Pesan",      icon: "💬" },
-    { href: "/dashboard/promotions",    label: "Promosi",    icon: "📢" },
-    { href: "/dashboard/coupons",       label: "Kupon",      icon: "🎟️" },  // ← NEW
-    { href: "/dashboard/analytics",     label: "Analitik",   icon: "📊" },
-    { href: "/dashboard/account",       label: "Akun Saya",  icon: "👤" },
+// Catalog page label/icon per type — purely cosmetic, catalog SHAPE itself
+// is still controlled by getConfig() in products/page.tsx (unaffected by
+// this refactor — has_catalog only gates whether the nav link shows, and per
+// your instruction the catalog nav link always shows regardless of has_catalog).
+const CATALOG_NAV: Record<BusinessType, { label: string; icon: string }> = {
+  products_seller:    { label: "Produk",        icon: "📦" },
+  fnb:                 { label: "Menu",          icon: "🍽️" },
+  service_information: { label: "Layanan Saya",  icon: "🛠️" },
+  transport:           { label: "Layanan Saya",  icon: "🚗" },
+  health:              { label: "Layanan Saya",  icon: "🏥" },
+  education:           { label: "Layanan Saya",  icon: "📚" },
+  real_estate:         { label: "Properti Saya", icon: "🏠" },
+  events:              { label: "Acara Saya",    icon: "🎉" },
+  travel_packages:     { label: "Paket",         icon: "🕌" },
+  custom:              { label: "Produk",        icon: "📦" },
+};
+
+// Order page label/icon per type (only products_seller / fnb have supports_order = true today)
+const ORDER_NAV: Record<string, { label: string; icon: string }> = {
+  products_seller:     { label: "Pesanan", icon: "💳" },
+  fnb:                  { label: "Pesanan", icon: "🧾" },
+  service_information:  { label: "Pesanan", icon: "💳" },
+};
+
+// Booking (appointments) page label/icon per type
+const BOOKING_NAV: Record<string, { label: string; icon: string }> = {
+  service_information: { label: "Janji Temu", icon: "📅" },
+  health:               { label: "Janji Temu", icon: "📅" },
+  education:            { label: "Janji Temu", icon: "📅" },
+  real_estate:          { label: "Janji Temu", icon: "📅" },
+  events:               { label: "Reservasi",  icon: "🎟️" },
+  transport:            { label: "Reservasi",  icon: "📅" },
+  travel_packages:      { label: "Janji Temu", icon: "📋" },
+};
+
+const SHARED_TAIL: NavItem[] = [
+  { href: "/dashboard/settings",      label: "Pengaturan", icon: "⚙️" },
+  { href: "/dashboard/conversations", label: "Pesan",      icon: "💬" },
+  { href: "/dashboard/promotions",    label: "Promosi",    icon: "📢" },
+  { href: "/dashboard/coupons",       label: "Kupon",      icon: "🎟️" },
+  { href: "/dashboard/analytics",     label: "Analitik",   icon: "📊" },
+  { href: "/dashboard/account",       label: "Akun Saya",  icon: "👤" },
+];
+
+// NOTE: catalog nav item ALWAYS shows regardless of has_catalog, per
+// product decision — has_catalog is not used to gate /dashboard/products.
+function getNavItems(business: Business): NavItem[] {
+  const type = business.business_type;
+
+  // Fall back to legacy per-type defaults if capability fields aren't present
+  // yet (e.g. backend hasn't shipped the refactor for this account). This
+  // keeps the dashboard usable mid-rollout instead of showing an empty nav.
+  const supportsOrder   = business.has_order   ?? (type === "products_seller" || type === "fnb");
+  const supportsBooking = business.has_booking ?? !["products_seller", "fnb", "custom"].includes(type);
+
+  const items: NavItem[] = [
+    { href: "/dashboard", label: "Beranda", icon: "🏠" },
   ];
 
-  if (type === "products_seller") {
-    return [
-      { href: "/dashboard",          label: "Beranda",  icon: "🏠" },
-      { href: "/dashboard/products", label: "Produk",   icon: "📦" },
-      { href: "/dashboard/orders",   label: "Pesanan",  icon: "💳" },
-      ...shared.slice(1),
-    ];
+  const catalogCfg = CATALOG_NAV[type] ?? CATALOG_NAV.products_seller;
+  items.push({ href: "/dashboard/products", label: catalogCfg.label, icon: catalogCfg.icon });
+
+  if (supportsOrder && ORDER_NAV[type]) {
+    items.push({ href: "/dashboard/orders", ...ORDER_NAV[type] });
   }
+
+  if (supportsBooking && BOOKING_NAV[type]) {
+    items.push({ href: "/dashboard/appointments", ...BOOKING_NAV[type] });
+  }
+
+  // FnB gets table booking as its own page, separate from order-based /orders.
+  // This is the one case where a type can have BOTH supportsOrder and a
+  // booking-shaped page, since "table booking" isn't the generic
+  // supports_booking capability (FnB has no consultations/appointments) —
+  // it's a fixed FnB-only add-on per the capability matrix.
   if (type === "fnb") {
-    return [
-      { href: "/dashboard",          label: "Beranda",  icon: "🏠" },
-      { href: "/dashboard/products", label: "Menu",     icon: "🍽️" },
-      { href: "/dashboard/orders",   label: "Pesanan",  icon: "🧾" },
-      ...shared.slice(1),
-    ];
+    items.push({ href: "/dashboard/table-bookings", label: "Reservasi Meja", icon: "🍽️" });
   }
-  if (type === "service_information") {
-    return [
-      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Janji Temu",   icon: "📅" },
-      { href: "/dashboard/products",     label: "Layanan Saya", icon: "🛠️" },
-      ...shared.slice(1),
-    ];
-  }
-  if (type === "health") {
-    return [
-      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Janji Temu",   icon: "📅" },
-      { href: "/dashboard/products",     label: "Layanan Saya", icon: "🏥" },
-      ...shared.slice(1),
-    ];
-  }
-  if (type === "education") {
-    return [
-      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Janji Temu",   icon: "📅" },
-      { href: "/dashboard/products",     label: "Layanan Saya", icon: "📚" },
-      ...shared.slice(1),
-    ];
-  }
-  if (type === "real_estate") {
-    return [
-      { href: "/dashboard",              label: "Beranda",       icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Janji Temu",    icon: "📅" },
-      { href: "/dashboard/products",     label: "Properti Saya", icon: "🏠" },
-      ...shared.slice(1),
-    ];
-  }
-  if (type === "events") {
-    return [
-      { href: "/dashboard",              label: "Beranda",    icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Reservasi",  icon: "🎟️" },
-      { href: "/dashboard/products",     label: "Acara Saya", icon: "🎉" },
-      ...shared.slice(1),
-    ];
-  }
-  if (type === "transport") {
-    return [
-      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Reservasi",    icon: "📅" },
-      { href: "/dashboard/products",     label: "Layanan Saya", icon: "🚗" },
-      ...shared.slice(1),
-    ];
-  }
-  if (type === "travel_packages") {
-    return [
-      { href: "/dashboard",               label: "Beranda",    icon: "🏠" },
-      { href: "/dashboard/products",      label: "Paket",      icon: "🕌" },
-      { href: "/dashboard/appointments",  label: "Pendaftar",  icon: "📋" },
-      { href: "/dashboard/conversations", label: "Pesan",      icon: "💬" },
-      { href: "/dashboard/promotions",    label: "Promosi",    icon: "📢" },
-      { href: "/dashboard/coupons",       label: "Kupon",      icon: "🎟️" },  // ← NEW
-      { href: "/dashboard/analytics",     label: "Analitik",   icon: "📊" },
-      { href: "/dashboard/settings",      label: "Pengaturan", icon: "⚙️" },
-      { href: "/dashboard/account",       label: "Akun Saya",  icon: "👤" },
-    ];
-  }
-  return shared;
+
+  items.push(...SHARED_TAIL);
+  return items;
 }
 
 const TYPE_LABELS: Record<BusinessType, string> = {
@@ -318,16 +314,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (!token) { router.push("/login"); return; }
     authApi.me()
       .then((res) => setBusiness(res.data))
-      .catch(() => { Cookies.remove("access_token"); router.push("/login"); })
+      .catch((err) => {
+  if (err.response?.status === 401 || !err.response) {
+    Cookies.remove("access_token");
+    router.push("/login");
+  } else {
+    setLoading(false);
+  }
+})
       .finally(() => setLoading(false));
   }, [router]);
 
   const logout = () => { Cookies.remove("access_token"); router.push("/login"); };
 
-  if (loading || !business) return null;
+  if (loading) return (
+  <div style={{ display:"flex", alignItems:"center", justifyContent:"center", minHeight:"100vh", fontFamily:"Nunito, sans-serif" }}>
+    <p style={{ color:"#6B7280", fontSize:16 }}>Memuat dasbor…</p>
+  </div>
+);
+if (!business) return null;
 
   const isConnected = business.whatsapp_connected === true;
-  const navItems    = getNavItems(business.business_type);
+  const navItems    = getNavItems(business);
   const pageLabel   = navItems.find((n) => n.href === pathname)?.label || "Dasbor";
 
   return (

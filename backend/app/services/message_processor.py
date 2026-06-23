@@ -25,6 +25,34 @@ v21 — IntaraSales v3:
   - Conversation summary buffer triggered after each message.
   - Payment screenshot enhanced with vision-based keyword verification.
   - process_text_message() accepts optional background_tasks param.
+v22 — Capability matrix refactor:
+  - COMMERCE_TYPES / SERVICE_CATALOGUE_TYPES / TRAVEL_TYPES / INFO_TYPES
+    buckets replaced by app.services.capabilities (single source of truth
+    shared with ai_service.py). TRAVEL_TYPES / FNB_TYPES / COMMERCE_TYPES
+    remain as identity constants (still needed — they gate type-SPECIFIC
+    conversational flows like the travel document funnel, not generic
+    capability behavior).
+  - service_information now gets a real catalog + booking flow (it used to
+    be bucketed with custom as "info-only" — this is a genuine behavior
+    change requested by the new capability matrix, not a no-op refactor).
+  - FnB now supports a SECOND, independent booking flow (table reservation)
+    alongside its existing order flow — both can fire in the same
+    conversation. Reuses the existing Appointment model (service_name=
+    "Reservasi Meja", routed via the adresse= keyword mechanism already
+    used for service appointments) rather than adding new tables/columns.
+  - payment-in-chat is now resolved per-business via capabilities.py and
+    threaded into the relevant ai_service prompt builder instead of the
+    payment step being unconditionally present in every prompt.
+v23 — Complaint feature:
+  - _parse_komplain_tag() / _save_complaint(): universal complaint capture,
+    available to ALL business types (not gated by capabilities.py).
+  - process_image_message(): now also detects [GAMBAR: komplain] from
+    Claude Vision (photo evidence of a complaint) and saves it; also passes
+    is_travel to analyze_image_message() so the generic document reply
+    text isn't forced into the travel-specific passport→KTP script for
+    non-travel businesses.
+  - process_text_message(): detects [KOMPLAIN:] tag emitted by the AI,
+    strips it from the visible reply, and saves the complaint.
 """
 import json
 import re
@@ -56,6 +84,13 @@ from app.models.product import Product
 from app.models.appointment import Appointment, AppointmentStatus, PaymentStatus, AppointmentType
 from app.services import whatsapp_service, ai_service
 from app.services.speech_service import detect_intent
+from app.services.capabilities import (
+    ALL_CATALOGUE_TYPES,
+    ORDER_TYPES,
+    BOOKING_TYPES,
+    INFO_TYPES,
+    resolve_booking_payment_in_chat,
+)
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -63,24 +98,20 @@ logger = logging.getLogger(__name__)
 
 LANGUAGE = "indonesian"
 
+# ── Type identity constants ─────────────────────────────────────────────────
+# NOTE: ALL_CATALOGUE_TYPES / ORDER_TYPES / BOOKING_TYPES / INFO_TYPES are now
+# derived from app.services.capabilities (the matrix). The constants below
+# remain because they gate TYPE-SPECIFIC conversational flows (the travel
+# document/DP funnel, FnB's dual order+booking handling) rather than generic
+# capability behavior — they are not "buckets" that need re-deriving.
 COMMERCE_TYPES = {BusinessType.PRODUCTS_SELLER}
 FNB_TYPES      = {BusinessType.FNB}
-SERVICE_CATALOGUE_TYPES = {
-    BusinessType.TRANSPORT,
-    BusinessType.HEALTH,
-    BusinessType.EDUCATION,
-    BusinessType.REAL_ESTATE,
-    BusinessType.EVENTS,
-}
-TRAVEL_TYPES = {BusinessType.TRAVEL_PACKAGES}
-
-ALL_CATALOGUE_TYPES = COMMERCE_TYPES | FNB_TYPES | SERVICE_CATALOGUE_TYPES | TRAVEL_TYPES
-APPOINTMENT_TYPES   = SERVICE_CATALOGUE_TYPES | TRAVEL_TYPES
-INFO_TYPES          = {BusinessType.SERVICE_INFORMATION, BusinessType.CUSTOM}
+TRAVEL_TYPES   = {BusinessType.TRAVEL_PACKAGES}
 
 APPOINTMENT_KEYWORDS = {
     "pendaftaran", "janji temu", "kunjungan",
     "penawaran / reservasi", "penawaran", "reservasi",
+    "reservasi meja",   # FnB table booking — routes [COMMANDE:] → appointment instead of order
 }
 
 
@@ -305,6 +336,36 @@ def _parse_commande_tag(ai_reply: str) -> dict | None:
     return parsed
 
 
+def _parse_komplain_tag(ai_reply: str) -> dict | None:
+    """
+    Parses the universal [KOMPLAIN: kategori=...| deskripsi=...] tag.
+    Emitted by every business type's system prompt (see
+    ai_service._build_static_block) — NOT gated by capabilities.py, since
+    every business can receive a complaint regardless of catalog/order/
+    booking capability.
+    """
+    match = re.search(r"\[KOMPLAIN:\s*(.+?)\]", ai_reply, re.IGNORECASE | re.DOTALL)
+    if not match:
+        return None
+    raw = match.group(1)
+    fields: dict[str, str] = {}
+    for part in raw.split("|"):
+        part = part.strip()
+        if "=" in part:
+            k, _, v = part.partition("=")
+            fields[k.strip().lower()] = v.strip()
+
+    valid_categories = {"produk", "pengiriman", "pelayanan", "pembayaran", "lainnya"}
+    category = fields.get("kategori", "lainnya").lower()
+    if category not in valid_categories:
+        category = "lainnya"
+
+    return {
+        "category": category,
+        "description": fields.get("deskripsi") or "",
+    }
+
+
 def _parse_scheduled_at(tanggal_str: str | None) -> datetime | None:
     if not tanggal_str:
         return None
@@ -489,6 +550,11 @@ async def _maybe_create_appointment(
     notes_parts = ["Via WhatsApp."]
     if parsed.get("tanggal"):
         notes_parts.append(f"Tanggal diminta: {parsed['tanggal']}.")
+    if parsed.get("quantity") and parsed["quantity"] > 1:
+        # Used by booking flows that collect a party size (e.g. FnB table
+        # booking's qte= field) — appointments don't have a dedicated
+        # "party size" column, so it's recorded in notes.
+        notes_parts.append(f"Jumlah orang: {parsed['quantity']}.")
     if paiement_raw:
         notes_parts.append(f"Pembayaran: {paiement_raw}.")
     if scheduled_at and scheduled_at.hour == 0 and scheduled_at.minute == 0:
@@ -665,7 +731,7 @@ async def _maybe_recover_appointment_from_history(
                 return
 
 
-# ── Document saver (travel: passport / KTP photos) ────────────────────────────
+# ── Document saver (any business — passport / KTP / BPJS / KK / receipts) ─────
 
 async def _save_customer_document(
     db: AsyncSession,
@@ -699,6 +765,44 @@ async def _save_customer_document(
         logger.info(f"CustomerDocument saved ({doc_type.value}) for customer {customer_id}")
     except Exception as e:
         logger.error(f"Failed to save customer document: {e}")
+
+
+# ── Complaint saver (any business — text-tag or photo-classified) ────────────
+
+async def _save_complaint(
+    db: AsyncSession,
+    business_id: uuid.UUID,
+    customer_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    description: str,
+    category: str = "lainnya",
+    image_url: str = "",
+    whatsapp_media_id: str = "",
+) -> None:
+    try:
+        from app.models.complaint import Complaint, ComplaintCategory, ComplaintStatus
+        try:
+            cat = ComplaintCategory(category)
+        except ValueError:
+            cat = ComplaintCategory.LAINNYA
+
+        complaint = Complaint(
+            id=uuid.uuid4(),
+            business_id=business_id,
+            customer_id=customer_id,
+            conversation_id=conversation_id,
+            category=cat,
+            description=description.strip() or "Komplain dari pelanggan (tanpa deskripsi).",
+            image_url=image_url or None,
+            whatsapp_media_id=whatsapp_media_id or "",
+            status=ComplaintStatus.OPEN,
+            created_at=get_now_naive(),
+        )
+        db.add(complaint)
+        await db.flush()
+        logger.info(f"Complaint saved ({cat.value}) for customer {customer_id}")
+    except Exception as e:
+        logger.error(f"Failed to save complaint: {e}")
 
 
 # ── Travel funnel: extract + persist collected_data ───────────────────────────
@@ -906,6 +1010,7 @@ async def process_image_message(
             media_type=media_type,
             filename=filename,
             mimetype=mimetype,
+            is_travel=business.business_type in TRAVEL_TYPES,
         )
     except Exception as e:
         logger.error(f"Vision analysis failed: {e}")
@@ -933,6 +1038,7 @@ async def process_image_message(
             customer=customer, image_url=image_url,
             clean_reply=clean_reply,
         )
+
     elif classification == "dokumen":
         doc_type_guess = "other"
         reply_lower = clean_reply.lower()
@@ -1003,6 +1109,32 @@ async def process_image_message(
             f"[{business.name}] Travel document ({doc_type_guess}) saved for "
             f"{customer.whatsapp_phone} via {media_type}"
         )
+
+    elif classification == "komplain":
+        await _save_complaint(
+            db=db,
+            business_id=business.id,
+            customer_id=customer.id,
+            conversation_id=conversation.id,
+            description=clean_reply or f"Komplain dengan foto dari {customer.whatsapp_phone}",
+            category="lainnya",
+            image_url=image_url,
+            whatsapp_media_id=whatsapp_message_id,
+        )
+        if clean_reply:
+            await whatsapp_service.send_text_message(
+                phone_number_id=business.evolution_instance_id,
+                access_token=settings.EVOLUTION_API_KEY,
+                to=customer.whatsapp_phone,
+                text=clean_reply,
+            )
+            db.add(Message(
+                id=uuid.uuid4(), conversation_id=conversation.id,
+                direction=MessageDirection.OUTBOUND, message_type=MessageType.TEXT,
+                content=clean_reply, created_at=get_now_naive(),
+            ))
+        logger.info(f"[{business.name}] Complaint photo saved for {customer.whatsapp_phone}")
+
     else:
         if clean_reply:
             await whatsapp_service.send_text_message(
@@ -1304,6 +1436,8 @@ async def _build_system_blocks(
                     "expires_at": promo.expires_at.strftime("%d/%m/%Y %H:%M") if promo.expires_at else None,
                     "is_expired": is_expired,
                 }
+        # Order payment for products_seller is ALWAYS ON per the capability
+        # matrix — no conditional payment_in_chat param needed here.
         blocks = ai_service.build_product_seller_system_prompt(
             business_name=business.name, products=products_data,
             payment_instructions=business.payment_instructions,
@@ -1312,10 +1446,26 @@ async def _build_system_blocks(
 
     elif btype == BusinessType.FNB:
         products_data = await _load_products(db, business.id)
+        # FnB's order flow payment is ALWAYS ON and its table-booking flow
+        # payment is ALWAYS OFF — both are fixed, so build_fnb_system_prompt
+        # doesn't need a payment_in_chat param; it bakes both blocks in.
         blocks = ai_service.build_fnb_system_prompt(
             business_name=business.name, products=products_data,
             payment_instructions=business.payment_instructions,
             description=business.description or "", faq=business.faq or "", **common,
+        )
+
+    elif btype == BusinessType.SERVICE_INFORMATION:
+        # NEW: service_information used to be bucketed with custom as
+        # "info-only" (no catalog, no booking). Per the capability matrix
+        # it now gets a real catalog + appointment-booking flow.
+        products_data = await _load_products(db, business.id)
+        blocks = ai_service.build_service_information_system_prompt(
+            business_name=business.name, services=products_data,
+            payment_instructions=business.payment_instructions or "",
+            description=business.description or "", faq=business.faq or "",
+            payment_in_chat=resolve_booking_payment_in_chat(business),
+            **common,
         )
 
     elif btype == BusinessType.TRANSPORT:
@@ -1323,7 +1473,9 @@ async def _build_system_blocks(
         blocks = ai_service.build_transport_system_prompt(
             business_name=business.name, routes=products_data,
             payment_instructions=business.payment_instructions or "",
-            description=business.description or "", faq=business.faq or "", **common,
+            description=business.description or "", faq=business.faq or "",
+            payment_in_chat=resolve_booking_payment_in_chat(business),
+            **common,
         )
 
     elif btype == BusinessType.HEALTH:
@@ -1331,7 +1483,9 @@ async def _build_system_blocks(
         blocks = ai_service.build_health_system_prompt(
             business_name=business.name, services=products_data,
             payment_instructions=business.payment_instructions or "",
-            description=business.description or "", faq=business.faq or "", **common,
+            description=business.description or "", faq=business.faq or "",
+            payment_in_chat=resolve_booking_payment_in_chat(business),
+            **common,
         )
 
     elif btype == BusinessType.EDUCATION:
@@ -1339,7 +1493,9 @@ async def _build_system_blocks(
         blocks = ai_service.build_education_system_prompt(
             business_name=business.name, courses=products_data,
             payment_instructions=business.payment_instructions or "",
-            description=business.description or "", faq=business.faq or "", **common,
+            description=business.description or "", faq=business.faq or "",
+            payment_in_chat=resolve_booking_payment_in_chat(business),
+            **common,
         )
 
     elif btype == BusinessType.REAL_ESTATE:
@@ -1347,7 +1503,9 @@ async def _build_system_blocks(
         blocks = ai_service.build_real_estate_system_prompt(
             business_name=business.name, listings=products_data,
             payment_instructions=business.payment_instructions or "",
-            description=business.description or "", faq=business.faq or "", **common,
+            description=business.description or "", faq=business.faq or "",
+            payment_in_chat=resolve_booking_payment_in_chat(business),  # always False for real_estate
+            **common,
         )
 
     elif btype == BusinessType.EVENTS:
@@ -1355,7 +1513,9 @@ async def _build_system_blocks(
         blocks = ai_service.build_events_system_prompt(
             business_name=business.name, services=products_data,
             payment_instructions=business.payment_instructions or "",
-            description=business.description or "", faq=business.faq or "", **common,
+            description=business.description or "", faq=business.faq or "",
+            payment_in_chat=resolve_booking_payment_in_chat(business),  # always True for events
+            **common,
         )
 
     elif btype == BusinessType.TRAVEL_PACKAGES:
@@ -1378,10 +1538,13 @@ async def _build_system_blocks(
             collected_data=cd,
             office_hours=office_hours,
             office_location=office_location,
+            payment_in_chat=resolve_booking_payment_in_chat(business),
             **common,
         )
 
     else:
+        # Only BusinessType.CUSTOM falls through here now — service_information
+        # has its own branch above.
         blocks = ai_service.build_information_business_system_prompt(
             business_name=business.name,
             description=business.description or "", faq=business.faq or "", **common,
@@ -1627,7 +1790,7 @@ async def _try_local_reply(
 
     # ── 4. Payment method / COD ───────────────────────────────────────────
     if any(k in t for k in PAYMENT_KEYWORDS):
-        pay_info = business.payment_instructions or "Transfer bank dan dompet digital."
+        pay_info = business.payment_instructions or "Transfer bank."
         if business.business_type in TRAVEL_TYPES:
             return f"Info pembayaran:\n{pay_info}"
         cod_line = "✅ COD tersedia." if business.accept_cod else "❌ Tidak tersedia COD, transfer saja ya."
@@ -1834,9 +1997,16 @@ async def process_text_message(
 
     has_commande = "[COMMANDE:" in raw_reply
     has_produit  = "[PRODUIT:"  in raw_reply
-    logger.info(f"has_commande={has_commande} has_produit={has_produit} | '{raw_reply[:300]}'")
+    has_komplain = "[KOMPLAIN:" in raw_reply
+    logger.info(
+        f"has_commande={has_commande} has_produit={has_produit} "
+        f"has_komplain={has_komplain} | '{raw_reply[:300]}'"
+    )
 
-    ai_reply = re.sub(r"\[COMMANDE:[^\]]+\]", "", ai_service.clean_product_tag(raw_reply)).strip()
+    ai_reply = re.sub(
+        r"\[KOMPLAIN:[^\]]+\]", "",
+        re.sub(r"\[COMMANDE:[^\]]+\]", "", ai_service.clean_product_tag(raw_reply)),
+    ).strip()
 
     photo_sent = False
     if has_produit and business.business_type in ALL_CATALOGUE_TYPES and products_data:
@@ -1851,19 +2021,42 @@ async def process_text_message(
             logger.info(f"Photo already sent for '{tagged_name}' — skipping duplicate")
 
     if has_commande:
+        # _maybe_create_order internally routes to _maybe_create_appointment
+        # when adresse= matches an APPOINTMENT_KEYWORDS entry (this is how
+        # FnB's table-booking tag and every other booking type's tag end up
+        # creating an Appointment instead of an Order).
         await _maybe_create_order(
             db=db, conversation=conversation, customer=customer,
             ai_reply=raw_reply, products_data=products_data,
         )
-    elif business.business_type in COMMERCE_TYPES | FNB_TYPES:
-        await _maybe_recover_order_from_history(
-            db=db, conversation=conversation, customer=customer,
-            products_data=products_data,
-        )
-    elif business.business_type in APPOINTMENT_TYPES:
-        await _maybe_recover_appointment_from_history(
-            db=db, conversation=conversation, customer=customer,
-        )
+    else:
+        # No tag fired this turn — check history for a missed tag on BOTH
+        # flows independently (not elif!) because FNB has both an order
+        # flow and a booking flow active at once, and a missed tag could
+        # belong to either.
+        if business.business_type in ORDER_TYPES:
+            await _maybe_recover_order_from_history(
+                db=db, conversation=conversation, customer=customer,
+                products_data=products_data,
+            )
+        if business.business_type in BOOKING_TYPES:
+            await _maybe_recover_appointment_from_history(
+                db=db, conversation=conversation, customer=customer,
+            )
+
+    # ── Universal complaint capture — independent of has_commande, runs   ──
+    # ── for every business type (not gated by capabilities.py at all). ──
+    if has_komplain:
+        parsed_komplain = _parse_komplain_tag(raw_reply)
+        if parsed_komplain:
+            await _save_complaint(
+                db=db,
+                business_id=business.id,
+                customer_id=customer.id,
+                conversation_id=conversation.id,
+                description=parsed_komplain["description"] or text,
+                category=parsed_komplain["category"],
+            )
 
     if business.business_type in TRAVEL_TYPES:
         await _extract_and_save_travel_data(
@@ -1893,7 +2086,8 @@ async def process_text_message(
 
     logger.info(
         f"[{business.name}] ({business.business_type.value}) → {customer.whatsapp_phone} | "
-        f"intent={intent} first={is_first_message} photo={photo_sent} commande={has_commande}"
+        f"intent={intent} first={is_first_message} photo={photo_sent} commande={has_commande} "
+        f"komplain={has_komplain}"
     )
 
 

@@ -456,6 +456,52 @@ function RemindersCard({ business, onSaved }: { business: Business; onSaved: () 
   );
 }
 
+const PAYMENT_CHOICE_BUSINESS_TYPES = new Set([
+  "service_information", "transport", "health", "education", "travel_packages",
+]);
+
+function PaymentInChatCard({ business, onSaved }: { business: Business; onSaved: () => void }) {
+  const [enabled, setEnabled] = useState(business.booking_payment_in_chat ?? false);
+  const [saving, setSaving]   = useState(false);
+
+  const save = async (v: boolean) => {
+    setEnabled(v);
+    setSaving(true);
+    try {
+      await authApi.updateSettings({ payment_in_chat_override: v });
+      toast.success(v ? "✅ Pembayaran via chat diaktifkan" : "Pembayaran via chat dimatikan");
+      onSaved();
+    } catch {
+      setEnabled(!v); // revert on failure
+      toast.error("Gagal menyimpan pengaturan pembayaran");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card>
+      <SectionTitle icon="💳" title="Pembayaran via Chat" />
+      <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 16 }}>
+        Saat aktif, AI akan meminta dan menerima bukti pembayaran langsung di WhatsApp.
+        Saat nonaktif, pembayaran diselesaikan di luar chat (mis. saat bertemu langsung).
+      </p>
+      <Toggle
+        checked={enabled}
+        onChange={save}
+        label="Terima Pembayaran via WhatsApp"
+        desc={
+          saving
+            ? "Menyimpan…"
+            : enabled
+              ? "✅ AI akan meminta bukti transfer di chat."
+              : "Pembayaran tidak diminta di chat."
+        }
+      />
+    </Card>
+  );
+}
+
 // ── Type config ───────────────────────────────────────────────────────────────
 interface TypeConfig {
   descLabel:    string;
@@ -668,9 +714,9 @@ function getTypeConfig(type: BusinessType): TypeConfig {
           { l: "📚 Les Privat",       v: "Saya memberikan les privat di rumah." },
         ],
         faqPills: [...commonFaq, { l: "📅 Janji Temu", v: "Hanya dengan janji. Hubungi kami untuk reservasi." }],
-        paymentPills: commonPayment,
-        showPayment: false, catalogLabel: "layanan", showCod: false,
-      };
+        paymentPills: [...commonPayment, { l: "🤝 Bayar di Tempat", v: "BAYAR DI TEMPAT: Diterima." }],
+    showPayment: true, catalogLabel: "layanan", showCod: true,
+  };
 
     default:
       return {
@@ -917,6 +963,10 @@ export default function SettingsPage() {
       <WhatsAppSection business={business} onReload={loadBusiness} />
       {APPOINTMENT_BUSINESS_TYPES.has(business.business_type) && (
         <RemindersCard business={business} onSaved={loadBusiness} />
+      )}
+      {PAYMENT_CHOICE_BUSINESS_TYPES.has(business.business_type) &&
+        business.payment_in_chat_overridable && (
+        <PaymentInChatCard business={business} onSaved={loadBusiness} />
       )}
       <AiSettingsForm business={business} aiForm={aiForm} setAiForm={setAiForm} onSave={handleSaveAI} saving={saving} />
     </div>

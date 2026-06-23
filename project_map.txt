@@ -6,12 +6,12 @@ export type AppointmentType  = "whatsapp" | "walk_in";
 export type AppointmentStatus = "pending" | "confirmed" | "done" | "cancelled";
 export type PaymentStatus    = "pending" | "screenshot_received" | "paid" | "free" | "cod";
 export type DocumentType     = "passport" | "ktp" | "bpjs" | "kartu_keluarga" | "dp_receipt" | "full_receipt" | "vaccination" | "other";
+export type TableBookingStatus = "pending" | "confirmed" | "done" | "cancelled";
+export interface TableBooking {
 export type OrderStatus =
 export type ConversationState =
 export type MessageDirection = "inbound" | "outbound";
 export type PromotionStatus  = "draft" | "scheduled" | "sending" | "sent" | "cancelled";
-export type CouponType    = "loyalty" | "referral";
-export type DiscountType  = "amount" | "percentage";
 
 === FILE: ./frontend/app/admin/page.tsx ===
 const C = {
@@ -25,6 +25,12 @@ function TabBtn({ active, onClick, children }: any) {
 function RiskBar({ score, level }: { score: number; level: string }) {
 export default function AdminPage() {
 
+=== FILE: ./frontend/app/dashboard/customers/page.tsx ===
+const NAVY = "#1B2A6B";
+const TEAL = "#2A9D8F";
+function formatPhone(raw: string): string {
+export default function CustomersPage() {
+
 === FILE: ./frontend/app/dashboard/settings/page.tsx ===
 const TONE_OPTIONS = [
 const appendText = (current: string, addition: string) => {
@@ -37,7 +43,7 @@ type QrPhase = "idle" | "loading" | "qr" | "connecting" | "connected" | "error";
 function WhatsAppSection({ business, onReload }: { business: Business; onReload: () => void }) {
 const APPOINTMENT_BUSINESS_TYPES = new Set([
 function RemindersCard({ business, onSaved }: { business: Business; onSaved: () => void }) {
-interface TypeConfig {
+const PAYMENT_CHOICE_BUSINESS_TYPES = new Set([
 
 === FILE: ./frontend/app/dashboard/products/page.tsx ===
 const C = {
@@ -53,19 +59,22 @@ interface VariantDraft {
 interface FormState {
 const EMPTY_FORM: FormState = {
 
+=== FILE: ./frontend/app/dashboard/table-bookings/page.tsx ===
+export default function TableBookingsPage() {
+
 === FILE: ./frontend/app/dashboard/appointments/page.tsx ===
-const G    = "#1B4332";
-const GOLD = "#D4AF37";
 const NAVY = "#1B2A6B";
 const TEAL = "#2A9D8F";
 const C = { border: "#E5E7EB", bg: "#F9FAFB", muted: "#6B7280", text: "#111827", white: "#FFFFFF" };
+interface TypeVocab {
+const VOCAB: Record<BusinessType, TypeVocab> = {
+function getVocab(type: BusinessType | null): TypeVocab {
 const STATUS: Record<AppointmentStatus, { label: string; color: string; bg: string; border: string }> = {
-const PAYMENT_STATUS: Record<PaymentStatus, { label: string; color: string; bg: string; border: string }> = {
-const SOURCE_BADGE: Record<string, { label: string; color: string; bg: string }> = {
-function getAppointmentSource(appt: Appointment): string {
-const MAIN_TABS = [
 function getBusinessId(): string | null {
 function logoKey(id: string | null) { return id ? `intara_logo_${id}` : "intara_logo_unknown"; }
+function formatPhone(raw?: string | null) {
+function waLink(raw?: string | null) { return formatPhone(raw).replace(/[^0-9]/g, ""); }
+function timeAgo(d: string) {
 
 === FILE: ./frontend/app/dashboard/coupons/page.tsx ===
 const NAVY = "#1B2A6B";
@@ -108,23 +117,27 @@ export default function ConversationsPage() {
 function useMidtransSnap(clientKey: string | null) {
 function SubscriptionBanner() {
 interface NavItem {
-function getNavItems(type: BusinessType): NavItem[] {
+const CATALOG_NAV: Record<BusinessType, { label: string; icon: string }> = {
+const ORDER_NAV: Record<string, { label: string; icon: string }> = {
+const BOOKING_NAV: Record<string, { label: string; icon: string }> = {
+const SHARED_TAIL: NavItem[] = [
+function getNavItems(business: Business): NavItem[] {
 const TYPE_LABELS: Record<BusinessType, string> = {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
 
 === FILE: ./frontend/app/dashboard/orders/page.tsx ===
-function getBusinessId(): string | null {
-function logoKey(id: string | null) { return id ? `suguai_logo_${id}` : "suguai_logo_unknown"; }
 const C = {
-interface OrderVocab {
-function getVocab(type: BusinessType | null): OrderVocab {
+const STATUS_PRINT: Record<string, string> = {
+const COURIER_NAMES: Record<string, string> = {
+const COURIER_OPTIONS = [
+function getBusinessId(): string | null {
+function logoStorageKey(id: string | null) {
 function isPaid(order: Order): boolean {
+function isDPFlow(order: Order): boolean {
+function isDPPaid(order: Order): boolean {
 function formatPhone(raw: string | null | undefined): string {
 function timeAgo(date: string): string {
-const STATUS_PRINT: Record<string,string> = {
-function buildReceiptHtml(order: Order, business: Business, vocab: OrderVocab, logoDataUrl?: string): string {
-function openReceipt(order: Order, business: Business, vocab: OrderVocab, logoDataUrl?: string) {
-function LogoUploader({ current, onLogo }: { current?: string; onLogo: (url: string) => void }) {
+function courierName(provider: string): string {
 
 === FILE: ./frontend/app/dashboard/account/page.tsx ===
 const BUSINESS_TYPE_LABELS: Record<string, string> = {
@@ -134,27 +147,34 @@ function DeleteModal({ onConfirm, onCancel, loading }: { onConfirm: () => void; 
 export default function AccountPage() {
 
 === FILE: ./frontend/app/dashboard/page.tsx ===
+interface CombinedDashboardStats {
+type AllStats = DashboardStats | CombinedDashboardStats;
 const NAVY = "#1B2A6B";
 const TEAL = "#2A9D8F";
 type Period = "today" | "week" | "month" | "all";
 const PERIODS: { key: Period; label: string }[] = [
 const PERIOD_LABELS: Record<Period, string> = {
+function hasOrder(business: Business): boolean {
+function hasBooking(business: Business): boolean {
 function PeriodFilter({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
 function StatCard({ icon, label, value, sub, color, badge }: {
 function QuickLink({ href, icon, title, sub }: { href: string; icon: string; title: string; sub: string }) {
-function WhatsAppAlert() {
-function UnpaidRevenueAlert({ unpaidRevenue, pendingCount, period }: {
-function BotBanner({ connected }: { connected: boolean }) {
-function SellDashboard({ stats, business, period, onPeriodChange, loading }: {
 
 === FILE: ./frontend/app/dashboard/services/pages.tsx ===
 
 === FILE: ./frontend/app/dashboard/analytics/page.tsx ===
 const NAVY = "#1B2A6B";
 const TEAL = "#2A9D8F";
+const SELL_TYPES    = ["products_seller", "fnb"];
+const SERVICE_TYPES = ["service_information", "health", "education",
 function StatCard({ icon, label, value, sub, color = NAVY }: {
 function BarChart({ data, valueKey, color, label }: {
+function TopCustomersCard({ customers }: { customers: TopCustomer[] }) {
+function PromotionPerformanceCard({ promos }: { promos: PromotionPerformance[] }) {
 export default function AnalyticsPage() {
+const [data,     setData]     = useState<AnalyticsData | null>(null);
+const [business, setBusiness] = useState<Business | null>(null);
+const [loading,  setLoading]  = useState(true);
 
 === FILE: ./frontend/app/register/page.tsx ===
 type Step = "form" | "otp" | "creating";
@@ -177,6 +197,7 @@ export default function Page() {
 
 === FILE: ./frontend/app/login/page.tsx ===
 export default function LoginPage() {
+const check = Cookies.get("access_token");
 
 === FILE: ./frontend/next-env.d.ts ===
 
@@ -203,9 +224,9 @@ export const productsApi = {
 export const uploadApi = {
 export const ordersApi = {
 export const appointmentsApi = {
+export const tableBookingsApi = {
 export const conversationsApi = {
 export const travelPackagesApi = {
-export const promotionsApi = {
 
 === FILE: ./frontend/lib/status-config.ts ===
 export interface StatusStyle {
@@ -250,6 +271,15 @@ def downgrade() -> None:
 def upgrade() -> None:
 def downgrade() -> None:
 
+=== FILE: ./backend/migrations/versions/b7c4e91fa203_add_payment_in_chat_override.py ===
+type default.
+def upgrade() -> None:
+def downgrade() -> None:
+
+=== FILE: ./backend/migrations/versions/057f4a3a75c8_add_coupons_enabled_to_businesses.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
 === FILE: ./backend/app/config.py ===
 class Settings(BaseSettings):
 def get_settings() -> Settings:
@@ -290,6 +320,10 @@ class Message(Base):
 === FILE: ./backend/app/models/customer_document.py ===
 class DocumentType(str, enum.Enum):
 class CustomerDocument(Base):
+
+=== FILE: ./backend/app/models/table_booking.py ===
+class TableBookingStatus(str, enum.Enum):
+class TableBooking(Base):
 
 === FILE: ./backend/app/models/business.py ===
 class BusinessType(str, enum.Enum):
@@ -353,6 +387,12 @@ class OrderDPUpdate(BaseModel):
 
 === FILE: ./backend/app/schemas/__init__.py ===
 
+=== FILE: ./backend/app/schemas/table_booking.py ===
+class TableBookingCreate(BaseModel):
+class TableBookingUpdate(BaseModel):
+class TableBookingCancel(BaseModel):
+class TableBookingResponse(BaseModel):
+
 === FILE: ./backend/app/schemas/business.py ===
 class BusinessCreate(BaseModel):
 class BusinessLogin(BaseModel):
@@ -373,7 +413,6 @@ class AppointmentResponse(BaseModel):
 class AppointmentCreate(BaseModel):
 class AppointmentUpdate(BaseModel):
 class AppointmentCancel(BaseModel):
-class AppointmentConfirmPayment(BaseModel):
 
 === FILE: ./backend/app/crypto.py ===
 def encrypt_token(plaintext: str) -> str:
@@ -388,6 +427,12 @@ def _classify_video_url(url: str) -> str:
 def _build_video_link_text(video_url: str, promo_message: str) -> str:
 def _build_promo_message(promo: Promotion, product) -> str:
 def _get_promotion_media(promo: Promotion, product) -> tuple[str | None, str]:
+
+=== FILE: ./backend/app/routes/table_bookings.py ===
+def _get_or_404(result) -> TableBooking:
+def _normalize_phone(raw: str) -> str:
+def _confirm_reservation_message(booking: TableBooking, business_name: str) -> str:
+def _cancel_reservation_message(booking: TableBooking, business_name: str, reason: Optional[str]) -> str:
 
 === FILE: ./backend/app/routes/auth.py ===
 def _normalize_phone(phone: str) -> str:
@@ -436,10 +481,14 @@ def _cancel_whatsapp_message(appt: Appointment, business_name: str, reason: Opti
 def _sync_stock(product: Product) -> None:
 
 === FILE: ./backend/app/routes/orders.py ===
+def _get_provider_name(provider: str) -> str:
+def _build_tracking_url(provider: str, tracking_number: str) -> str:
 def _order_options():
 def _confirm_message(order: Order, language: str) -> str:
 
 === FILE: ./backend/app/routes/dashboard.py ===
+def _has_order(business: Business) -> bool:
+def _has_booking(business: Business) -> bool:
 def get_period_start(period: str) -> Optional[datetime]:
 def with_period(filters: list, period_start, date_col) -> list:
 
@@ -479,15 +528,15 @@ def _serialize(c: Conversation) -> ConversationResponse:
 def _resolve_model() -> str:
 def _build_static_block(
 def _order_collection_block(accept_cod: bool = False, payment_instructions: str = "") -> str:
-def _transport_booking_block() -> str:
-def _appointment_booking_block(context: str = "janji temu", accept_cod: bool = False,
+def _fnb_table_booking_block() -> str:
+def _transport_booking_block(payment_in_chat: bool = True) -> str:
+def _appointment_booking_block(
 def _build_dynamic_block(products: list, payment_instructions: str) -> str:
 def _build_promotion_block(promotion: dict | None) -> str:
 def _build_service_catalogue_block(products: list, label: str = "LAYANAN") -> str:
 def _build_travel_catalogue_block(packages: list) -> str:
 def _travel_registration_block(
 def build_product_seller_system_prompt(
-def build_fnb_system_prompt(
 
 === FILE: ./backend/app/services/order_service.py ===
 
@@ -508,6 +557,17 @@ def _build_reminder_message(appt: Appointment, business_name: str, when_label: s
 === FILE: ./backend/app/services/whatsapp_service.py ===
 def _wav_b64_to_ogg_b64_sync(raw_b64: str, source_mime: str = "audio/wav") -> tuple[str, str]:
 class WhatsAppService:
+
+=== FILE: ./backend/app/services/capabilities.py ===
+class PaymentInChatPolicy(str, Enum):
+class CapabilityDefaults:
+def get_capabilities(business_type: BusinessType) -> CapabilityDefaults:
+def _resolve_policy(
+def resolve_order_payment_in_chat(business: Business) -> bool:
+def resolve_booking_payment_in_chat(business: Business) -> bool:
+def is_order_payment_overridable(business_type: BusinessType) -> bool:
+def is_booking_payment_overridable(business_type: BusinessType) -> bool:
+def is_payment_in_chat_overridable(business_type: BusinessType) -> bool:
 
 === FILE: ./backend/app/services/promotion_sync_service.py ===
 
@@ -20885,6 +20945,244 @@ class mysql41(uh.StaticHandler):
 === FILE: ./backend/venv/lib/python3.12/site-packages/passlib/handlers/fshp.py ===
 class fshp(uh.HasRounds, uh.HasRawSalt, uh.HasRawChecksum, uh.GenericHandler):
 
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_ssl.py ===
+def default_ssl_context() -> ssl.SSLContext:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_synchronization.py ===
+def current_async_library() -> str:
+class AsyncLock:
+class AsyncThreadLock:
+class AsyncEvent:
+class AsyncSemaphore:
+class AsyncShieldCancellation:
+class Lock:
+class ThreadLock:
+class Event:
+class Semaphore:
+class ShieldCancellation:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_backends/sync.py ===
+class TLSinTLSStream(NetworkStream):  # pragma: no cover
+class SyncStream(NetworkStream):
+class SyncBackend(NetworkBackend):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_backends/anyio.py ===
+class AnyIOStream(AsyncNetworkStream):
+class AnyIOBackend(AsyncNetworkBackend):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_backends/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_backends/trio.py ===
+class TrioStream(AsyncNetworkStream):
+class TrioBackend(AsyncNetworkBackend):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_backends/base.py ===
+class NetworkStream:
+class NetworkBackend:
+class AsyncNetworkStream:
+class AsyncNetworkBackend:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_backends/auto.py ===
+class AutoBackend(AsyncNetworkBackend):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_backends/mock.py ===
+class MockSSLObject:
+class MockStream(NetworkStream):
+class MockBackend(NetworkBackend):
+class AsyncMockStream(AsyncNetworkStream):
+class AsyncMockBackend(AsyncNetworkBackend):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_async/interfaces.py ===
+class AsyncRequestInterface:
+class AsyncConnectionInterface(AsyncRequestInterface):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_async/http_proxy.py ===
+def merge_headers(
+class AsyncHTTPProxy(AsyncConnectionPool):  # pragma: nocover
+class AsyncForwardHTTPConnection(AsyncConnectionInterface):
+class AsyncTunnelHTTPConnection(AsyncConnectionInterface):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_async/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_async/http2.py ===
+def has_body_headers(request: Request) -> bool:
+class HTTPConnectionState(enum.IntEnum):
+class AsyncHTTP2Connection(AsyncConnectionInterface):
+class HTTP2ConnectionByteStream:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_async/socks_proxy.py ===
+class AsyncSOCKSProxy(AsyncConnectionPool):  # pragma: nocover
+class AsyncSocks5Connection(AsyncConnectionInterface):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_async/http11.py ===
+class HTTPConnectionState(enum.IntEnum):
+class AsyncHTTP11Connection(AsyncConnectionInterface):
+class HTTP11ConnectionByteStream:
+class AsyncHTTP11UpgradeStream(AsyncNetworkStream):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_async/connection.py ===
+def exponential_backoff(factor: float) -> typing.Iterator[float]:
+class AsyncHTTPConnection(AsyncConnectionInterface):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_async/connection_pool.py ===
+class AsyncPoolRequest:
+class AsyncConnectionPool(AsyncRequestInterface):
+class PoolByteStream:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_api.py ===
+def request(
+def stream(
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_trace.py ===
+class Trace:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_sync/interfaces.py ===
+class RequestInterface:
+class ConnectionInterface(RequestInterface):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_sync/http_proxy.py ===
+def merge_headers(
+class HTTPProxy(ConnectionPool):  # pragma: nocover
+class ForwardHTTPConnection(ConnectionInterface):
+class TunnelHTTPConnection(ConnectionInterface):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_sync/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_sync/http2.py ===
+def has_body_headers(request: Request) -> bool:
+class HTTPConnectionState(enum.IntEnum):
+class HTTP2Connection(ConnectionInterface):
+class HTTP2ConnectionByteStream:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_sync/socks_proxy.py ===
+def _init_socks5_connection(
+class SOCKSProxy(ConnectionPool):  # pragma: nocover
+class Socks5Connection(ConnectionInterface):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_sync/http11.py ===
+class HTTPConnectionState(enum.IntEnum):
+class HTTP11Connection(ConnectionInterface):
+class HTTP11ConnectionByteStream:
+class HTTP11UpgradeStream(NetworkStream):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_sync/connection.py ===
+def exponential_backoff(factor: float) -> typing.Iterator[float]:
+class HTTPConnection(ConnectionInterface):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_sync/connection_pool.py ===
+class PoolRequest:
+class ConnectionPool(RequestInterface):
+class PoolByteStream:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_models.py ===
+def enforce_bytes(value: bytes | str, *, name: str) -> bytes:
+def enforce_url(value: URL | bytes | str, *, name: str) -> URL:
+def enforce_headers(
+def enforce_stream(
+def include_request_headers(
+class ByteStream:
+class Origin:
+class URL:
+class Request:
+class Response:
+class Proxy:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_exceptions.py ===
+def map_exceptions(map: ExceptionMapping) -> typing.Iterator[None]:
+class ConnectionNotAvailable(Exception):
+class ProxyError(Exception):
+class UnsupportedProtocol(Exception):
+class ProtocolError(Exception):
+class RemoteProtocolError(ProtocolError):
+class LocalProtocolError(ProtocolError):
+class TimeoutException(Exception):
+class PoolTimeout(TimeoutException):
+class ConnectTimeout(TimeoutException):
+class ReadTimeout(TimeoutException):
+class WriteTimeout(TimeoutException):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpcore/_utils.py ===
+def is_socket_readable(sock: socket.socket | None) -> bool:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/h11/_readers.py ===
+def _obsolete_line_fold(lines: Iterable[bytes]) -> Iterable[bytes]:
+def _decode_header_lines(
+def maybe_read_from_IDLE_client(buf: ReceiveBuffer) -> Optional[Request]:
+def maybe_read_from_SEND_RESPONSE_server(
+class ContentLengthReader:
+class ChunkedReader:
+class Http10Reader:
+def expect_nothing(buf: ReceiveBuffer) -> None:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/h11/_version.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/h11/_receivebuffer.py ===
+class ReceiveBuffer:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/h11/_writers.py ===
+def write_headers(headers: Headers, write: Writer) -> None:
+def write_request(request: Request, write: Writer) -> None:
+def write_any_response(
+class BodyWriter:
+class ContentLengthWriter(BodyWriter):
+class ChunkedWriter(BodyWriter):
+class Http10Writer(BodyWriter):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/h11/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/h11/_abnf.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/h11/_state.py ===
+class CLIENT(Sentinel, metaclass=Sentinel):
+class SERVER(Sentinel, metaclass=Sentinel):
+class IDLE(Sentinel, metaclass=Sentinel):
+class SEND_RESPONSE(Sentinel, metaclass=Sentinel):
+class SEND_BODY(Sentinel, metaclass=Sentinel):
+class DONE(Sentinel, metaclass=Sentinel):
+class MUST_CLOSE(Sentinel, metaclass=Sentinel):
+class CLOSED(Sentinel, metaclass=Sentinel):
+class ERROR(Sentinel, metaclass=Sentinel):
+class MIGHT_SWITCH_PROTOCOL(Sentinel, metaclass=Sentinel):
+class SWITCHED_PROTOCOL(Sentinel, metaclass=Sentinel):
+class _SWITCH_UPGRADE(Sentinel, metaclass=Sentinel):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/h11/_util.py ===
+class ProtocolError(Exception):
+class LocalProtocolError(ProtocolError):
+class RemoteProtocolError(ProtocolError):
+def validate(
+class Sentinel(type):
+def bytesify(s: Union[bytes, bytearray, memoryview, int, str]) -> bytes:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/h11/_events.py ===
+class Event(ABC):
+class Request(Event):
+class _ResponseBase(Event):
+class InformationalResponse(_ResponseBase):
+class Response(_ResponseBase):
+class Data(Event):
+class EndOfMessage(Event):
+class ConnectionClosed(Event):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/h11/_headers.py ===
+class Headers(Sequence[Tuple[bytes, bytes]]):
+def normalize_and_validate(headers: Headers, _parsed: Literal[True]) -> Headers:
+def normalize_and_validate(headers: HeaderTypes, _parsed: Literal[False]) -> Headers:
+def normalize_and_validate(
+def normalize_and_validate(
+def get_comma_header(headers: Headers, name: bytes) -> List[bytes]:
+def set_comma_header(headers: Headers, name: bytes, new_values: List[bytes]) -> Headers:
+def has_expect_100_continue(request: "Request") -> bool:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/h11/_connection.py ===
+class NEED_DATA(Sentinel, metaclass=Sentinel):
+class PAUSED(Sentinel, metaclass=Sentinel):
+def _keep_alive(event: Union[Request, Response]) -> bool:
+def _body_framing(
+class Connection:
+
 === FILE: ./backend/venv/lib/python3.14/site-packages/cloudinary/templatetags/__init__.py ===
 
 === FILE: ./backend/venv/lib/python3.14/site-packages/cloudinary/templatetags/cloudinary.py ===
@@ -21089,6 +21387,347 @@ def get_handlers():
 def register_openers():
 
 === FILE: ./backend/venv/lib/python3.14/site-packages/cloudinary/poster/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/idna/intranges.py ===
+def intranges_from_list(list_: list[int]) -> tuple[int, ...]:
+def _encode_range(start: int, end: int) -> int:
+def _decode_range(r: int) -> tuple[int, int]:
+def intranges_contain(int_: int, ranges: tuple[int, ...]) -> bool:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/idna/package_data.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/idna/compat.py ===
+def ToASCII(label: str) -> bytes:
+def ToUnicode(label: Union[bytes, bytearray]) -> str:
+def nameprep(s: Any) -> None:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/idna/idnadata.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/idna/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/idna/core.py ===
+def _joining_type(cp: int) -> Optional[str]:
+class IDNAError(UnicodeError):
+class IDNABidiError(IDNAError):
+class InvalidCodepoint(IDNAError):
+class InvalidCodepointContext(IDNAError):
+def _combining_class(cp: int) -> int:
+def _is_script(cp: str, script: str) -> bool:
+def _punycode(s: str) -> bytes:
+def _unot(s: int) -> str:
+def valid_label_length(label: Union[bytes, str]) -> bool:
+def valid_string_length(domain: Union[bytes, str], trailing_dot: bool) -> bool:
+def check_bidi(label: str, check_ltr: bool = False) -> bool:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/idna/cli.py ===
+def _looks_like_alabel(s: str) -> bool:
+def _build_parser() -> argparse.ArgumentParser:
+def _iter_stdin(stream: IO[str]) -> Iterable[str]:
+def _convert_one(domain: str, mode: str, uts46: bool) -> bool:
+def main(argv: Optional[list[str]] = None) -> int:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/idna/codec.py ===
+class Codec(codecs.Codec):
+class IncrementalEncoder(codecs.BufferedIncrementalEncoder):
+class IncrementalDecoder(codecs.BufferedIncrementalDecoder):
+class StreamWriter(Codec, codecs.StreamWriter):
+class StreamReader(Codec, codecs.StreamReader):
+def search_function(name: str) -> Optional[codecs.CodecInfo]:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/idna/__main__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/idna/uts46data.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/abc/_streams.py ===
+class UnreliableObjectReceiveStream(
+class UnreliableObjectSendStream(
+class UnreliableObjectStream(
+class ObjectReceiveStream(UnreliableObjectReceiveStream[T_co]):
+class ObjectSendStream(UnreliableObjectSendStream[T_contra]):
+class ObjectStream(
+class ByteReceiveStream(AsyncResource, TypedAttributeProvider):
+class ByteSendStream(AsyncResource, TypedAttributeProvider):
+class ByteStream(ByteReceiveStream, ByteSendStream):
+class Listener(Generic[T_co], AsyncResource, TypedAttributeProvider):
+class ObjectStreamConnectable(Generic[T_co], metaclass=ABCMeta):
+class ByteStreamConnectable(metaclass=ABCMeta):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/abc/_eventloop.py ===
+class AsyncBackend(metaclass=ABCMeta):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/abc/_tasks.py ===
+def get_callable_name(func: Callable, override: object = None) -> str:
+def call_for_coroutine(
+class TaskStatus(Protocol[T_contra]):
+class TaskGroup(metaclass=ABCMeta):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/abc/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/abc/_testing.py ===
+class TestRunner(metaclass=ABCMeta):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/abc/_sockets.py ===
+def _validate_socket(
+class SocketAttribute(TypedAttributeSet):
+class _SocketProvider(TypedAttributeProvider):
+class SocketStream(ByteStream, _SocketProvider):
+class UNIXSocketStream(SocketStream):
+class SocketListener(Listener[SocketStream], _SocketProvider):
+class UDPSocket(UnreliableObjectStream[UDPPacketType], _SocketProvider):
+class ConnectedUDPSocket(UnreliableObjectStream[bytes], _SocketProvider):
+class UNIXDatagramSocket(
+class ConnectedUNIXDatagramSocket(UnreliableObjectStream[bytes], _SocketProvider):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/abc/_resources.py ===
+class AsyncResource(metaclass=ABCMeta):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/abc/_subprocesses.py ===
+class Process(AsyncResource):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/to_process.py ===
+def current_default_process_limiter() -> CapacityLimiter:
+def process_worker() -> None:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_backends/_trio.py ===
+def ensure_returns_coro(
+class CancelScope(BaseCancelScope):
+class _TrioTaskStatus(Generic[T_contra], abc.TaskStatus[T_contra]):
+class TaskGroup(abc.TaskGroup):
+class ReceiveStreamWrapper(abc.ByteReceiveStream):
+class SendStreamWrapper(abc.ByteSendStream):
+class Process(abc.Process):
+class _ProcessPoolShutdownInstrument(trio.abc.Instrument):
+class _TrioSocketMixin(Generic[T_SockAddr]):
+class SocketStream(_TrioSocketMixin, abc.SocketStream):
+class UNIXSocketStream(SocketStream, abc.UNIXSocketStream):
+class TCPSocketListener(_TrioSocketMixin, abc.SocketListener):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py ===
+def find_root_task() -> asyncio.Task:
+def _task_started(task: asyncio.Task) -> bool:
+def is_anyio_cancellation(exc: CancelledError) -> bool:
+class CancelScope(BaseCancelScope):
+class TaskState:
+class _AsyncioTaskStatus(abc.TaskStatus):
+class TaskGroup(abc.TaskGroup):
+class WorkerThread(Thread):
+class StreamReaderWrapper(abc.ByteReceiveStream):
+class StreamWriterWrapper(abc.ByteSendStream):
+class Process(abc.Process):
+def _forcibly_shutdown_process_pool_on_exit(
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_backends/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_signals.py ===
+def open_signal_receiver(
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_fileio.py ===
+class AsyncFile(AsyncResource, Generic[AnyStr]):
+def wrap_file(
+class _PathIterator(AsyncIterator[T]):
+class Path:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_contextmanagers.py ===
+class _SupportsCtxMgr(Protocol[_T_co, _ExitT_co]):
+class _SupportsAsyncCtxMgr(Protocol[_T_co, _ExitT_co]):
+class ContextManagerMixin:
+class AsyncContextManagerMixin:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_synchronization.py ===
+class EventStatistics:
+class CapacityLimiterStatistics:
+class LockStatistics:
+class ConditionStatistics:
+class SemaphoreStatistics:
+class Event:
+class EventAdapter(Event):
+class Lock:
+class LockAdapter(Lock):
+class Condition:
+class Semaphore:
+class SemaphoreAdapter(Semaphore):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_streams.py ===
+class create_memory_object_stream(
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_tempfile.py ===
+class TemporaryFile(Generic[AnyStr]):
+class NamedTemporaryFile(Generic[AnyStr]):
+class SpooledTemporaryFile(AsyncFile[AnyStr]):
+class TemporaryDirectory(Generic[AnyStr]):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_eventloop.py ===
+def run(
+def current_time() -> float:
+def get_all_backends() -> tuple[str, ...]:
+def get_available_backends() -> tuple[str, ...]:
+def get_cancelled_exc_class() -> type[BaseException]:
+def claim_worker_thread(
+def get_async_backend(asynclib_name: str | None = None) -> type[AsyncBackend]:
+def current_async_library() -> str | None:
+def set_current_async_library(asynclib_name: str | None) -> Token | None:
+def reset_current_async_library(token: Token | None) -> None:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_tasks.py ===
+class _IgnoredTaskStatus(TaskStatus[object]):
+class CancelScope:
+def fail_after(
+def move_on_after(delay: float | None, shield: bool = False) -> CancelScope:
+def current_effective_deadline() -> float:
+def create_task_group() -> TaskGroup:
+class TaskHandle(Generic[T_co, T_startval]):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_typedattr.py ===
+def typed_attribute() -> Any:
+class TypedAttributeSet:
+class TypedAttributeProvider:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_asyncio_selector_thread.py ===
+class Selector:
+def get_selector() -> Selector:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_testing.py ===
+class TaskInfo:
+def get_current_task() -> TaskInfo:
+def get_running_tasks() -> list[TaskInfo]:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_sockets.py ===
+def getnameinfo(sockaddr: IPSockAddrType, flags: int = 0) -> Awaitable[tuple[str, str]]:
+def wait_socket_readable(sock: socket.socket) -> Awaitable[None]:
+def wait_socket_writable(sock: socket.socket) -> Awaitable[None]:
+def wait_readable(obj: FileDescriptorLike) -> Awaitable[None]:
+def wait_writable(obj: FileDescriptorLike) -> Awaitable[None]:
+def notify_closing(obj: FileDescriptorLike) -> None:
+def convert_ipv6_sockaddr(
+class TCPConnectable(ByteStreamConnectable):
+class UNIXConnectable(ByteStreamConnectable):
+def as_connectable(
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_exceptions.py ===
+class BrokenResourceError(Exception):
+class BrokenWorkerProcess(Exception):
+class BrokenWorkerInterpreter(Exception):
+class BusyResourceError(Exception):
+class ClosedResourceError(Exception):
+class ConnectionFailed(OSError):
+def iterate_exceptions(
+class DelimiterNotFound(Exception):
+class EndOfStream(Exception):
+class IncompleteRead(Exception):
+class TypedAttributeLookupError(LookupError):
+class WouldBlock(Exception):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_resources.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/_core/_subprocesses.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/functools.py ===
+class _InitialMissingType:
+class AsyncCacheInfo(NamedTuple):
+class AsyncCacheParameters(TypedDict):
+class _LRUMethodWrapper(Generic[T]):
+class AsyncLRUCacheWrapper(Generic[P, T]):
+class _LRUCacheWrapper:
+def cache(  # type: ignore[overload-overlap]
+def cache(func: Callable[..., T], /) -> functools._lru_cache_wrapper[T]: ...
+def cache(func: Callable[..., Any] | Callable[P, Coroutine[Any, Any, Any]], /) -> Any:
+def lru_cache(
+def lru_cache(  # type: ignore[overload-overlap]
+def lru_cache(func: Callable[..., T], /) -> functools._lru_cache_wrapper[T]: ...
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/streams/buffered.py ===
+class BufferedByteReceiveStream(ByteReceiveStream):
+class BufferedByteStream(BufferedByteReceiveStream, ByteStream):
+class BufferedConnectable(ByteStreamConnectable):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/streams/memory.py ===
+class MemoryObjectStreamStatistics(NamedTuple):
+class _MemoryObjectItemReceiver(Generic[T_Item]):
+class _MemoryObjectStreamState(Generic[T_Item]):
+class MemoryObjectReceiveStream(Generic[T_co], ObjectReceiveStream[T_co]):
+class MemoryObjectSendStream(Generic[T_contra], ObjectSendStream[T_contra]):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/streams/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/streams/stapled.py ===
+class StapledByteStream(ByteStream):
+class StapledObjectStream(Generic[T_Item], ObjectStream[T_Item]):
+class MultiListener(Generic[T_Stream], Listener[T_Stream]):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/streams/tls.py ===
+class TLSAttribute(TypedAttributeSet):
+class TLSStream(ByteStream):
+class TLSListener(Listener[TLSStream]):
+class TLSConnectable(ByteStreamConnectable):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/streams/file.py ===
+class FileStreamAttribute(TypedAttributeSet):
+class _BaseFileStream:
+class FileReadStream(_BaseFileStream, ByteReceiveStream):
+class FileWriteStream(_BaseFileStream, ByteSendStream):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/streams/text.py ===
+class TextReceiveStream(ObjectReceiveStream[str]):
+class TextSendStream(ObjectSendStream[str]):
+class TextStream(ObjectStream[str]):
+class TextConnectable(ObjectStreamConnectable[str]):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/to_thread.py ===
+def current_default_thread_limiter() -> CapacityLimiter:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/__init__.py ===
+def __getattr__(attr: str) -> type[BrokenWorkerInterpreter]:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/from_thread.py ===
+def _token_or_error(token: EventLoopToken | None) -> EventLoopToken:
+def run(
+def run_sync(
+class _BlockingAsyncContextManager(Generic[T_co], AbstractContextManager):
+class _BlockingPortalTaskStatus(TaskStatus):
+class BlockingPortal:
+class BlockingPortalProvider:
+def start_blocking_portal(
+def check_cancelled() -> None:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/lowlevel.py ===
+class EventLoopToken:
+def current_token() -> EventLoopToken:
+class _NoValueSet(enum.Enum):
+class RunvarToken(Generic[T]):
+class RunVar(Generic[T]):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/to_interpreter.py ===
+def _stop_workers(workers: deque[_Worker]) -> None:
+def current_default_interpreter_limiter() -> CapacityLimiter:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/pytest_plugin.py ===
+def extract_backend_and_options(backend: object) -> tuple[str, dict[str, Any]]:
+def get_runner(
+def pytest_addoption(parser: pytest.Parser) -> None:
+def pytest_configure(config: pytest.Config) -> None:
+def pytest_fixture_setup(fixturedef: Any, request: Any) -> Generator[Any]:
+def pytest_pycollect_makeitem(
+def pytest_collection_finish(session: pytest.Session) -> None:
+def pytest_pyfunc_call(pyfuncitem: Any) -> bool | None:
+def anyio_backend(request: Any) -> Any:
+def anyio_backend_name(anyio_backend: Any) -> str:
+def anyio_backend_options(anyio_backend: Any) -> dict[str, Any]:
+class FreePortFactory:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/anyio/itertools.py ===
+class _IterableAsyncIterator(AsyncIterator[T]):
+def _iterate(iterable: Iterable[T] | AsyncIterable[T]) -> AsyncIterator[T]:
+class _TeeLink(Generic[T]):
+class _TeeState(Generic[T]):
+class _TeeAsyncIterator(AsyncIterator[T]):
+class Chain:
+def groupby(
+def groupby(
+def islice(
+def islice(
+def tee(
 
 === FILE: ./backend/venv/lib/python3.14/site-packages/pip/_internal/configuration.py ===
 def _normalize_name(name: str) -> str:
@@ -23390,6 +24029,185 @@ def version_str(version):  # type: ignore
 class PipImportRedirectingFinder:
 
 === FILE: ./backend/venv/lib/python3.14/site-packages/pip/__main__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_decoders.py ===
+class ContentDecoder:
+class IdentityDecoder(ContentDecoder):
+class DeflateDecoder(ContentDecoder):
+class GZipDecoder(ContentDecoder):
+class BrotliDecoder(ContentDecoder):
+class ZStandardDecoder(ContentDecoder):
+class MultiDecoder(ContentDecoder):
+class ByteChunker:
+class TextChunker:
+class TextDecoder:
+class LineDecoder:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_types.py ===
+class SyncByteStream:
+class AsyncByteStream:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_main.py ===
+def print_help() -> None:
+def get_lexer_for_response(response: Response) -> str:
+def format_request_headers(request: httpcore.Request, http2: bool = False) -> str:
+def format_response_headers(
+def print_request_headers(request: httpcore.Request, http2: bool = False) -> None:
+def print_response_headers(
+def print_response(response: Response) -> None:
+def format_certificate(cert: _PeerCertRetDictType) -> str:  # pragma: no cover
+def trace(
+def download_response(response: Response, download: typing.BinaryIO) -> None:
+def validate_json(
+def validate_auth(
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_urls.py ===
+class URL:
+class QueryParams(typing.Mapping[str, str]):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_transports/asgi.py ===
+def is_running_trio() -> bool:
+def create_event() -> Event:
+class ASGIResponseStream(AsyncByteStream):
+class ASGITransport(AsyncBaseTransport):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_transports/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_transports/default.py ===
+def _load_httpcore_exceptions() -> dict[type[Exception], type[httpx.HTTPError]]:
+def map_httpcore_exceptions() -> typing.Iterator[None]:
+class ResponseStream(SyncByteStream):
+class HTTPTransport(BaseTransport):
+class AsyncResponseStream(AsyncByteStream):
+class AsyncHTTPTransport(AsyncBaseTransport):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_transports/base.py ===
+class BaseTransport:
+class AsyncBaseTransport:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_transports/mock.py ===
+class MockTransport(AsyncBaseTransport, BaseTransport):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_transports/wsgi.py ===
+def _skip_leading_empty_chunks(body: typing.Iterable[_T]) -> typing.Iterable[_T]:
+class WSGIByteStream(SyncByteStream):
+class WSGITransport(BaseTransport):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_api.py ===
+def request(
+def stream(
+def get(
+def options(
+def head(
+def post(
+def put(
+def patch(
+def delete(
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_multipart.py ===
+def _format_form_param(name: str, value: str) -> bytes:
+def _guess_content_type(filename: str | None) -> str | None:
+def get_multipart_boundary_from_content_type(
+class DataField:
+class FileField:
+class MultipartStream(SyncByteStream, AsyncByteStream):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/__version__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_content.py ===
+class ByteStream(AsyncByteStream, SyncByteStream):
+class IteratorByteStream(SyncByteStream):
+class AsyncIteratorByteStream(AsyncByteStream):
+class UnattachedStream(AsyncByteStream, SyncByteStream):
+def encode_content(
+def encode_urlencoded_data(
+def encode_multipart_data(
+def encode_text(text: str) -> tuple[dict[str, str], ByteStream]:
+def encode_html(html: str) -> tuple[dict[str, str], ByteStream]:
+def encode_json(json: Any) -> tuple[dict[str, str], ByteStream]:
+def encode_request(
+def encode_response(
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_client.py ===
+def _is_https_redirect(url: URL, location: URL) -> bool:
+def _port_or_default(url: URL) -> int | None:
+def _same_origin(url: URL, other: URL) -> bool:
+class UseClientDefault:
+class ClientState(enum.Enum):
+class BoundSyncStream(SyncByteStream):
+class BoundAsyncStream(AsyncByteStream):
+class BaseClient:
+class Client(BaseClient):
+class AsyncClient(BaseClient):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_urlparse.py ===
+class ParseResult(typing.NamedTuple):
+def urlparse(url: str = "", **kwargs: str | None) -> ParseResult:
+def encode_host(host: str) -> str:
+def normalize_port(port: str | int | None, scheme: str) -> int | None:
+def validate_path(path: str, has_scheme: bool, has_authority: bool) -> None:
+def normalize_path(path: str) -> str:
+def PERCENT(string: str) -> str:
+def percent_encoded(string: str, safe: str) -> str:
+def quote(string: str, safe: str) -> str:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_models.py ===
+def _is_known_encoding(encoding: str) -> bool:
+def _normalize_header_key(key: str | bytes, encoding: str | None = None) -> bytes:
+def _normalize_header_value(value: str | bytes, encoding: str | None = None) -> bytes:
+def _parse_content_type_charset(content_type: str) -> str | None:
+def _parse_header_links(value: str) -> list[dict[str, str]]:
+def _obfuscate_sensitive_headers(
+class Headers(typing.MutableMapping[str, str]):
+class Request:
+class Response:
+class Cookies(typing.MutableMapping[str, str]):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_config.py ===
+class UnsetType:
+def create_ssl_context(
+class Timeout:
+class Limits:
+class Proxy:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_status_codes.py ===
+class codes(IntEnum):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_exceptions.py ===
+class HTTPError(Exception):
+class RequestError(HTTPError):
+class TransportError(RequestError):
+class TimeoutException(TransportError):
+class ConnectTimeout(TimeoutException):
+class ReadTimeout(TimeoutException):
+class WriteTimeout(TimeoutException):
+class PoolTimeout(TimeoutException):
+class NetworkError(TransportError):
+class ReadError(NetworkError):
+class WriteError(NetworkError):
+class ConnectError(NetworkError):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_auth.py ===
+class Auth:
+class FunctionAuth(Auth):
+class BasicAuth(Auth):
+class NetRCAuth(Auth):
+class DigestAuth(Auth):
+class _DigestAuthChallenge(typing.NamedTuple):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/httpx/_utils.py ===
+def primitive_value_to_str(value: PrimitiveData) -> str:
+def get_environment_proxies() -> dict[str, str | None]:
+def to_bytes(value: str | bytes, encoding: str = "utf-8") -> bytes:
+def to_str(value: str | bytes, encoding: str = "utf-8") -> str:
+def to_bytes_or_str(value: str, match_type_of: typing.AnyStr) -> typing.AnyStr:
+def unquote(value: str) -> str:
+def peek_filelike_length(stream: typing.Any) -> int | None:
+class URLPattern:
+def is_ipv4_hostname(hostname: str) -> bool:
+def is_ipv6_hostname(hostname: str) -> bool:
 
 === FILE: ./backend/venv/lib/python3.14/site-packages/certifi/__init__.py ===
 

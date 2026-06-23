@@ -76,7 +76,7 @@ class ProductResponse(BaseModel):
     description: Optional[str] = None
     price: Decimal
     stock: int                               # global / fallback stock
-    unit: str
+    unit: str | None = None
     image_url: Optional[str] = None
     is_active: bool
     created_at: datetime
