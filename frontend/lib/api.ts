@@ -161,7 +161,7 @@ export const ordersApi = {
   confirmOrder: (id: string) => api.post(`/orders/${id}/confirm`),
   markPaid: (id: string) => api.post(`/orders/${id}/mark-paid`),
   updateTracking: (id: string, provider: string, trackingNumber: string) => 
-    api.patch(`/orders/${id}/tracking`, { tracking_provider: provider, tracking_number: trackingNumber }),
+    api.patch(`/orders/${id}/tracking?tracking_provider=${provider}&tracking_number=${trackingNumber}`),
 };
 
 // ── Appointments ──────────────────────────────────────────────────────────────
