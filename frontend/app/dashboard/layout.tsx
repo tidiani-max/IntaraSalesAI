@@ -237,9 +237,6 @@ function SubscriptionBanner() {
 }
 
 // ── Nav items (per business type) ─────────────────────────────────────────────
-// ── Nav items (per business type) ─────────────────────────────────────────────
-// SECTION 6: Added { href: "/dashboard/coupons", label: "Kupon", icon: "🎟️" }
-//            after Promotions in ALL branches.
 interface NavItem {
   href: string;
   label: string;
@@ -248,90 +245,90 @@ interface NavItem {
 
 function getNavItems(type: BusinessType): NavItem[] {
   const shared: NavItem[] = [
-    { href: "/dashboard",               label: "Beranda",    icon: "🏠" },
-    { href: "/dashboard/settings",      label: "Pengaturan", icon: "⚙️" },
-    { href: "/dashboard/conversations", label: "Pesan",      icon: "💬" },
-    { href: "/dashboard/promotions",    label: "Promosi",    icon: "📢" },
-    { href: "/dashboard/coupons",       label: "Kupon",      icon: "🎟️" },  // ← NEW
-    { href: "/dashboard/analytics",     label: "Analitik",   icon: "📊" },
-    { href: "/dashboard/account",       label: "Akun Saya",  icon: "👤" },
+    { href: "/dashboard",               label: "Beranda",    icon: <Home size={20} /> },
+    { href: "/dashboard/settings",      label: "Pengaturan", icon: <Settings size={20} /> },
+    { href: "/dashboard/conversations", label: "Pesan",      icon: <MessageSquare size={20} /> },
+    { href: "/dashboard/promotions",    label: "Promosi",    icon: <Megaphone size={20} /> },
+    { href: "/dashboard/coupons",       label: "Kupon",      icon: <Ticket size={20} /> },
+    { href: "/dashboard/analytics",     label: "Analitik",   icon: <BarChart2 size={20} /> },
+    { href: "/dashboard/account",       label: "Akun Saya",  icon: <User size={20} /> },
   ];
 
   if (type === "products_seller") {
     return [
-      { href: "/dashboard",          label: "Beranda",  icon: "🏠" },
-      { href: "/dashboard/products", label: "Produk",   icon: "📦" },
-      { href: "/dashboard/orders",   label: "Pesanan",  icon: "💳" },
+      { href: "/dashboard",          label: "Beranda",  icon: <Home size={20} /> },
+      { href: "/dashboard/products", label: "Produk",   icon: <Package size={20} /> },
+      { href: "/dashboard/orders",   label: "Pesanan",  icon: <CreditCard size={20} /> },
       ...shared.slice(1),
     ];
   }
   if (type === "fnb") {
     return [
-      { href: "/dashboard",          label: "Beranda",  icon: "🏠" },
-      { href: "/dashboard/products", label: "Menu",     icon: "🍽️" },
-      { href: "/dashboard/orders",   label: "Pesanan",  icon: "🧾" },
+      { href: "/dashboard",          label: "Beranda",  icon: <Home size={20} /> },
+      { href: "/dashboard/products", label: "Menu",     icon: <Utensils size={20} /> },
+      { href: "/dashboard/orders",   label: "Pesanan",  icon: <CreditCard size={20} /> },
       ...shared.slice(1),
     ];
   }
   if (type === "service_information") {
     return [
-      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Janji Temu",   icon: "📅" },
-      { href: "/dashboard/products",     label: "Layanan Saya", icon: "🛠️" },
+      { href: "/dashboard",              label: "Beranda",      icon: <Home size={20} /> },
+      { href: "/dashboard/appointments", label: "Janji Temu",   icon: <Calendar size={20} /> },
+      { href: "/dashboard/products",     label: "Layanan Saya", icon: <Wrench size={20} /> },
       ...shared.slice(1),
     ];
   }
   if (type === "health") {
     return [
-      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Janji Temu",   icon: "📅" },
-      { href: "/dashboard/products",     label: "Layanan Saya", icon: "🏥" },
+      { href: "/dashboard",              label: "Beranda",      icon: <Home size={20} /> },
+      { href: "/dashboard/appointments", label: "Janji Temu",   icon: <Calendar size={20} /> },
+      { href: "/dashboard/products",     label: "Layanan Saya", icon: <HeartPulse size={20} /> },
       ...shared.slice(1),
     ];
   }
   if (type === "education") {
     return [
-      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Janji Temu",   icon: "📅" },
-      { href: "/dashboard/products",     label: "Layanan Saya", icon: "📚" },
+      { href: "/dashboard",              label: "Beranda",      icon: <Home size={20} /> },
+      { href: "/dashboard/appointments", label: "Janji Temu",   icon: <Calendar size={20} /> },
+      { href: "/dashboard/products",     label: "Layanan Saya", icon: <GraduationCap size={20} /> },
       ...shared.slice(1),
     ];
   }
   if (type === "real_estate") {
     return [
-      { href: "/dashboard",              label: "Beranda",       icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Janji Temu",    icon: "📅" },
-      { href: "/dashboard/products",     label: "Properti Saya", icon: "🏠" },
+      { href: "/dashboard",              label: "Beranda",       icon: <Home size={20} /> },
+      { href: "/dashboard/appointments", label: "Janji Temu",    icon: <Calendar size={20} /> },
+      { href: "/dashboard/products",     label: "Properti Saya", icon: <Building size={20} /> },
       ...shared.slice(1),
     ];
   }
   if (type === "events") {
     return [
-      { href: "/dashboard",              label: "Beranda",    icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Reservasi",  icon: "🎟️" },
-      { href: "/dashboard/products",     label: "Acara Saya", icon: "🎉" },
+      { href: "/dashboard",              label: "Beranda",    icon: <Home size={20} /> },
+      { href: "/dashboard/appointments", label: "Reservasi",  icon: <Ticket size={20} /> },
+      { href: "/dashboard/products",     label: "Acara Saya", icon: <PartyPopper size={20} /> },
       ...shared.slice(1),
     ];
   }
   if (type === "transport") {
     return [
-      { href: "/dashboard",              label: "Beranda",      icon: "🏠" },
-      { href: "/dashboard/appointments", label: "Reservasi",    icon: "📅" },
-      { href: "/dashboard/products",     label: "Layanan Saya", icon: "🚗" },
+      { href: "/dashboard",              label: "Beranda",      icon: <Home size={20} /> },
+      { href: "/dashboard/appointments", label: "Reservasi",    icon: <Calendar size={20} /> },
+      { href: "/dashboard/products",     label: "Layanan Saya", icon: <Car size={20} /> },
       ...shared.slice(1),
     ];
   }
   if (type === "travel_packages") {
     return [
-      { href: "/dashboard",               label: "Beranda",    icon: "🏠" },
-      { href: "/dashboard/products",      label: "Paket",      icon: "🕌" },
-      { href: "/dashboard/appointments",  label: "Pendaftar",  icon: "📋" },
-      { href: "/dashboard/conversations", label: "Pesan",      icon: "💬" },
-      { href: "/dashboard/promotions",    label: "Promosi",    icon: "📢" },
-      { href: "/dashboard/coupons",       label: "Kupon",      icon: "🎟️" },  // ← NEW
-      { href: "/dashboard/analytics",     label: "Analitik",   icon: "📊" },
-      { href: "/dashboard/settings",      label: "Pengaturan", icon: "⚙️" },
-      { href: "/dashboard/account",       label: "Akun Saya",  icon: "👤" },
+      { href: "/dashboard",               label: "Beranda",    icon: <Home size={20} /> },
+      { href: "/dashboard/products",      label: "Paket",      icon: <MoonStar size={20} /> },
+      { href: "/dashboard/appointments",  label: "Pendaftar",  icon: <Calendar size={20} /> },
+      { href: "/dashboard/conversations", label: "Pesan",      icon: <MessageSquare size={20} /> },
+      { href: "/dashboard/promotions",    label: "Promosi",    icon: <Megaphone size={20} /> },
+      { href: "/dashboard/coupons",       label: "Kupon",      icon: <Ticket size={20} /> },
+      { href: "/dashboard/analytics",     label: "Analitik",   icon: <BarChart2 size={20} /> },
+      { href: "/dashboard/settings",      label: "Pengaturan", icon: <Settings size={20} /> },
+      { href: "/dashboard/account",       label: "Akun Saya",  icon: <User size={20} /> },
     ];
   }
   return shared;
@@ -375,28 +372,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (!token) { router.push("/login"); return; }
     authApi.me()
       .then((res) => setBusiness(res.data))
-      .catch((err) => {
-  if (err.response?.status === 401 || !err.response) {
-    Cookies.remove("access_token");
-    router.push("/login");
-  } else {
-    setLoading(false);
-  }
-})
+      .catch(() => { Cookies.remove("access_token"); router.push("/login"); })
       .finally(() => setLoading(false));
   }, [router]);
 
   const logout = () => { Cookies.remove("access_token"); router.push("/login"); };
 
-  if (loading) return (
-  <div style={{ display:"flex", alignItems:"center", justifyContent:"center", minHeight:"100vh", fontFamily:"Nunito, sans-serif" }}>
-    <p style={{ color:"#6B7280", fontSize:16 }}>Memuat dasbor…</p>
-  </div>
-);
-if (!business) return null;
+  if (loading || !business) return null;
 
   const isConnected = business.whatsapp_connected === true;
-  const navItems    = getNavItems(business);
+  const navItems    = getNavItems(business.business_type);
   const pageLabel   = navItems.find((n) => n.href === pathname)?.label || "Dasbor";
 
   return (
