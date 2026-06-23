@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { conversationsApi } from "@/lib/api";
-import { Conversation, Message } from "@/types";
+import { Conversation, Message, Complaint } from "@/types";
 import toast from "react-hot-toast";
 import { usePolling } from "@/hooks/usePolling";
 
@@ -47,6 +47,21 @@ const DOC_TYPE_LABEL: Record<string, string> = {
   full_receipt:    "💳 Bukti Pelunasan",
   vaccination:     "💉 Sertifikat Vaksin",
   other:           "📄 Dokumen Lain",
+};
+
+const COMPLAINT_LABEL: Record<string, string> = {
+  produk:     "📦 Produk",
+  pengiriman: "🚚 Pengiriman",
+  pelayanan:  "🙋 Pelayanan",
+  pembayaran: "💳 Pembayaran",
+  lainnya:    "📌 Lainnya",
+};
+
+const COMPLAINT_STATUS_LABEL: Record<string, string> = {
+  open:        "⏳ Baru",
+  in_progress: "🔧 Diproses",
+  resolved:    "✅ Selesai",
+  dismissed:   "✗ Ditolak",
 };
 
 const C = {
@@ -152,6 +167,7 @@ function CollectedDataPanel({ raw }: { raw: string | null | undefined }) {
     </div>
   );
 }
+
 // ── Documents panel ───────────────────────────────────────────────────────────
 function DocumentsPanel({
   documents,
@@ -193,7 +209,6 @@ function DocumentsPanel({
             </div>
 
             {/* Thumbnail */}
-          {/* Thumbnail */}
             {doc.file_url && (
               doc.file_url.startsWith("data:") ? (
                 <img
@@ -208,8 +223,7 @@ function DocumentsPanel({
                   onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                 />
               ) : (
-                
-                 <a href={doc.file_url}
+                <a href={doc.file_url}
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{
@@ -277,12 +291,125 @@ function DocumentsPanel({
   );
 }
 
+// ── Complaints panel ───────────────────────────────────────────────────────────
+function ComplaintsPanel({
+  complaints,
+  onUpdate,
+}: {
+  complaints: Complaint[];
+  onUpdate: (id: string, status: string) => void;
+}) {
+  const [enlarged, setEnlarged] = useState<string | null>(null);
+
+  if (!complaints || complaints.length === 0) return (
+    <div style={{ padding: "16px", background: C.bg, borderRadius: 12, textAlign: "center" }}>
+      <p style={{ fontSize: 13, color: C.muted }}>Belum ada komplain.</p>
+    </div>
+  );
+
+  return (
+    <>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {complaints.map((c) => (
+          <div key={c.id} style={{
+            background: c.status === "resolved" ? C.greenLight : c.status === "dismissed" ? C.redLight : C.white,
+            border: `1px solid ${c.status === "resolved" ? C.greenBorder : c.status === "dismissed" ? C.redBorder : C.border}`,
+            borderRadius: 12, padding: "12px 14px",
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: C.text }}>
+                {COMPLAINT_LABEL[c.category] || c.category}
+              </span>
+              <span style={{
+                fontSize: 11, fontWeight: 700, padding: "2px 10px", borderRadius: 100,
+                background: c.status === "resolved" ? C.greenBorder : c.status === "dismissed" ? C.redBorder : "#FEF9C3",
+                color: c.status === "resolved" ? C.green : c.status === "dismissed" ? C.red : "#92400E",
+              }}>
+                {COMPLAINT_STATUS_LABEL[c.status] || c.status}
+              </span>
+            </div>
+
+            <p style={{ fontSize: 13, color: C.text, marginBottom: 8, lineHeight: 1.5 }}>{c.description}</p>
+
+            {c.image_url && (
+              <img
+                src={c.image_url}
+                alt="bukti komplain"
+                onClick={() => setEnlarged(c.image_url!)}
+                style={{
+                  width: "100%", maxHeight: 140, objectFit: "cover",
+                  borderRadius: 8, cursor: "zoom-in", marginBottom: 8,
+                  border: `1px solid ${C.border}`,
+                }}
+                onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+              />
+            )}
+
+            {c.resolution_notes && (
+              <p style={{ fontSize: 11, color: C.muted, marginBottom: 8 }}>Catatan: {c.resolution_notes}</p>
+            )}
+
+            <p style={{ fontSize: 10, color: C.muted, marginBottom: 8 }}>
+              {new Date(c.created_at).toLocaleString("id-ID")}
+              {c.resolved_by && ` · Ditangani oleh ${c.resolved_by}`}
+            </p>
+
+            {(c.status === "open" || c.status === "in_progress") && (
+              <div style={{ display: "flex", gap: 8 }}>
+                {c.status === "open" && (
+                  <button
+                    onClick={() => onUpdate(c.id, "in_progress")}
+                    style={{
+                      flex: 1, padding: "6px", borderRadius: 8, border: `1px solid ${C.border}`,
+                      background: C.white, color: C.text, fontWeight: 700,
+                      cursor: "pointer", fontSize: 12, fontFamily: "inherit",
+                    }}
+                  >🔧 Proses</button>
+                )}
+                <button
+                  onClick={() => onUpdate(c.id, "resolved")}
+                  style={{
+                    flex: 1, padding: "6px", borderRadius: 8, border: `1px solid ${C.greenBorder}`,
+                    background: C.greenLight, color: C.green, fontWeight: 700,
+                    cursor: "pointer", fontSize: 12, fontFamily: "inherit",
+                  }}
+                >✓ Selesai</button>
+                <button
+                  onClick={() => onUpdate(c.id, "dismissed")}
+                  style={{
+                    flex: 1, padding: "6px", borderRadius: 8, border: `1px solid ${C.redBorder}`,
+                    background: C.redLight, color: C.red, fontWeight: 700,
+                    cursor: "pointer", fontSize: 12, fontFamily: "inherit",
+                  }}
+                >✗ Tolak</button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Lightbox */}
+      {enlarged && (
+        <div
+          onClick={() => setEnlarged(null)}
+          style={{
+            position: "fixed", inset: 0, background: "rgba(0,0,0,0.8)",
+            zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center",
+          }}
+        >
+          <img src={enlarged} alt="Bukti komplain" style={{ maxWidth: "90vw", maxHeight: "90vh", borderRadius: 12 }} />
+        </div>
+      )}
+    </>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function ConversationsPage() {
   const [conversations, setConversations] = useState<any[]>([]);
   const [selected, setSelected]           = useState<any | null>(null);
   const [loading, setLoading]             = useState(true);
-  const [activeTab, setActiveTab]         = useState<"messages" | "documents" | "data">("messages");
+  const [activeTab, setActiveTab]         = useState<"messages" | "documents" | "complaints" | "data">("messages");
   const [rejectDocId, setRejectDocId]     = useState<string | null>(null);
   const [rejectReason, setRejectReason]   = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -355,9 +482,25 @@ export default function ConversationsPage() {
     }
   };
 
+  // ── Complaint actions — must live inside the component: they close over
+  // `selected`/`setSelected` state, which doesn't exist at module scope. ──
+  const handleComplaintUpdate = async (id: string, status: string) => {
+    if (!selected) return;
+    try {
+      await (conversationsApi as any).updateComplaint?.(id, { status });
+      const r = await conversationsApi.get(selected.id);
+      setSelected(r.data);
+      toast.success("Status komplain diperbarui");
+    } catch {
+      toast.error("Gagal memperbarui komplain");
+    }
+  };
+
   // Tab counts
   const docCount  = selected?.documents?.length ?? 0;
   const unverified = selected?.documents?.filter((d: any) => !d.is_verified && !d.reject_reason).length ?? 0;
+  const complaintCount = selected?.complaints?.length ?? 0;
+  const openComplaints = selected?.complaints?.filter((c: any) => c.status === "open").length ?? 0;
   const hasData   = !!selected?.collected_data;
 
   return (
@@ -476,9 +619,10 @@ export default function ConversationsPage() {
               {/* Tabs */}
               <div style={{ display: "flex", borderBottom: `1px solid ${C.border}`, padding: "0 16px", flexShrink: 0 }}>
                 {[
-                  { key: "messages",  label: "💬 Pesan" },
-                  { key: "documents", label: `📎 Dokumen${docCount > 0 ? ` (${docCount})` : ""}`, badge: unverified > 0 ? unverified : null },
-                  { key: "data",      label: "📋 Data", show: hasData || isTravelFunnel(selected.state) },
+                  { key: "messages",   label: "💬 Pesan" },
+                  { key: "documents",  label: `📎 Dokumen${docCount > 0 ? ` (${docCount})` : ""}`, badge: unverified > 0 ? unverified : null },
+                  { key: "complaints", label: `🚨 Komplain${complaintCount > 0 ? ` (${complaintCount})` : ""}`, badge: openComplaints > 0 ? openComplaints : null },
+                  { key: "data",       label: "📋 Data", show: hasData || isTravelFunnel(selected.state) },
                 ].filter(t => t.show !== false).map((tab) => (
                   <button
                     key={tab.key}
@@ -558,6 +702,15 @@ export default function ConversationsPage() {
                     documents={selected.documents || []}
                     onVerify={handleVerify}
                     onReject={(id) => { setRejectDocId(id); setRejectReason(""); }}
+                  />
+                </div>
+              )}
+
+              {activeTab === "complaints" && (
+                <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
+                  <ComplaintsPanel
+                    complaints={selected.complaints || []}
+                    onUpdate={handleComplaintUpdate}
                   />
                 </div>
               )}

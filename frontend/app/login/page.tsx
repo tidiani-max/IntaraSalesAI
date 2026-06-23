@@ -28,15 +28,22 @@ export default function LoginPage() {
     return () => window.removeEventListener("voiceagent:action", handler as EventListener);
   }, [router]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
     setLoading(true);
+    let phone = form.phone_number.trim().replace(/\s+/g, "");
+    if (phone.startsWith("0")) phone = "+62" + phone.slice(1);
+    else if (phone.startsWith("62") && !phone.startsWith("+")) phone = "+" + phone;
+    else if (!phone.startsWith("+")) phone = "+" + phone;
     try {
-      const res = await authApi.login(form);
+      const res = await authApi.login({ ...form, phone_number: phone });
       Cookies.set("access_token", res.data.access_token, { expires: 7 });
-      toast.success("Selamat datang kembali! 🎉");
-      router.push("/dashboard");
+const check = Cookies.get("access_token");
+if (check) {
+  toast.success("Selamat datang kembali! 🎉");
+  router.replace("/dashboard");
+}
     } catch (err: any) {
       const status = err.response?.status;
       const detail = err.response?.data?.detail || "";

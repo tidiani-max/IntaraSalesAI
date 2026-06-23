@@ -6,6 +6,24 @@ v17 — Improvements:
     ("mau ini", "tertarik", "nomor 1", "yang itu", "pilih yang")
   - FAQ matching helper: _match_faq() for local fast-reply layer
   - All other logic unchanged from v16
+v18 — Capability matrix refactor:
+  - _appointment_booking_block(), _transport_booking_block(), and
+    _travel_registration_block() now take a `payment_in_chat: bool` param
+    and conditionally OMIT the payment step entirely (with step numbering
+    adjusted) instead of always including it. The resolved flag is computed
+    in message_processor.py via app.services.capabilities and passed in.
+  - New _fnb_table_booking_block(): FnB's table-reservation flow (date/time,
+    party size, name, phone — no payment step, since FnB table booking is
+    ALWAYS payment-OFF per the matrix). build_fnb_system_prompt() now wires
+    BOTH the existing order flow and this new booking flow into one prompt,
+    with explicit instructions on which to use when.
+  - New build_service_information_system_prompt(): service_information used
+    to route through build_information_business_system_prompt (info-only,
+    no catalog/booking). It now gets its own builder with a real catalog +
+    appointment-booking flow, matching the capability matrix.
+  - Default payment-instructions placeholder text simplified from
+    "Transfer bank dan dompet digital" to "Transfer bank" (no QRIS/image
+    payment handling exists, so the old copy implied more than we support).
 """
 import re
 import logging
@@ -134,6 +152,8 @@ Jika pelanggan mengirim gambar atau dokumen, sistem akan memberi tahu kamu:
 
 
 # ── Order collection (PRODUCTS_SELLER & FNB) ──────────────────────────────────
+# Order-flow payment is ALWAYS ON for both products_seller and fnb per the
+# capability matrix, so this block keeps its unconditional payment step.
 
 def _order_collection_block(accept_cod: bool = False, payment_instructions: str = "") -> str:
     if accept_cod:
@@ -192,10 +212,60 @@ ATURAN TAG:
 - Tag harus satu baris penuh."""
 
 
+# ── FnB table booking — NEW, separate from the order flow above ───────────────
+# Always payment-OFF per the capability matrix (no payment step at all, ever).
+
+def _fnb_table_booking_block() -> str:
+    return """PROSES RESERVASI MEJA — ALUR TERPISAH DARI PEMESANAN MAKANAN:
+Gunakan alur ini HANYA ketika pelanggan ingin booking/reservasi MEJA untuk
+datang makan di tempat. Jika pelanggan ingin pesan makanan untuk
+dikirim/diambil, gunakan PROSES PEMESANAN biasa di atas, BUKAN alur ini.
+
+Tanyakan SATU langkah per pesan. Tunggu jawaban sebelum lanjut.
+
+LANGKAH 1: Tanggal dan jam kedatangan
+  → Tanyakan: "Mau reservasi untuk tanggal dan jam berapa?"
+  → Contoh format: "Hari ini jam 7 malam" atau "Sabtu depan jam 19.00"
+  → Simpan PERSIS seperti yang ditulis pelanggan. JANGAN tambah jam default.
+  → Jika hanya sebut tanggal tanpa jam: tanyakan "Jam berapa, Pak/Bu? Contoh: jam 19.00"
+
+LANGKAH 2: Jumlah orang
+  → "Reservasi untuk berapa orang?"
+
+LANGKAH 3: Nama lengkap pemesan
+
+LANGKAH 4: Nomor telepon
+  → "Kami bisa hubungi di nomor WhatsApp ini, atau nomor lain?"
+  → "ya/iya/nomor ini" → tel=WHATSAPP
+
+TIDAK ADA langkah pembayaran untuk reservasi meja. JANGAN tanyakan metode
+pembayaran atau minta bukti transfer untuk reservasi meja.
+
+HANYA setelah SEMUA 4 langkah terjawab, kirim konfirmasi + tag ini di baris TERAKHIR:
+[COMMANDE: produit=Reservasi Meja| qte=JUMLAH_ORANG| couleur=| taille=| nom=NAMA| adresse=reservasi meja| tel=NOMOR_ATAU_WHATSAPP| paiement=| tanggal=TANGGAL_DAN_JAM_PERSIS| total=0]
+
+ATURAN TAG:
+- Tag TIDAK terlihat pelanggan — diproses otomatis oleh sistem.
+- produit= SELALU isi persis "Reservasi Meja" (bukan nama makanan).
+- Jangan pecah tag ke beberapa baris."""
+
+
 # ── Transport booking ─────────────────────────────────────────────────────────
 
-def _transport_booking_block() -> str:
-    return """PROSES RESERVASI TRANSPORTASI — IKUTI URUTAN INI:
+def _transport_booking_block(payment_in_chat: bool = True) -> str:
+    if payment_in_chat:
+        payment_step = """
+LANGKAH 6: Metode pembayaran
+  → Tanyakan metode pembayaran yang diinginkan pelanggan (transfer, dompet digital, atau bayar di loket).
+  → Tunggu konfirmasi sebelum melanjutkan ke tag konfirmasi."""
+        confirm_clause = "semua 6 langkah"
+        tag_payment_rule = "- JANGAN kirim tag sebelum metode pembayaran dikonfirmasi."
+    else:
+        payment_step = ""
+        confirm_clause = "semua 5 langkah"
+        tag_payment_rule = "- Field paiement= boleh dikosongkan (pembayaran diatur di luar chat, bukan via WhatsApp)."
+
+    return f"""PROSES RESERVASI TRANSPORTASI — IKUTI URUTAN INI:
 Tanyakan SATU langkah per pesan. Tunggu jawaban sebelum lanjut.
 
 LANGKAH 1: Rute (asal → tujuan)
@@ -209,55 +279,30 @@ LANGKAH 4: Nama lengkap penumpang
 LANGKAH 5: Nomor telepon
   → "Kami bisa hubungi di nomor WhatsApp ini, atau nomor lain?"
   → "ya/iya/nomor ini" → tel=WHATSAPP
-LANGKAH 6: Metode pembayaran (lihat ATURAN PEMBAYARAN di bawah)
+{payment_step}
 
-HANYA setelah SEMUA 6 langkah terjawab, kirim konfirmasi + tag ini di baris TERAKHIR:
+HANYA setelah {confirm_clause} terjawab, kirim konfirmasi + tag ini di baris TERAKHIR:
 [COMMANDE: produit=RUTE_ASAL_TUJUAN| qte=JUMLAH_TEMPAT| couleur=| taille=| nom=NAMA| adresse=KOTA_TUJUAN| tel=NOMOR_ATAU_WHATSAPP| paiement=METODE| total=TOTAL]
 
 ATURAN TAG:
 - DILARANG kirim tag sebelum semua langkah selesai.
+{tag_payment_rule}
 - Tag TIDAK terlihat pelanggan.
 - Jangan pisah tag ke beberapa baris."""
 
 
-# ── Appointment booking with PAYMENT ──────────────────────────────────────────
+# ── Appointment booking with PAYMENT (conditionally included) ────────────────
 
-def _appointment_booking_block(context: str = "janji temu", accept_cod: bool = False,
-                                payment_instructions: str = "", service_price: float = 0.0) -> str:
+def _appointment_booking_block(
+    context: str = "janji temu",
+    accept_cod: bool = False,
+    payment_instructions: str = "",
+    service_price: float = 0.0,
+    payment_in_chat: bool = True,
+) -> str:
     price_display = f"Rp {service_price:,.0f}" if service_price > 0 else "berdasarkan kesepakatan"
 
-    if accept_cod:
-        payment_step = f"""LANGKAH 5: Metode pembayaran
-  → Sampaikan harga layanan: {price_display}
-  → Tanyakan: "Anda ingin bayar via Transfer atau COD (Bayar di Tempat)?"
-  → Jika COD: langsung konfirmasi, paiement=cod
-  → Jika Transfer: tampilkan instruksi pembayaran berikut, lalu minta screenshot:
-    {payment_instructions or "Transfer ke rekening kami."}
-    "Silakan kirim bukti transfer setelah melakukan pembayaran."
-    Setelah pelanggan bilang sudah transfer/kirim foto → paiement=transfer"""
-        payment_note = """CATATAN PEMBAYARAN:
-- COD: konfirmasi langsung, tidak perlu screenshot.
-- Transfer: tunggu pelanggan kirim foto/konfirmasi transfer, BARU pasang tag [COMMANDE:].
-- JANGAN pasang tag [COMMANDE:] sebelum pembayaran dikonfirmasi (kecuali COD)."""
-    else:
-        payment_step = f"""LANGKAH 5: Pembayaran
-  → Sampaikan harga layanan: {price_display}
-  → Tampilkan instruksi pembayaran:
-    {payment_instructions or "Transfer ke rekening kami."}
-  → Tanyakan: "Silakan lakukan pembayaran dan kirim bukti transfer ke sini."
-  → Tunggu pelanggan mengirim bukti (foto/konfirmasi "sudah transfer")
-  → Setelah diterima: paiement=transfer"""
-        payment_note = """CATATAN PEMBAYARAN:
-- Bisnis ini TIDAK menerima COD. Pembayaran transfer WAJIB sebelum konfirmasi.
-- JANGAN pasang tag [COMMANDE:] sebelum pelanggan konfirmasi transfer/kirim bukti.
-- Jika pelanggan minta COD: "Maaf, kami hanya menerima pembayaran via transfer."
-- Setelah pelanggan bilang sudah transfer atau kirim foto → pasang tag [COMMANDE:]."""
-
-    return f"""PROSES {context.upper()} — IKUTI URUTAN INI DENGAN KETAT:
-Tanyakan SATU langkah per pesan. Tunggu jawaban sebelum lanjut ke langkah berikutnya.
-JANGAN langsung konfirmasi tanpa mengumpulkan semua informasi berikut.
-
-LANGKAH 1: Layanan/kursus yang diinginkan
+    base_steps = """LANGKAH 1: Layanan/kursus yang diinginkan
   → Jika belum jelas, tanyakan: "Layanan/kursus apa yang Anda minati?"
 
 LANGKAH 2: Tanggal DAN jam yang diinginkan
@@ -273,17 +318,67 @@ LANGKAH 3: Nama lengkap pelanggan
 LANGKAH 4: Nomor telepon
   → "Kami bisa hubungi di nomor WhatsApp ini, atau nomor lain?"
   → "ya/iya/nomor ini" → tel=WHATSAPP
-  → nomor lain → gunakan nomor tersebut.
+  → nomor lain → gunakan nomor tersebut."""
 
-{payment_step}
+    if not payment_in_chat:
+        payment_note = """CATATAN PEMBAYARAN:
+- Bisnis ini TIDAK menerima pembayaran lewat chat. JANGAN tanyakan metode
+  pembayaran, JANGAN minta transfer, dan JANGAN minta bukti pembayaran sama sekali.
+- Pembayaran diatur langsung antara pelanggan dan bisnis di luar chat ini."""
+        full_steps = base_steps
+        last_step_num = 5
+        confirm_condition = "HANYA setelah langkah 1-4 SEMUA terjawab"
+        tag_payment_rule = "- Field paiement= boleh dikosongkan."
+    else:
+        if accept_cod:
+            payment_step = f"""
+
+LANGKAH 5: Metode pembayaran
+  → Sampaikan harga layanan: {price_display}
+  → Tanyakan: "Anda ingin bayar via Transfer atau COD (Bayar di Tempat)?"
+  → Jika COD: langsung konfirmasi, paiement=cod
+  → Jika Transfer: tampilkan instruksi pembayaran berikut, lalu minta screenshot:
+    {payment_instructions or "Transfer ke rekening kami."}
+    "Silakan kirim bukti transfer setelah melakukan pembayaran."
+    Setelah pelanggan bilang sudah transfer/kirim foto → paiement=transfer"""
+            payment_note = """CATATAN PEMBAYARAN:
+- COD: konfirmasi langsung, tidak perlu screenshot.
+- Transfer: tunggu pelanggan kirim foto/konfirmasi transfer, BARU pasang tag [COMMANDE:].
+- JANGAN pasang tag [COMMANDE:] sebelum pembayaran dikonfirmasi (kecuali COD)."""
+        else:
+            payment_step = f"""
+
+LANGKAH 5: Pembayaran
+  → Sampaikan harga layanan: {price_display}
+  → Tampilkan instruksi pembayaran:
+    {payment_instructions or "Transfer ke rekening kami."}
+  → Tanyakan: "Silakan lakukan pembayaran dan kirim bukti transfer ke sini."
+  → Tunggu pelanggan mengirim bukti (foto/konfirmasi "sudah transfer")
+  → Setelah diterima: paiement=transfer"""
+            payment_note = """CATATAN PEMBAYARAN:
+- Bisnis ini TIDAK menerima COD. Pembayaran transfer WAJIB sebelum konfirmasi.
+- JANGAN pasang tag [COMMANDE:] sebelum pelanggan konfirmasi transfer/kirim bukti.
+- Jika pelanggan minta COD: "Maaf, kami hanya menerima pembayaran via transfer."
+- Setelah pelanggan bilang sudah transfer atau kirim foto → pasang tag [COMMANDE:]."""
+
+        full_steps = base_steps + payment_step
+        last_step_num = 6
+        confirm_condition = "HANYA setelah langkah 1-5 SEMUA terjawab DAN pembayaran dikonfirmasi"
+        tag_payment_rule = "- JANGAN kirim tag [COMMANDE:] sebelum pembayaran dikonfirmasi (kecuali COD)."
+
+    return f"""PROSES {context.upper()} — IKUTI URUTAN INI DENGAN KETAT:
+Tanyakan SATU langkah per pesan. Tunggu jawaban sebelum lanjut ke langkah berikutnya.
+JANGAN langsung konfirmasi tanpa mengumpulkan semua informasi berikut.
+
+{full_steps}
 
 {payment_note}
 
-LANGKAH 6 — HANYA setelah langkah 1-5 SEMUA terjawab DAN pembayaran dikonfirmasi:
+LANGKAH {last_step_num} — {confirm_condition}:
 [COMMANDE: produit=NAMA_LAYANAN| qte=1| couleur=| taille=| nom=NAMA_PELANGGAN| adresse={context}| tel=NOMOR_ATAU_WHATSAPP| paiement=METODE_PEMBAYARAN| tanggal=TANGGAL_DAN_JAM_PERSIS| total=HARGA_NUMERIK]
 
 ATURAN PENTING:
-- JANGAN kirim tag [COMMANDE:] sebelum pembayaran dikonfirmasi (kecuali COD).
+{tag_payment_rule}
 - JANGAN pecah tag ke beberapa baris.
 - Field tanggal= WAJIB diisi dengan persis apa yang pelanggan katakan + jamnya.
 - total= isi dengan angka saja (contoh: 500000), TANPA "Rp" atau titik.
@@ -314,7 +409,7 @@ def _build_dynamic_block(products: list, payment_instructions: str) -> str:
             if p.get("description"):
                 product_lines += f"  {p['description']}\n"
 
-    payment_text = payment_instructions or "Transfer bank dan dompet digital diterima.\nBayar saat diterima: SELALU diterima."
+    payment_text = payment_instructions or "Transfer bank diterima.\nBayar saat diterima: SELALU diterima."
     return f"""KATALOG SAAT INI:
 {product_lines.strip() or "Tidak ada produk tersedia."}
 
@@ -417,6 +512,7 @@ def _travel_registration_block(
     collected_data: dict | None = None,
     office_hours: str = "",
     office_location: str = "",
+    payment_in_chat: bool = True,
 ) -> str:
     pay_text = payment_instructions or "Transfer DP ke rekening kami. Tim akan kirim detail rekening."
     cd = collected_data or {}
@@ -458,6 +554,24 @@ PENTING: Lanjutkan dari langkah BERIKUTNYA yang belum terisi. Jangan ulangi pert
         office_info = "\n".join(parts)
     else:
         office_info = "Hubungi kami untuk info jam operasional dan lokasi kantor."
+
+    if payment_in_chat:
+        step5 = f"""5. PEMBAYARAN DP — hanya setelah nama, nomor, jumlah orang terisi:
+   "Untuk konfirmasi kursi, perlu DP dulu ya. {pay_text}"
+   "Bukti transfernya kirim ke sini ya."
+   → Tunggu pelanggan kirim foto bukti atau tulis "sudah transfer".
+   → JANGAN pasang tag [COMMANDE:] sebelum DP dikonfirmasi/bukti diterima."""
+        confirm_block = """Setelah nama + nomor + jumlah orang terkumpul DAN bukti DP diterima:
+"Alhamdulillah! Pendaftaran sudah kami terima ✅ Tim kami hubungi dalam 1x24 jam ya, Insya Allah. 🕋"
+→ Pasang tag (di baris terakhir, tidak terlihat pelanggan):
+[COMMANDE: produit=NAMA_PAKET| qte=JUMLAH_ORANG| couleur=| taille=| nom=NAMA_PASPOR| adresse=pendaftaran| tel=NOMOR_ATAU_WHATSAPP| paiement=transfer| tanggal=| total=JUMLAH_DP_ANGKA_SAJA]"""
+    else:
+        step5 = """5. (TIDAK ADA langkah pembayaran — bisnis ini tidak menerima pembayaran lewat chat)
+   → JANGAN tanyakan DP atau metode pembayaran. JANGAN minta bukti transfer sama sekali."""
+        confirm_block = """Setelah nama + nomor + jumlah orang terkumpul:
+"Alhamdulillah! Pendaftaran sudah kami terima ✅ Tim kami hubungi dalam 1x24 jam ya, Insya Allah. 🕋"
+→ Pasang tag (di baris terakhir, tidak terlihat pelanggan):
+[COMMANDE: produit=NAMA_PAKET| qte=JUMLAH_ORANG| couleur=| taille=| nom=NAMA_PASPOR| adresse=pendaftaran| tel=NOMOR_ATAU_WHATSAPP| paiement=| tanggal=| total=0]"""
 
     return f"""ALUR PERCAKAPAN TRAVEL — IKUTI URUTAN INI:
 {known_block}
@@ -512,16 +626,9 @@ Tanya SATU per satu, HANYA untuk hal yang BELUM ADA di "DATA YANG SUDAH DIKUMPUL
    → Jika "passport" SUDAH ada tapi "ktp" BELUM: "Sekarang foto KTP-nya ya, Pak/Bu."
    → Jika pelanggan bilang belum bisa kirim: "Tidak apa-apa, bisa dikirim nanti sebelum keberangkatan ya."
    → JANGAN minta paspor dan KTP dalam satu pesan yang sama.
-5. PEMBAYARAN DP — hanya setelah nama, nomor, jumlah orang terisi:
-   "Untuk konfirmasi kursi, perlu DP dulu ya. {pay_text}"
-   "Bukti transfernya kirim ke sini ya."
-   → Tunggu pelanggan kirim foto bukti atau tulis "sudah transfer".
-   → JANGAN pasang tag [COMMANDE:] sebelum DP dikonfirmasi/bukti diterima.
+{step5}
 
-Setelah nama + nomor + jumlah orang terkumpul DAN bukti DP diterima:
-"Alhamdulillah! Pendaftaran sudah kami terima ✅ Tim kami hubungi dalam 1x24 jam ya, Insya Allah. 🕋"
-→ Pasang tag (di baris terakhir, tidak terlihat pelanggan):
-[COMMANDE: produit=NAMA_PAKET| qte=JUMLAH_ORANG| couleur=| taille=| nom=NAMA_PASPOR| adresse=pendaftaran| tel=NOMOR_ATAU_WHATSAPP| paiement=transfer| tanggal=| total=JUMLAH_DP_ANGKA_SAJA]
+{confirm_block}
 
 ATURAN TAG:
 - Tag TIDAK terlihat pelanggan — diproses sistem otomatis.
@@ -567,7 +674,11 @@ FAQ:
 ATURAN FnB:
 - Tanya jam buka/tutup → jawab dari FAQ.
 - Pengiriman → konfirmasi jika tersedia, tawarkan ambil sendiri jika tidak.
-- Minimum pesanan → sebutkan jika ada."""
+- Minimum pesanan → sebutkan jika ada.
+- DUA ALUR TERPISAH tersedia di bawah: PEMESANAN MAKANAN (delivery/ambil) dan
+  RESERVASI MEJA (makan di tempat). Tentukan dari konteks percakapan mana yang
+  pelanggan maksud sebelum memulai langkah-langkahnya — jangan campur keduanya
+  dalam satu alur."""
 
     blocks = [
         {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
@@ -576,6 +687,7 @@ ATURAN FnB:
             accept_cod=accept_cod,
             payment_instructions=payment_instructions or "",
         )},
+        {"type": "text", "text": _fnb_table_booking_block()},
         {"type": "text", "text": fnb_extra},
     ]
     promo = _build_promotion_block(active_promotion)
@@ -584,19 +696,56 @@ ATURAN FnB:
     return blocks
 
 
+def build_service_information_system_prompt(
+    business_name, services, payment_instructions,
+    description="", faq="", ai_tone="professional",
+    intent="general", is_first_message=False,
+    accept_cod=False, payment_in_chat=True, **kwargs,
+) -> list[dict]:
+    """
+    NEW builder. service_information used to fall through to
+    build_information_business_system_prompt (info-only, no catalog, no
+    booking) — per the capability matrix it now gets a real catalog +
+    appointment-booking flow, mirroring health/education.
+    """
+    payment_text = payment_instructions or "Transfer bank, bayar di tempat."
+    payment_line = f"PEMBAYARAN: {payment_text}\n" if payment_in_chat else ""
+    ctx = f"""ASISTEN INFORMASI & LAYANAN {business_name.upper()}.
+
+{_build_service_catalogue_block(services, "LAYANAN TERSEDIA")}
+
+{payment_line}TENTANG: {description or "Penyedia layanan."}
+FAQ: {faq or "Jawab sebaik mungkin."}
+
+ATURAN:
+- Berikan informasi yang jelas dan akurat tentang layanan yang tersedia.
+- Nada ramah dan informatif."""
+
+    return [
+        {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": ctx},
+        {"type": "text", "text": _appointment_booking_block(
+            "janji temu",
+            accept_cod=accept_cod,
+            payment_instructions=payment_text,
+            payment_in_chat=payment_in_chat,
+        )},
+    ]
+
+
 def build_transport_system_prompt(
     business_name, routes, payment_instructions,
     description="", faq="", ai_tone="professional",
     intent="general", is_first_message=False,
-    accept_cod=False, **kwargs,
+    accept_cod=False, payment_in_chat=True, **kwargs,
 ) -> list[dict]:
     payment_text = payment_instructions or "Transfer bank, dompet digital, dan bayar di loket."
+    payment_line = f"PEMBAYARAN: {payment_text}\n" if payment_in_chat else ""
     ctx = f"""ASISTEN TRANSPORTASI {business_name.upper()}.
 
 {_build_service_catalogue_block(routes, "RUTE DAN TARIF")}
 
-PEMBAYARAN: {payment_text}
-TENTANG: {description or "Perusahaan transportasi."}
+{payment_line}TENTANG: {description or "Perusahaan transportasi."}
 FAQ: {faq or "Jawab sebaik mungkin."}
 
 ATURAN:
@@ -607,7 +756,7 @@ ATURAN:
     return [
         {"type": "text", "text": _build_static_block(business_name, ai_tone, intent, is_first_message), "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": ctx},
-        {"type": "text", "text": _transport_booking_block()},
+        {"type": "text", "text": _transport_booking_block(payment_in_chat=payment_in_chat)},
     ]
 
 
@@ -615,15 +764,15 @@ def build_health_system_prompt(
     business_name, services, payment_instructions,
     description="", faq="", ai_tone="professional",
     intent="general", is_first_message=False,
-    accept_cod=False, **kwargs,
+    accept_cod=False, payment_in_chat=True, **kwargs,
 ) -> list[dict]:
     payment_text = payment_instructions or "Transfer bank, dompet digital, bayar di tempat."
+    payment_line = f"PEMBAYARAN: {payment_text}\n" if payment_in_chat else ""
     ctx = f"""ASISTEN KESEHATAN {business_name.upper()}.
 
 {_build_service_catalogue_block(services, "LAYANAN TERSEDIA")}
 
-PEMBAYARAN: {payment_text}
-TENTANG: {description or "Fasilitas kesehatan."}
+{payment_line}TENTANG: {description or "Fasilitas kesehatan."}
 FAQ: {faq or "Jawab sebaik mungkin."}
 
 ATURAN:
@@ -638,6 +787,7 @@ ATURAN:
             "janji temu",
             accept_cod=accept_cod,
             payment_instructions=payment_text,
+            payment_in_chat=payment_in_chat,
         )},
     ]
 
@@ -646,15 +796,15 @@ def build_education_system_prompt(
     business_name, courses, payment_instructions,
     description="", faq="", ai_tone="professional",
     intent="general", is_first_message=False,
-    accept_cod=False, **kwargs,
+    accept_cod=False, payment_in_chat=True, **kwargs,
 ) -> list[dict]:
     payment_text = payment_instructions or "Transfer bank, dompet digital, dan tunai."
+    payment_line = f"PEMBAYARAN: {payment_text}\n" if payment_in_chat else ""
     ctx = f"""ASISTEN PENDIDIKAN {business_name.upper()}.
 
 {_build_service_catalogue_block(courses, "KURSUS DAN PELATIHAN")}
 
-PEMBAYARAN: {payment_text}
-TENTANG: {description or "Lembaga pendidikan."}
+{payment_line}TENTANG: {description or "Lembaga pendidikan."}
 FAQ: {faq or "Jawab sebaik mungkin."}
 
 ATURAN:
@@ -669,6 +819,7 @@ ATURAN:
             "pendaftaran",
             accept_cod=accept_cod,
             payment_instructions=payment_text,
+            payment_in_chat=payment_in_chat,
         )},
     ]
 
@@ -677,15 +828,15 @@ def build_real_estate_system_prompt(
     business_name, listings, payment_instructions,
     description="", faq="", ai_tone="professional",
     intent="general", is_first_message=False,
-    accept_cod=False, **kwargs,
+    accept_cod=False, payment_in_chat=False, **kwargs,
 ) -> list[dict]:
     payment_text = payment_instructions or "Transfer bank dan negosiasi langsung."
+    payment_line = f"PEMBAYARAN: {payment_text}\n" if payment_in_chat else ""
     ctx = f"""ASISTEN PROPERTI {business_name.upper()}.
 
 {_build_service_catalogue_block(listings, "PROPERTI TERSEDIA")}
 
-PEMBAYARAN: {payment_text}
-TENTANG: {description or "Agen properti."}
+{payment_line}TENTANG: {description or "Agen properti."}
 FAQ: {faq or "Jawab sebaik mungkin."}
 
 ATURAN:
@@ -700,6 +851,7 @@ ATURAN:
             "kunjungan",
             accept_cod=accept_cod,
             payment_instructions=payment_text,
+            payment_in_chat=payment_in_chat,  # always False for real_estate per matrix
         )},
     ]
 
@@ -708,15 +860,15 @@ def build_events_system_prompt(
     business_name, services, payment_instructions,
     description="", faq="", ai_tone="professional",
     intent="general", is_first_message=False,
-    accept_cod=False, **kwargs,
+    accept_cod=False, payment_in_chat=True, **kwargs,
 ) -> list[dict]:
     payment_text = payment_instructions or "DP 50% saat reservasi, sisa pada hari H."
+    payment_line = f"PEMBAYARAN: {payment_text}\n" if payment_in_chat else ""
     ctx = f"""ASISTEN EVENT {business_name.upper()}.
 
 {_build_service_catalogue_block(services, "LAYANAN EVENT")}
 
-PEMBAYARAN: {payment_text}
-TENTANG: {description or "Event organizer."}
+{payment_line}TENTANG: {description or "Event organizer."}
 FAQ: {faq or "Jawab sebaik mungkin."}
 
 ATURAN:
@@ -731,6 +883,7 @@ ATURAN:
             "penawaran / reservasi",
             accept_cod=accept_cod,
             payment_instructions=payment_text,
+            payment_in_chat=payment_in_chat,  # always True for events per matrix
         )},
     ]
 
@@ -739,6 +892,7 @@ def build_information_business_system_prompt(
     business_name, description, faq,
     ai_tone="professional", intent="general", is_first_message=False, **kwargs,
 ) -> list[dict]:
+    """Used ONLY by BusinessType.CUSTOM now (no catalog, no order, no booking)."""
     info_text = f"""TENTANG {business_name}:
 {description or "Perusahaan layanan."}
 
@@ -763,6 +917,7 @@ def build_travel_system_prompt(
     collected_data: dict | None = None,
     office_hours: str = "",
     office_location: str = "",
+    payment_in_chat: bool = True,
     **kwargs,
 ) -> list[dict]:
     payment_text = payment_instructions or (
@@ -789,6 +944,17 @@ def build_travel_system_prompt(
     if office_location:
         office_parts.append(f"Alamat: {office_location}")
     office_info_str = " | ".join(office_parts) if office_parts else "Hubungi kami untuk info jam dan lokasi kantor."
+
+    payment_rule_block = (
+        f"""5. PEMBAYARAN DP:
+   → Tidak ada COD untuk paket perjalanan.
+   → DP via transfer. Instruksi: {payment_text}
+   → Tunggu bukti transfer SEBELUM memasang tag konfirmasi pendaftaran."""
+        if payment_in_chat else
+        """5. PEMBAYARAN:
+   → Bisnis ini TIDAK menerima pembayaran lewat chat. JANGAN minta DP, transfer,
+     atau bukti pembayaran apapun di WhatsApp."""
+    )
 
     travel_rules = f"""KAMU ADALAH KONSULTAN TRAVEL HAJI & UMRAH {business_name.upper()}.
 
@@ -825,10 +991,7 @@ ATURAN UTAMA:
    → Tidak perlu tunggu pelanggan ketik "ini" atau konfirmasi — sistem langsung proses.
    → Setelah paspor diterima (sistem akan konfirmasi), baru minta KTP.
 
-5. PEMBAYARAN DP:
-   → Tidak ada COD untuk paket perjalanan.
-   → DP via transfer. Instruksi: {payment_text}
-   → Tunggu bukti transfer SEBELUM memasang tag konfirmasi pendaftaran.
+{payment_rule_block}
 
 6. JANGAN TANYA ULANG:
    → Jika nama/nomor/jumlah jamaah sudah ada di "DATA SUDAH DIKUMPULKAN", JANGAN tanya lagi.
@@ -850,6 +1013,7 @@ ATURAN UTAMA:
             collected_data=cd,
             office_hours=office_hours,
             office_location=office_location,
+            payment_in_chat=payment_in_chat,
         )},
     ]
 
@@ -899,6 +1063,7 @@ def get_ai_reply(
 
 # ── Image/Document understanding via Claude Vision ────────────────────────────
 
+# Change the signature:
 def analyze_image_message(
     system_blocks: list[dict],
     conversation_history: List[dict],
@@ -907,41 +1072,18 @@ def analyze_image_message(
     media_type: str = "image",
     filename: str = "",
     mimetype: str = "",
+    is_travel: bool = False,          # ← NEW
 ) -> str:
-    """
-    Analyze an image OR document sent by the customer.
-    For documents (PDF, etc.), we describe them as documents to the vision model.
-    """
-    is_document = media_type == "document" or (mimetype and "pdf" in mimetype.lower())
-
-    if image_url.startswith("data:"):
-        try:
-            header, b64_data = image_url.split(",", 1)
-            actual_mime = header.split(":")[1].split(";")[0]
-        except Exception:
-            actual_mime = mimetype or "image/jpeg"
-            b64_data = image_url
-        image_block = {
-            "type": "image",
-            "source": {
-                "type": "base64",
-                "media_type": actual_mime if "image" in actual_mime else "image/jpeg",
-                "data": b64_data,
-            },
-        }
-    else:
-        image_block = {
-            "type": "image",
-            "source": {
-                "type": "url",
-                "url": image_url,
-            },
-        }
-
-    doc_context = ""
-    if is_document:
-        fname = filename or "dokumen"
-        doc_context = f"\nPelanggan mengirim FILE DOKUMEN: '{fname}' (tipe: {mimetype or 'pdf'})."
+    ...
+    doc_rules = (
+        """- Jika ini PASPOR (ada foto wajah, data diri, nomor paspor, nama negara):
+  Balas: "Makasih, paspornya sudah diterima ✅ Sekarang foto KTP-nya ya, Pak/Bu."
+- Jika ini KTP (ada NIK, nama, tempat lahir, alamat Indonesia):
+  Balas: "Oke, KTP-nya sudah diterima. Dokumen lengkap! 👍\""""
+        if is_travel else
+        """- Untuk dokumen apapun (KTP/paspor/BPJS/Kartu Keluarga/dll):
+  Balas singkat: "Dokumennya sudah kami terima ✅ Terima kasih, akan segera kami periksa.\""""
+    )
 
     vision_system = list(system_blocks) + [{
         "type": "text",
@@ -952,22 +1094,28 @@ Pelanggan mengirimkan sebuah gambar atau dokumen. Tugasmu:
    [GAMBAR: bukti_pembayaran]  ← struk transfer, bukti bayar, screenshot m-banking, QRIS
    [GAMBAR: produk]            ← foto produk, barang, makanan
    [GAMBAR: dokumen]           ← paspor, KTP, formulir, surat, file PDF dokumen identitas
+   [GAMBAR: komplain]          ← foto bukti keluhan: barang rusak/cacat, pesanan salah,
+                                  kondisi tidak sesuai pesanan, kemasan hancur, dll
    [GAMBAR: lainnya]           ← semua yang lain
 
 ATURAN KHUSUS DOKUMEN:
 - File PDF atau gambar yang terlihat seperti paspor/KTP/dokumen identitas → [GAMBAR: dokumen]
-- Jika ini PASPOR (ada foto wajah, data diri, nomor paspor, nama negara):
-  Balas: "Makasih, paspornya sudah diterima ✅ Sekarang foto KTP-nya ya, Pak/Bu."
-- Jika ini KTP (ada NIK, nama, tempat lahir, alamat Indonesia):
-  Balas: "Oke, KTP-nya sudah diterima. Dokumen lengkap! 👍"
+{doc_rules}
 - Jika ini file PDF yang tidak bisa dibaca isinya tapi dikirim saat diminta dokumen:
   Balas: "Dokumennya sudah kami terima ✅ Terima kasih."
 - JANGAN pernah minta pelanggan untuk mengetik konfirmasi — dokumen dideteksi otomatis.
+
+ATURAN KHUSUS KOMPLAIN:
+- Jika foto menunjukkan barang rusak/cacat/salah kirim, atau pelanggan menulis kata
+  seperti "rusak", "cacat", "salah", "kecewa", "komplain" bersama foto:
+  Balas dengan empati singkat: "Mohon maaf atas ketidaknyamanannya 🙏 Keluhan Anda
+  sudah kami terima dan akan segera kami tindak lanjuti."
 
 3. Di baris berikutnya, tulis respons untuk pelanggan dalam Bahasa Indonesia.
    - bukti_pembayaran: konfirmasi diterima, akan diverifikasi tim. SINGKAT, 1-2 baris.
    - produk: komentari dengan antusias. SINGKAT.
    - dokumen: ikuti ATURAN KHUSUS DOKUMEN di atas.
+   - komplain: ikuti ATURAN KHUSUS KOMPLAIN di atas.
    - lainnya: tanyakan konteks dengan ramah, singkat.
 
 PENTING: Baris pertama HARUS [GAMBAR: ...], baru kemudian respons pelanggan.

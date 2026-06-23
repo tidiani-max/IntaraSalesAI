@@ -32,3 +32,4 @@ class Customer(Base):
     conversations:  Mapped[list["Conversation"]]    = relationship("Conversation", back_populates="customer")
     orders:         Mapped[list["Order"]]           = relationship("Order",        back_populates="customer")
     documents:      Mapped[list["CustomerDocument"]] = relationship("CustomerDocument", back_populates="customer")
+    complaints: Mapped[list["Complaint"]] = relationship("Complaint", back_populates="customer")

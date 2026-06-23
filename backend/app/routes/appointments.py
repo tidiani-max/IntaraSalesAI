@@ -25,7 +25,7 @@ from app.models.customer import Customer
 from app.models.appointment import Appointment, AppointmentStatus, PaymentStatus, AppointmentType
 from app.schemas.appointment import (
     AppointmentResponse, AppointmentCreate, AppointmentUpdate,
-    AppointmentCancel, AppointmentConfirmPayment,
+    AppointmentCancel,
 )
 from app.dependencies import get_current_business
 from app.services.whatsapp_service import WhatsAppService
@@ -99,7 +99,6 @@ async def _get_or_create_customer(
         await db.flush()
     return customer
 
-
 def _payment_confirmed_message(appt: Appointment, business_name: str) -> str:
     name = appt.customer_name or "Pelanggan"
     amount_str = ""
@@ -111,7 +110,6 @@ def _payment_confirmed_message(appt: Appointment, business_name: str) -> str:
         f"Tim kami akan segera menghubungi Anda, Insya Allah.\n"
         f"— {business_name}"
     )
-
 
 def _confirm_whatsapp_message(appt: Appointment, business_name: str) -> str:
     scheduled_str = (
@@ -278,39 +276,6 @@ async def update_appointment(
     return appt
 
 
-# ── Confirm Payment ───────────────────────────────────────────────────────────
-@router.post("/{appt_id}/confirm-payment", response_model=AppointmentResponse)
-async def confirm_payment(
-    appt_id: str,
-    data: AppointmentConfirmPayment,
-    business: Business = Depends(get_current_business),
-    db: AsyncSession = Depends(get_db),
-):
-    appt = await _fetch(db, appt_id, business.id)
-
-    if appt.payment_status == PaymentStatus.COD:
-        raise HTTPException(status_code=400, detail="COD appointments do not require payment confirmation")
-    if appt.payment_status == PaymentStatus.FREE:
-        raise HTTPException(status_code=400, detail="This appointment has no payment required")
-    if appt.payment_status == PaymentStatus.PAID:
-        raise HTTPException(status_code=400, detail="Payment already confirmed")
-
-    appt.payment_status = PaymentStatus.PAID
-    appt.payment_confirmed_at = datetime.utcnow()
-    if data.notes:
-        appt.notes = f"{appt.notes or ''}\n[Pembayaran dikonfirmasi: {data.notes}]".strip()
-
-    await db.commit()
-    await db.refresh(appt)
-
-    if appt.customer_phone and business.evolution_instance_id:
-        try:
-            wa = WhatsAppService(business.evolution_instance_id)
-            await wa.send_text(appt.customer_phone, _payment_confirmed_message(appt, business.name))
-        except Exception:
-            pass
-
-    return appt
 
 
 # ── Confirm Booking ───────────────────────────────────────────────────────────
