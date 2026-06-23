@@ -6,12 +6,12 @@ export type AppointmentType  = "whatsapp" | "walk_in";
 export type AppointmentStatus = "pending" | "confirmed" | "done" | "cancelled";
 export type PaymentStatus    = "pending" | "screenshot_received" | "paid" | "free" | "cod";
 export type DocumentType     = "passport" | "ktp" | "bpjs" | "kartu_keluarga" | "dp_receipt" | "full_receipt" | "vaccination" | "other";
+export type ComplaintCategory = "produk" | "pengiriman" | "pelayanan" | "pembayaran" | "lainnya";
+export type ComplaintStatus   = "open" | "in_progress" | "resolved" | "dismissed";
+export interface Complaint {
+export interface ComplaintByCategory {
 export type TableBookingStatus = "pending" | "confirmed" | "done" | "cancelled";
 export interface TableBooking {
-export type OrderStatus =
-export type ConversationState =
-export type MessageDirection = "inbound" | "outbound";
-export type PromotionStatus  = "draft" | "scheduled" | "sending" | "sent" | "cancelled";
 
 === FILE: ./frontend/app/admin/page.tsx ===
 const C = {
@@ -108,9 +108,12 @@ function VideoThumbnail({ url }: { url: string }) {
 const STATE_LABEL: Record<string, string> = {
 const STATE_COLOR: Record<string, string> = {
 const DOC_TYPE_LABEL: Record<string, string> = {
+const COMPLAINT_LABEL: Record<string, string> = {
+const COMPLAINT_STATUS_LABEL: Record<string, string> = {
 const C = {
 function CollectedDataPanel({ raw }: { raw: string | null | undefined }) {
 function DocumentsPanel({
+function ComplaintsPanel({
 export default function ConversationsPage() {
 
 === FILE: ./frontend/app/dashboard/layout.tsx ===
@@ -187,6 +190,7 @@ type Step = "phone" | "otp" | "password";
 export default function ForgotPasswordPage() {
 
 === FILE: ./frontend/app/layout.tsx ===
+const outfit = Outfit({
 const textIconSvg = `
 const faviconUri = `data:image/svg+xml;base64,${btoa(textIconSvg)}`;
 export const metadata: Metadata = {
@@ -197,13 +201,42 @@ export default function Page() {
 
 === FILE: ./frontend/app/login/page.tsx ===
 export default function LoginPage() {
-const check = Cookies.get("access_token");
 
 === FILE: ./frontend/next-env.d.ts ===
 
 === FILE: ./frontend/tailwind.config.ts ===
 const config: Config = {
 export default config
+
+=== FILE: ./frontend/components/home/HowItWorksSection.tsx ===
+export default function HowItWorksSection() {
+
+=== FILE: ./frontend/components/home/HeroSection.tsx ===
+const fadeUp = {
+const staggerContainer = {
+function AnimatedCharacters({ textChunks }: { textChunks: (string | React.ReactNode)[] }) {
+export default function HeroSection() {
+
+=== FILE: ./frontend/components/home/TestimonialMarquee.tsx ===
+const testimonials = [
+export default function TestimonialMarquee() {
+
+=== FILE: ./frontend/components/home/PricingSection.tsx ===
+export default function PricingSection() {
+
+=== FILE: ./frontend/components/home/FeaturesSection.tsx ===
+export default function FeaturesSection() {
+function FeatureCard({ feature: f, index: i }: any) {
+
+=== FILE: ./frontend/components/home/ImpactSection.tsx ===
+export default function ImpactSection() {
+function ImpactMetric({ number, label, desc, delay }: { number: string, label: string, desc: string, delay: number }) {
+
+=== FILE: ./frontend/components/layout/Navbar.tsx ===
+export default function Navbar() {
+
+=== FILE: ./frontend/components/layout/Footer.tsx ===
+export default function Footer() {
 
 === FILE: ./frontend/components/Chatbot.tsx ===
 export default function Chatbot() {
@@ -342,6 +375,11 @@ class Product(Base):
 === FILE: ./backend/app/models/customer.py ===
 class Customer(Base):
 
+=== FILE: ./backend/app/models/complaint.py ===
+class ComplaintCategory(str, enum.Enum):
+class ComplaintStatus(str, enum.Enum):
+class Complaint(Base):
+
 === FILE: ./backend/app/models/appointment.py ===
 class AppointmentType(str, enum.Enum):
 class AppointmentStatus(str, enum.Enum):
@@ -407,6 +445,10 @@ class VariantResponse(BaseModel):
 class ProductCreate(BaseModel):
 class ProductUpdate(BaseModel):
 class ProductResponse(BaseModel):
+
+=== FILE: ./backend/app/schemas/complaint.py ===
+class ComplaintResponse(BaseModel):
+class ComplaintUpdateRequest(BaseModel):
 
 === FILE: ./backend/app/schemas/appointment.py ===
 class AppointmentResponse(BaseModel):
@@ -516,6 +558,9 @@ def _create_tracking_token(order_id: str, entity_type: str = "order") -> tuple[s
 def _verify_tracking_token(token: str, expected_order_id: str, entity_type: str = "order") -> bool:
 def build_tracking_whatsapp_message(
 
+=== FILE: ./backend/app/routes/complaints.py ===
+def _serialize(c: Complaint) -> ComplaintResponse:
+
 === FILE: ./backend/app/routes/customers.py ===
 class CustomerOut(BaseModel):
 
@@ -574,6 +619,7 @@ def is_payment_in_chat_overridable(business_type: BusinessType) -> bool:
 === FILE: ./backend/app/services/message_processor.py ===
 def get_now_naive():
 def _parse_commande_tag(ai_reply: str) -> dict | None:
+def _parse_komplain_tag(ai_reply: str) -> dict | None:
 def _parse_scheduled_at(tanggal_str: str | None) -> datetime | None:
 def _update_collected_data(existing_raw: str | None, updates: dict) -> str:
 def _build_photo_caption(product: dict) -> str:
