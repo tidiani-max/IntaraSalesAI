@@ -52,7 +52,7 @@ const PERIOD_LABELS: Record<Period, string> = {
 function hasOrder(business: Business): boolean {
   if (business.has_order !== undefined && business.has_order !== null)
     return !!business.has_order;
-  return business.business_type === "products_seller" || business.business_type === "fnb";
+  return true;
 }
 function hasBooking(business: Business): boolean {
   if (business.has_booking !== undefined && business.has_booking !== null)

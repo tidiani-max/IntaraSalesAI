@@ -258,7 +258,7 @@ function getNavItems(business: Business): NavItem[] {
   // Fall back to legacy per-type defaults if capability fields aren't present
   // yet (e.g. backend hasn't shipped the refactor for this account). This
   // keeps the dashboard usable mid-rollout instead of showing an empty nav.
-  const supportsOrder   = business.has_order   ?? (type === "products_seller" || type === "fnb");
+  const supportsOrder   = business.has_order   ?? true;
   const supportsBooking = business.has_booking ?? !["products_seller", "fnb", "custom"].includes(type);
 
   const items: NavItem[] = [
@@ -268,8 +268,8 @@ function getNavItems(business: Business): NavItem[] {
   const catalogCfg = CATALOG_NAV[type] ?? CATALOG_NAV.products_seller;
   items.push({ href: "/dashboard/products", label: catalogCfg.label, icon: catalogCfg.icon });
 
-  if (supportsOrder && ORDER_NAV[type]) {
-    items.push({ href: "/dashboard/orders", ...ORDER_NAV[type] });
+  if (supportsOrder) {
+    items.push({ href: "/dashboard/orders", label: ORDER_NAV[type]?.label || "Pesanan", icon: ORDER_NAV[type]?.icon || "💳" });
   }
 
   if (supportsBooking && BOOKING_NAV[type]) {
