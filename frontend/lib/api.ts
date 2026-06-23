@@ -1,6 +1,6 @@
 import axios from "axios";
 import Cookies from "js-cookie";
-import { DashboardStats, Coupon } from "@/types";
+import { DashboardStats, Coupon, TableBooking } from "@/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -155,16 +155,13 @@ export const uploadApi = {
 
 // ── Orders ────────────────────────────────────────────────────────────────────
 export const ordersApi = {
-  list: (status?: string) =>
-    api.get("/orders/", { params: status ? { status } : {} }),
+  list: () => api.get("/orders"),
   get: (id: string) => api.get(`/orders/${id}`),
+  updateStatus: (id: string, status: string) => api.patch(`/orders/${id}/status`, { status }),
   confirmOrder: (id: string) => api.post(`/orders/${id}/confirm`),
   markPaid: (id: string) => api.post(`/orders/${id}/mark-paid`),
-  updateStatus: (id: string, status: string) =>
-    api.patch(`/orders/${id}/status`, { status }),
-
-  confirmDp: (id: string, data?: { payment_reference?: string }) =>
-    api.post(`/orders/${id}/confirm-dp`, data ?? {}),
+  updateTracking: (id: string, provider: string, trackingNumber: string) => 
+    api.patch(`/orders/${id}/tracking?tracking_provider=${provider}&tracking_number=${trackingNumber}`),
 };
 
 // ── Appointments ──────────────────────────────────────────────────────────────
@@ -206,6 +203,33 @@ export const appointmentsApi = {
 
   update: (id: string, data: object) =>
     api.patch(`/appointments/${id}`, data),
+};
+
+export const tableBookingsApi = {
+  list: (status?: string) =>
+    api.get<TableBooking[]>("/table-bookings/", { params: status ? { status } : {} }),
+ 
+  get: (id: string) => api.get<TableBooking>(`/table-bookings/${id}`),
+ 
+  create: (data: {
+    customer_name: string;
+    customer_phone: string;
+    party_size: number;
+    reservation_date: string;   // "YYYY-MM-DD"
+    reservation_time: string;   // "HH:mm"
+    notes?: string;
+    staff_notes?: string;
+  }) => api.post<TableBooking>("/table-bookings/", data),
+ 
+  confirm: (id: string) => api.post<TableBooking>(`/table-bookings/${id}/confirm`),
+ 
+  markDone: (id: string) => api.post<TableBooking>(`/table-bookings/${id}/done`),
+ 
+  cancel: (id: string, reason?: string) =>
+    api.post<TableBooking>(`/table-bookings/${id}/cancel`, { reason }),
+ 
+  update: (id: string, data: object) =>
+    api.patch<TableBooking>(`/table-bookings/${id}`, data),
 };
 
 // ── Conversations ─────────────────────────────────────────────────────────────
@@ -313,6 +337,12 @@ export const analyticsApi = {
   get: () => api.get("/dashboard/analytics"),
 };
 
+export const complaintsApi = {
+  list: (status?: string) =>
+    api.get("/complaints/", { params: status ? { status } : {} }),
+  update: (id: string, data: { status?: string; resolution_notes?: string }) =>
+    api.patch(`/complaints/${id}`, data),
+};
 // ── Dashboard ─────────────────────────────────────────────────────────────────
 export const dashboardApi = {
   stats: (period: string = "today") =>
