@@ -706,7 +706,7 @@ export default function AppointmentsPage() {
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead>
                     <tr style={{ background: C.bg, borderBottom: `1px solid ${C.border}` }}>
-                      {["Sumber", "Layanan", "Pelanggan", "Jadwal", "Status", "Waktu"].map(h => (
+                      {["Sumber", "Layanan", "Pelanggan", "Jadwal", "Status", "Komplain", "Waktu"].map(h => (
                         <th key={h} style={{ padding: "13px 14px", textAlign: "left", fontSize: 11, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5 }}>{h}</th>
                       ))}
                     </tr>
@@ -737,7 +737,7 @@ export default function AppointmentsPage() {
                           <td style={{ padding: "14px 14px" }}>
                             <span style={{ display: "inline-block", padding: "4px 12px", borderRadius: 100, fontSize: 11, fontWeight: 700, color: st.color, background: st.bg, border: `1px solid ${st.border}` }}>{st.label}</span>
                           </td>
-                          <td style={{ padding: "14px 14px", color: C.muted, fontSize: 13 }}>{timeAgo(a.created_at)}</td>
+                          <td style={{ padding: "14px 14px" }}><span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 4, fontSize: 11, fontWeight: 700, color: a.complaint_status === "open" ? "#DC2626" : "#4B5563", background: a.complaint_status === "open" ? "#FEE2E2" : "#F3F4F6" }}>{a.complaint_status || "None"}</span></td><td style={{ padding: "14px 14px", color: C.muted, fontSize: 13 }}>{timeAgo(a.created_at)}</td>
                         </tr>
                       );
                     })}
