@@ -211,7 +211,7 @@ function SellPanel({ stats, business, period, loading }: {
   business: Business; period: Period; loading: boolean;
 }) {
   const isFnb = business.business_type === "fnb";
-  const unpaidRevenue = stats.unpaid_revenue ?? 0;
+  const unpaidRevenue = (stats.unpaid_revenue || 0) ?? 0;
   return (
     <>
       <UnpaidRevenueAlert unpaidRevenue={unpaidRevenue} pendingCount={stats.pending_orders} period={period} />
@@ -230,7 +230,7 @@ function SellPanel({ stats, business, period, loading }: {
               <span style={{ background: `${TEAL}18`, color: TEAL, fontSize: 10, fontWeight: 800, padding: "2px 8px", borderRadius: 100 }}>Lunas ✓</span>
             </div>
             <p style={{ margin: 0, fontFamily: "'Baloo 2', sans-serif", fontSize: 26, fontWeight: 800, color: NAVY, lineHeight: 1.2 }}>
-              Rp{stats.total_revenue.toLocaleString("id-ID")}
+              Rp{(stats.total_revenue || 0).toLocaleString("id-ID")}
             </p>
             <p style={{ margin: "4px 0 0", fontSize: 12, color: "#9CA3AF" }}>
               Pembayaran terkonfirmasi
@@ -248,17 +248,17 @@ function SellPanel({ stats, business, period, loading }: {
           </h3>
           <Link href="/dashboard/orders" style={{ marginLeft: "auto", fontSize: 13, fontWeight: 700, color: TEAL, textDecoration: "none" }}>Lihat semua →</Link>
         </div>
-        {stats.top_products.length === 0 ? (
+        {(stats.top_products || []).length === 0 ? (
           <div style={{ textAlign: "center", padding: "24px 0", color: "#9CA3AF" }}>
             <div style={{ fontSize: 36, marginBottom: 8 }}>{isFnb ? "🍽️" : "📦"}</div>
             <p style={{ margin: 0, fontWeight: 600, fontSize: 14 }}>Belum ada penjualan terkonfirmasi periode ini</p>
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            {stats.top_products.map((p, i) => {
+            {(stats.top_products || []).map((p, i) => {
               const medals = ["🥇", "🥈", "🥉"];
               const colors = [TEAL, NAVY, "#6B7280"];
-              const max = Math.max(...stats.top_products.map(x => x.total_sold));
+              const max = Math.max(...(stats.top_products || []).map(x => x.total_sold));
               const pct = Math.round((p.total_sold / max) * 100);
               return (
                 <div key={p.product_name}>
@@ -322,7 +322,7 @@ function ServicePanel({ stats, business, period, loading }: {
           </h3>
           <Link href="/dashboard/appointments" style={{ marginLeft: "auto", fontSize: 13, fontWeight: 700, color: TEAL, textDecoration: "none" }}>Lihat semua →</Link>
         </div>
-        {(stats.top_services ?? []).length === 0 ? (
+        {((stats.top_services || []) ?? []).length === 0 ? (
           <div style={{ textAlign: "center", padding: "24px 0", color: "#9CA3AF" }}>
             <div style={{ fontSize: 36, marginBottom: 8 }}>{isTravel ? "🕌" : "🛠️"}</div>
             <p style={{ margin: 0, fontWeight: 600, fontSize: 14 }}>
