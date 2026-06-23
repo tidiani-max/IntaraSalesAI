@@ -227,6 +227,9 @@ interface DetailPanelProps {
 }
 
 function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid, onConfirm, onStatusChange, markingPaid, confirming, updating }: DetailPanelProps) {
+  const [trackingCompany, setTrackingCompany] = useState(order.tracking_company || "");
+  const [trackingNumber, setTrackingNumber] = useState(order.tracking_number || "");
+  const [savingTracking, setSavingTracking] = useState(false);
   const [showProof, setShowProof] = useState(false);
   const [imgError, setImgError]   = useState(false);
   const paid = isPaid(order);
@@ -446,6 +449,42 @@ function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid,
                   <option key={v} value={v}>{(ffOverride as any)[v]?.label || FULFILLMENT_STATUS[v].label}</option>
                 ))}
               </select>
+            </div>
+          )}
+
+          {/* Dynamic Order Tracking Inputs */}
+          {["processing", "shipped", "delivered"].includes(order.status) && (
+            <div style={{ background: C.navyLight, border: "1px solid " + C.border, borderRadius: 16, padding: 16, display: "flex", flexDirection: "column", gap: 12, marginTop: 16 }}>
+              <p style={{ fontSize: 12, color: C.navy, margin: 0, fontWeight: 800, textTransform: "uppercase", letterSpacing: 0.5 }}>Informasi Pengiriman Resi</p>
+              
+              <div>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 4 }}>Ekspedisi / Kurir</label>
+                <input type="text" placeholder="Contoh: JNE, J&T, Sicepat" value={trackingCompany} onChange={e => setTrackingCompany(e.target.value)}
+                  style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid " + C.border, background: C.white, fontSize: 14, color: C.text, fontWeight: 600, outline: "none" }} />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 4 }}>Nomor Resi Tracking</label>
+                <input type="text" placeholder="Masukkan nomor resi resmi" value={trackingNumber} onChange={e => setTrackingNumber(e.target.value)}
+                  style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid " + C.border, background: C.white, fontSize: 14, color: C.text, fontWeight: 600, outline: "none" }} />
+              </div>
+
+              <button disabled={savingTracking}
+                onClick={async () => {
+                  try {
+                    setSavingTracking(true);
+                    await ordersApi.update(order.id, { tracking_company: trackingCompany, tracking_number: trackingNumber });
+                    toast.success("Informasi resi pengiriman berhasil disimpan!");
+                  } catch (err) {
+                    toast.error("Gagal menyimpan data tracking.");
+                  } finally {
+                    setSavingTracking(false);
+                  }
+                }}
+                style={{ width: "100%", padding: "10px", borderRadius: 100, background: C.navy, color: C.white, border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+              >
+                {savingTracking ? "Menyimpan..." : "💾 Simpan Info Resi"}
+              </button>
             </div>
           )}
 
