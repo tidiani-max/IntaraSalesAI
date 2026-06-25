@@ -63,6 +63,9 @@ class Order(Base):
     payment_screenshot_url: Mapped[str]      = mapped_column(Text, nullable=True)
     payment_verified_at:    Mapped[datetime] = mapped_column(DateTime, nullable=True)
     payment_reference:      Mapped[str]      = mapped_column(String(255), nullable=True)
+    
+    tracking_company: Mapped[str] = mapped_column(String(100), nullable=True)
+    tracking_number:  Mapped[str] = mapped_column(String(100), nullable=True)
 
     shipping_address: Mapped[str] = mapped_column(Text, nullable=True)
     notes:            Mapped[str] = mapped_column(Text, nullable=True)

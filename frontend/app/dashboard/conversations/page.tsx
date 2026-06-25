@@ -622,8 +622,8 @@ export default function ConversationsPage() {
                   { key: "messages",   label: "💬 Pesan" },
                   { key: "documents",  label: `📎 Dokumen${docCount > 0 ? ` (${docCount})` : ""}`, badge: unverified > 0 ? unverified : null },
                   { key: "complaints", label: `🚨 Komplain${complaintCount > 0 ? ` (${complaintCount})` : ""}`, badge: openComplaints > 0 ? openComplaints : null },
-                  { key: "data",       label: "📋 Data", show: hasData || isTravelFunnel(selected.state) },
-                ].filter(t => t.show !== false).map((tab) => (
+                 { key: "data",       label: "📋 Data" },
+                  ].map((tab) => (
                   <button
                     key={tab.key}
                     className="tab-btn"
@@ -715,11 +715,37 @@ export default function ConversationsPage() {
                 </div>
               )}
 
-              {activeTab === "data" && (
+            {activeTab === "data" && (
                 <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
+                  {/* Customer summary card */}
+                  <div style={{
+                    background: C.goldLight, border: `1px solid ${C.goldBorder}`,
+                    borderRadius: 14, padding: "14px 16px", marginBottom: 12
+                  }}>
+                    <p style={{ fontSize: 11, fontWeight: 800, color: C.gold, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 10 }}>
+                      👤 Info Pelanggan
+                    </p>
+                    <div style={{ display: "grid", gap: 6 }}>
+                      {[
+                        { label: "Nama", value: selected.customer_name || "—" },
+                        { label: "WhatsApp", value: selected.customer_phone?.replace("@s.whatsapp.net","") || "—" },
+                        { label: "Status percakapan", value: STATE_LABEL[selected.state] || selected.state },
+                        { label: "AI aktif", value: selected.ai_enabled ? "Ya" : "Tidak (Mode admin)" },
+                        { label: "Pesan total", value: selected.messages?.length ?? 0 },
+                        { label: "Terakhir aktif", value: new Date(selected.last_message_at).toLocaleString("id-ID") },
+                      ].map(({ label, value }) => (
+                        <div key={label} style={{ display: "flex", gap: 8, fontSize: 12 }}>
+                          <span style={{ color: C.gold, fontWeight: 700, minWidth: 140, flexShrink: 0 }}>{label}</span>
+                          <span style={{ color: C.text }}>{String(value)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
                   <CollectedDataPanel raw={selected.collected_data} />
-                  {!selected.collected_data && (
-                    <div style={{ textAlign: "center", color: C.muted, marginTop: 40 }}>
+
+                  {!selected.collected_data && !isTravelFunnel(selected.state) && (
+                    <div style={{ textAlign: "center", color: C.muted, marginTop: 20 }}>
                       <div style={{ fontSize: 32, marginBottom: 8 }}>📋</div>
                       <p style={{ fontSize: 13 }}>Belum ada data formulir yang dikumpulkan.</p>
                     </div>

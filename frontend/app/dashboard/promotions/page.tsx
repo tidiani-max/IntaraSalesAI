@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Promotion, Customer, Product } from "@/types";
-import { promotionsApi, customersApi, productsApi, uploadApi } from "@/lib/api";
+import { promotionsApi, customersApi, productsApi, uploadApi, couponsApi } from "@/lib/api";
 import { PROMOTION_STATUS_CONFIG as STATUS_CONFIG } from "@/lib/status-config";
 import {
   Megaphone, ClipboardList, Plus, Sparkles, Image as ImageIcon, Video, Calendar,
@@ -274,69 +274,39 @@ function VideoThumbnail({ url }: { url: string }) {
 
 // ── Analytics Row ─────────────────────────────────────────────────────────────
 function PromotionAnalyticsRow({ promotion }: { promotion: Promotion }) {
-  const sent       = promotion.status === "sent" ? promotion.recipient_count : (() => {
+  const sent = promotion.status === "sent" ? promotion.recipient_count : (() => {
     try { return promotion.recipient_customer_ids ? JSON.parse(promotion.recipient_customer_ids).length : 0; }
     catch { return 0; }
   })();
-  const purchases  = promotion.resulted_in_purchase ?? 0;
-  const acquired   = promotion.customers_acquired   ?? 0;
-  const hasCoupon  = !!promotion.coupon_id;
+  const purchases = promotion.resulted_in_purchase ?? 0;
+  const acquired  = promotion.customers_acquired   ?? 0;
+  const hasCoupon = !!promotion.coupon_id;
+  const convRate  = sent > 0 && purchases > 0 ? Math.round((purchases / sent) * 100) : null;
 
-  const convRate = sent > 0 && purchases > 0
-    ? Math.round((purchases / sent) * 100)
-    : null;
-
-  // Only render the analytics row when the promo has been sent OR has any analytics data
   const hasData = promotion.status === "sent" || purchases > 0 || acquired > 0 || hasCoupon;
   if (!hasData) return null;
 
   return (
-    <div style={{
-      display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap",
-      marginTop: 16, paddingTop: 16,
-      borderTop: `1px solid ${C.bg}`,
-    }}>
-      {/* Sent count */}
+    <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", marginTop: 16, paddingTop: 16, borderTop: `1px solid ${C.bg}` }}>
       <span style={{ fontSize: 13, color: C.muted, display: "flex", alignItems: "center", gap: 6, fontWeight: 500 }}>
         <Send size={16} color={C.blue} />
         <strong style={{ color: C.text, fontWeight: 800 }}>{sent}</strong> dikirim
       </span>
-
-      {/* Purchases */}
       <span style={{ fontSize: 13, color: C.muted, display: "flex", alignItems: "center", gap: 6, fontWeight: 500 }}>
         <CheckCircle size={16} color={C.emerald} />
         <strong style={{ color: C.text, fontWeight: 800 }}>{purchases}</strong> pembelian
       </span>
-
-      {/* New customers */}
       <span style={{ fontSize: 13, color: C.muted, display: "flex", alignItems: "center", gap: 6, fontWeight: 500 }}>
         <Users size={16} color={C.purple} />
         <strong style={{ color: C.text, fontWeight: 800 }}>{acquired}</strong> pelanggan baru
       </span>
-
-      {/* Coupon badge */}
       {hasCoupon && (
-        <span style={{
-          fontSize: 12, fontWeight: 800,
-          background: C.orangeLight, color: C.orange,
-          border: `1px solid ${C.orangeBorder}`,
-          padding: "4px 10px", borderRadius: 100,
-          display: "flex", alignItems: "center", gap: 6,
-        }}>
+        <span style={{ fontSize: 12, fontWeight: 800, background: C.orangeLight, color: C.orange, border: `1px solid ${C.orangeBorder}`, padding: "4px 10px", borderRadius: 100, display: "flex", alignItems: "center", gap: 6 }}>
           <Ticket size={14} /> Kupon terlampir
         </span>
       )}
-
-      {/* Conversion rate badge */}
       {convRate !== null && (
-        <span style={{
-          fontSize: 12, fontWeight: 900,
-          background: convRate >= 10 ? C.emeraldLight : convRate >= 5 ? C.orangeLight : C.redLight,
-          color:      convRate >= 10 ? C.emerald : convRate >= 5 ? C.orange : C.red,
-          border: `1px solid ${convRate >= 10 ? C.emeraldBorder : convRate >= 5 ? C.orangeBorder : C.redBorder}`,
-          padding: "4px 12px", borderRadius: 100,
-          display: "flex", alignItems: "center", gap: 6
-        }}>
+        <span style={{ fontSize: 12, fontWeight: 900, background: convRate >= 10 ? C.emeraldLight : convRate >= 5 ? C.orangeLight : C.redLight, color: convRate >= 10 ? C.emerald : convRate >= 5 ? C.orange : C.red, border: `1px solid ${convRate >= 10 ? C.emeraldBorder : convRate >= 5 ? C.orangeBorder : C.redBorder}`, padding: "4px 12px", borderRadius: 100, display: "flex", alignItems: "center", gap: 6 }}>
           <TrendingUp size={14} /> Konversi {convRate}%
         </span>
       )}
@@ -344,6 +314,7 @@ function PromotionAnalyticsRow({ promotion }: { promotion: Promotion }) {
   );
 }
 
+// ── Import Section ────────────────────────────────────────────────────────────
 function ImportSection({ onImported }: { onImported: () => void }) {
   const [file, setFile]       = useState<File | null>(null);
   const [result, setResult]   = useState<{ created: number; skipped: number } | null>(null);
@@ -413,6 +384,7 @@ function ImportSection({ onImported }: { onImported: () => void }) {
   );
 }
 
+// ── Image Upload Field ────────────────────────────────────────────────────────
 function ImageUploadField({ value, onChange }: { value: string; onChange: (url: string) => void }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -464,6 +436,7 @@ function ImageUploadField({ value, onChange }: { value: string; onChange: (url: 
   );
 }
 
+// ── Video Upload Field ────────────────────────────────────────────────────────
 function VideoUploadField({ value, onChange }: { value: string; onChange: (url: string) => void }) {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -534,14 +507,16 @@ function VideoUploadField({ value, onChange }: { value: string; onChange: (url: 
 
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function PromotionsPage() {
-  const [promotions, setPromotions] = useState<Promotion[]>([]);
-  const [customers,  setCustomers]  = useState<Customer[]>([]);
-  const [products,   setProducts]   = useState<Product[]>([]);
-  const [loading,    setLoading]    = useState(true);
-  const [showForm,   setShowForm]   = useState(false);
-  const [sending,    setSending]    = useState<string | null>(null);
-  const [showImport,   setShowImport]   = useState(false);
-  const [personalize,  setPersonalize]  = useState(false);
+  const [promotions,     setPromotions]     = useState<Promotion[]>([]);
+  const [customers,      setCustomers]      = useState<Customer[]>([]);
+  const [products,       setProducts]       = useState<Product[]>([]);
+  const [loyalCustomers, setLoyalCustomers] = useState<{id:string;name:string|null;phone:string;order_count:number}[]>([]);
+  const [loading,        setLoading]        = useState(true);
+  const [showForm,       setShowForm]       = useState(false);
+  const [sending,        setSending]        = useState<string | null>(null);
+  const [showImport,     setShowImport]     = useState(false);
+  const [personalize,    setPersonalize]    = useState(false);
+  const [selectedLoyalCustomer, setSelectedLoyalCustomer] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     title:        "",
@@ -558,10 +533,11 @@ export default function PromotionsPage() {
   const [mediaType, setMediaType] = useState<"none" | "image" | "video">("none");
 
   const fetchAll = useCallback(async () => {
-    const [promoRes, custRes, prodRes] = await Promise.allSettled([
+    const [promoRes, custRes, prodRes, loyalRes] = await Promise.allSettled([
       promotionsApi.list(),
       customersApi.list(),
       productsApi.list(),
+      couponsApi.loyalCustomers(),
     ]);
     if (promoRes.status === "fulfilled") setPromotions(promoRes.value.data);
     if (custRes.status  === "fulfilled") setCustomers(custRes.value.data);
@@ -569,6 +545,7 @@ export default function PromotionsPage() {
       const list = Array.isArray(prodRes.value.data) ? prodRes.value.data : [];
       setProducts(list.filter((p: Product) => p.is_active));
     }
+    if (loyalRes.status === "fulfilled") setLoyalCustomers(loyalRes.value.data);
     setLoading(false);
   }, []);
 
@@ -631,7 +608,8 @@ export default function PromotionsPage() {
 
   return (
     <div style={{ maxWidth: 1100, margin: "0 auto", paddingBottom: 40 }}>
-      {/* Header */}
+
+      {/* ── Header ── */}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 32, gap: 16, flexWrap: "wrap" }}>
         <div>
           <h1 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 32, fontWeight: 800, color: C.text, margin: 0, letterSpacing: "-0.02em", display: "flex", alignItems: "center", gap: 12 }}>
@@ -664,6 +642,7 @@ export default function PromotionsPage() {
         </div>
       </div>
 
+      {/* ── Import Panel ── */}
       {showImport && (
         <div style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 24, padding: 32, marginBottom: 28, boxShadow: "0 4px 24px rgba(0,0,0,0.03)" }}>
           <h2 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 20, fontWeight: 800, color: C.text, margin: "0 0 24px", display: "flex", alignItems: "center", gap: 10 }}>
@@ -673,12 +652,14 @@ export default function PromotionsPage() {
         </div>
       )}
 
-      {/* Form */}
+      {/* ── Create Form ── */}
       {showForm && (
         <div style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 24, padding: 32, marginBottom: 28, boxShadow: "0 8px 32px rgba(0,0,0,0.04)" }}>
           <h2 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 22, fontWeight: 800, color: C.text, margin: "0 0 24px" }}>
             Buat Promosi
           </h2>
+
+          {/* Personalize toggle */}
           <div onClick={() => setPersonalize(!personalize)}
             style={{
               border: `2px solid ${personalize ? C.teal : C.border}`,
@@ -708,7 +689,7 @@ export default function PromotionsPage() {
               </p>
             </div>
           </div>
-          
+
           <form onSubmit={handleCreate}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: 40 }}>
 
@@ -839,7 +820,6 @@ export default function PromotionsPage() {
                   imageUrl={form.image_url}
                   videoUrl={form.video_url}
                 />
-                
                 <div style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 10 }}>
                   {selectedCustomers.length > 0 && (
                     <div style={{ background: C.emeraldLight, border: `1px solid ${C.emeraldBorder}`, borderRadius: 12, padding: "12px 16px" }}>
@@ -857,7 +837,7 @@ export default function PromotionsPage() {
                   )}
                 </div>
               </div>
-            </div>
+            </div>{/* end grid */}
 
             <div style={{ display: "flex", gap: 16, marginTop: 40, paddingTop: 24, borderTop: `1px solid ${C.border}` }}>
               <button type="submit"
@@ -873,7 +853,7 @@ export default function PromotionsPage() {
         </div>
       )}
 
-      {/* Promotion list */}
+      {/* ── Promotion List ── */}
       {loading ? (
         <div style={{ textAlign: "center", padding: "80px 0", color: C.muted, display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
           <Clock size={32} className="animate-spin" />
@@ -952,7 +932,7 @@ export default function PromotionsPage() {
                     {p.message.length > 120 ? p.message.slice(0, 120) + "…" : p.message}
                   </p>
 
-                  {/* ── Delivery stats ── */}
+                  {/* Delivery stats */}
                   <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 12, color: C.muted, fontWeight: 600 }}>
                     {p.scheduled_at && (
                       <span style={{ display: "flex", alignItems: "center", gap: 6 }}><Calendar size={14} /> Dikirim: {new Date(p.scheduled_at).toLocaleString("id-ID")}</span>
@@ -972,7 +952,7 @@ export default function PromotionsPage() {
                     <span>Dibuat {new Date(p.created_at).toLocaleDateString("id-ID")}</span>
                   </div>
 
-                  {/* ── Analytics row ── */}
+                  {/* Analytics row */}
                   <PromotionAnalyticsRow promotion={p} />
                 </div>
 
@@ -998,6 +978,82 @@ export default function PromotionsPage() {
           })}
         </div>
       )}
+
+      {/* ── Loyal Customers Panel ── */}
+      {loyalCustomers.length > 0 && (
+        <div style={{ marginTop: 32, background: C.white, border: `1px solid ${C.border}`, borderRadius: 24, padding: 32, boxShadow: "0 4px 24px rgba(0,0,0,0.02)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: C.purpleLight, border: `1px solid ${C.purpleBorder}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Users size={20} color={C.purple} />
+            </div>
+            <div>
+              <h3 style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 18, fontWeight: 800, color: C.text }}>Pelanggan Paling Setia</h3>
+              <p style={{ margin: "4px 0 0", fontSize: 13, color: C.muted, fontWeight: 500 }}>Klik pelanggan lalu buat promosi khusus untuk mereka</p>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12, margin: "20px 0" }}>
+            {loyalCustomers.map(c => (
+              <div key={c.id}
+                onClick={() => setSelectedLoyalCustomer(selectedLoyalCustomer === c.id ? null : c.id)}
+                style={{
+                  display: "flex", alignItems: "center", justifyContent: "space-between",
+                  padding: "14px 18px", borderRadius: 14, cursor: "pointer", transition: "all 0.2s",
+                  border: `2px solid ${selectedLoyalCustomer === c.id ? C.purple : C.border}`,
+                  background: selectedLoyalCustomer === c.id ? C.purpleLight : C.white,
+                }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ margin: 0, fontWeight: 800, color: C.text, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {c.name ?? "Tanpa Nama"}
+                  </p>
+                  <p style={{ margin: "3px 0 0", fontSize: 12, color: C.muted, fontWeight: 600 }}>
+                    +{c.phone.split("@")[0]}
+                    <span style={{ color: C.teal, fontWeight: 800, marginLeft: 6 }}>· {c.order_count} pesanan</span>
+                  </p>
+                </div>
+                <div style={{
+                  width: 22, height: 22, borderRadius: 6, marginLeft: 12, flexShrink: 0,
+                  border: `2px solid ${selectedLoyalCustomer === c.id ? C.purple : C.border}`,
+                  background: selectedLoyalCustomer === c.id ? C.purple : "transparent",
+                  display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.2s"
+                }}>
+                  {selectedLoyalCustomer === c.id && <CheckSquare size={12} color={C.white} />}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {selectedLoyalCustomer && (
+            <div style={{
+              background: C.purpleLight, border: `1px solid ${C.purpleBorder}`,
+              borderRadius: 14, padding: "14px 20px",
+              display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap"
+            }}>
+              <p style={{ margin: 0, fontSize: 14, color: C.purple, fontWeight: 700 }}>
+                ✅ 1 pelanggan setia dipilih — buat promosi khusus untuknya
+              </p>
+              <button
+                onClick={() => {
+                  setSelectedCustomers([selectedLoyalCustomer]);
+                  setShowForm(true);
+                  setSelectedLoyalCustomer(null);
+                  setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 100);
+                }}
+                style={{
+                  padding: "10px 20px", background: C.purple, color: C.white,
+                  border: "none", borderRadius: 100, fontWeight: 800, fontSize: 13,
+                  cursor: "pointer", whiteSpace: "nowrap",
+                  display: "flex", alignItems: "center", gap: 8,
+                  boxShadow: "0 4px 12px rgba(139,92,246,0.25)"
+                }}
+              >
+                <Megaphone size={15} /> Buat Promosi Khusus
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
     </div>
   );
 }

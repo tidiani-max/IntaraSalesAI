@@ -966,7 +966,17 @@ export default function CouponsPage() {
                     </p>
                   </div>
                   <button
-                    onClick={() => setShowSendModal("loyalty-to-" + customer.id)}
+                    onClick={() => {
+                    if (coupons.length === 0) {
+                      toast.error("Buat kupon terlebih dahulu sebelum mengirim.");
+                      return;
+                    }
+                    // Pre-select first active coupon and open modal with only this customer
+                    setShowSendModal(coupons[0].id);
+                    setLoyalCustomers(prev => prev.map(lc =>
+                      lc.id === customer.id ? lc : lc
+                    ));
+                  }}
                     style={{
                       padding: "10px 16px",
                       background: C.tealLight,
@@ -1004,15 +1014,19 @@ export default function CouponsPage() {
         />
       )}
 
-      {showSendModal && coupons.find((c) => c.id === showSendModal) && (
-        <SendCouponModal
-          coupon={coupons.find((c) => c.id === showSendModal)!}
-          customers={loyalCustomers}
-          onSend={(customerIds) => handleSendCoupon(showSendModal, customerIds)}
-          onClose={() => setShowSendModal(null)}
-          sending={sendingCouponId === showSendModal}
-        />
-      )}
+      {showSendModal && (() => {
+        const targetCoupon = coupons.find(c => c.id === showSendModal);
+        if (!targetCoupon) return null;
+        return (
+          <SendCouponModal
+            coupon={targetCoupon}
+            customers={loyalCustomers}
+            onSend={(customerIds) => handleSendCoupon(showSendModal, customerIds)}
+            onClose={() => setShowSendModal(null)}
+            sending={sendingCouponId === showSendModal}
+          />
+        );
+      })()}
     </div>
   );
 }

@@ -401,6 +401,13 @@ export interface AnalyticsData {
     daily_messages: { date: string; messages: number }[];
     daily_revenue:  { date: string; revenue: number }[];
   };
+  promotion_stats?: {
+    title: string;
+    recipient_count: number;
+    resulted_in_purchase: number;
+    customers_acquired: number;
+  }[];
 }
+
 
 export type DashboardStats = SellDashboardStats | ServiceDashboardStats | CustomDashboardStats;

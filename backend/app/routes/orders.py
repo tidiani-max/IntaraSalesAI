@@ -198,3 +198,54 @@ async def mark_order_as_paid(
     await db.commit()
     await db.refresh(order)
     return OrderResponse.model_validate(order)
+
+@router.patch("/{order_id}", response_model=OrderResponse)
+async def update_order(
+    order_id: uuid.UUID,
+    data: dict,
+    business: Business = Depends(get_current_business),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update order fields (e.g. tracking info) and notify customer via WhatsApp."""
+    result = await db.execute(
+        select(Order)
+        .where(Order.id == order_id, Order.business_id == business.id)
+        .options(*_order_options())
+    )
+    order = result.scalar_one_or_none()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    tracking_updated = False
+    for key, value in data.items():
+        if hasattr(order, key):
+            setattr(order, key, value)
+            if key in ("tracking_company", "tracking_number"):
+                tracking_updated = True
+
+    # Send WhatsApp notification if tracking info was saved
+    if tracking_updated and order.customer_phone and business.evolution_instance_id:
+        tracking_company = getattr(order, "tracking_company", None) or data.get("tracking_company", "")
+        tracking_number  = getattr(order, "tracking_number", None)  or data.get("tracking_number", "")
+        if tracking_company and tracking_number:
+            try:
+                from app.services import whatsapp_service
+                message = (
+                    f"📦 Pesanan Anda #{order.order_number} sudah dikirim!\n\n"
+                    f"🚚 Kurir: *{tracking_company}*\n"
+                    f"📋 No. Resi: *{tracking_number}*\n\n"
+                    f"Lacak paket Anda di website resmi {tracking_company}.\n"
+                    f"Terima kasih sudah berbelanja! 🙏"
+                )
+                await whatsapp_service.send_text_message(
+                    phone_number_id=business.evolution_instance_id,
+                    access_token=settings.EVOLUTION_API_KEY,
+                    to=order.customer_phone,
+                    text=message,
+                )
+            except Exception as e:
+                logger.error(f"Tracking WA notification failed: {e}")
+
+    await db.commit()
+    await db.refresh(order)
+    return OrderResponse.model_validate(order)

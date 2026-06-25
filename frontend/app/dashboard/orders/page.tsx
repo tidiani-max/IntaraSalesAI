@@ -10,9 +10,7 @@ import {
   ShoppingBag, Bus, Building2, GraduationCap, Home, PartyPopper,
   Printer, Search, CreditCard, Camera, X, CheckCircle,
   User, Phone, MapPin, Palette, Ruler, Tag, Truck, Clock, AlertCircle,
-  Image as ImageIcon,
-  Loader2,
-  ExternalLink
+  Image as ImageIcon, Loader2, ExternalLink, Send
 } from "lucide-react";
 
 function getBusinessId(): string | null {
@@ -227,8 +225,9 @@ interface DetailPanelProps {
 }
 
 function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid, onConfirm, onStatusChange, markingPaid, confirming, updating }: DetailPanelProps) {
-  const [trackingCompany, setTrackingCompany] = useState(order.tracking_company || "");
-  const [trackingNumber, setTrackingNumber] = useState(order.tracking_number || "");
+  const [showTrackingModal, setShowTrackingModal] = useState(false);
+  const [trackingCompany, setTrackingCompany] = useState("");
+  const [trackingNumber, setTrackingNumber] = useState("");
   const [savingTracking, setSavingTracking] = useState(false);
   const [showProof, setShowProof] = useState(false);
   const [imgError, setImgError]   = useState(false);
@@ -244,8 +243,134 @@ function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid,
   return (
     <>
       {showProof && order.payment_screenshot_url && (
-        <PaymentProofModal url={order.payment_screenshot_url} onClose={() => setShowProof(false)} />
-      )}
+  <PaymentProofModal url={order.payment_screenshot_url} onClose={() => setShowProof(false)} />
+)}
+
+{showTrackingModal && (
+  <div onClick={() => setShowTrackingModal(false)} style={{
+    position: "fixed", inset: 0, background: "rgba(15,23,42,0.7)",
+    backdropFilter: "blur(4px)", zIndex: 3000,
+    display: "flex", alignItems: "center", justifyContent: "center", padding: 20
+  }}>
+    <div onClick={e => e.stopPropagation()} style={{
+      background: C.white, borderRadius: 24, padding: 32,
+      width: "100%", maxWidth: 480,
+      boxShadow: "0 24px 64px rgba(0,0,0,0.25)"
+    }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+        <h3 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: C.text, display: "flex", alignItems: "center", gap: 10 }}>
+          <Truck size={22} color={C.teal} /> Info Pengiriman Resi
+        </h3>
+        <button onClick={() => setShowTrackingModal(false)} style={{ background: C.bg, border: "none", borderRadius: "50%", width: 36, height: 36, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <X size={18} color={C.muted} />
+        </button>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+        <div>
+          <label style={{ display: "block", fontSize: 13, fontWeight: 800, color: C.text, marginBottom: 8 }}>
+            Pilih Ekspedisi / Kurir <span style={{ color: C.red }}>*</span>
+          </label>
+          <select
+            value={trackingCompany}
+            onChange={e => setTrackingCompany(e.target.value)}
+            style={{
+              width: "100%", padding: "12px 16px", borderRadius: 12,
+              border: `1px solid ${C.border}`, background: C.white,
+              fontSize: 14, fontWeight: 700, color: C.text,
+              outline: "none", fontFamily: "inherit"
+            }}
+          >
+            <option value="">— Pilih Kurir —</option>
+            <option value="JNE">JNE</option>
+            <option value="J&T Express">J&T Express</option>
+            <option value="SiCepat">SiCepat</option>
+            <option value="AnterAja">AnterAja</option>
+            <option value="Shopee Express">Shopee Express</option>
+            <option value="Ninja Express">Ninja Express</option>
+            <option value="Lion Parcel">Lion Parcel</option>
+            <option value="ID Express">ID Express</option>
+            <option value="SAP Express">SAP Express</option>
+            <option value="POS Indonesia">POS Indonesia</option>
+            <option value="Tiki">Tiki</option>
+            <option value="Grab Express">Grab Express</option>
+            <option value="GoSend">GoSend</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+        </div>
+
+        <div>
+          <label style={{ display: "block", fontSize: 13, fontWeight: 800, color: C.text, marginBottom: 8 }}>
+            Nomor Resi <span style={{ color: C.red }}>*</span>
+          </label>
+          <input
+            type="text"
+            value={trackingNumber}
+            onChange={e => setTrackingNumber(e.target.value)}
+            placeholder="Contoh: JNE1234567890"
+            style={{
+              width: "100%", padding: "12px 16px", borderRadius: 12,
+              border: `1px solid ${C.border}`, fontSize: 14,
+              fontWeight: 600, color: C.text, outline: "none",
+              fontFamily: "inherit", boxSizing: "border-box" as const
+            }}
+          />
+        </div>
+
+        {trackingCompany && trackingNumber && (
+          <div style={{ background: C.tealLight, border: `1px solid ${C.tealBorder}`, borderRadius: 12, padding: "12px 16px" }}>
+            <p style={{ margin: 0, fontSize: 13, color: C.teal, fontWeight: 700 }}>
+              📦 Pelanggan akan menerima WhatsApp berisi info resi <strong>{trackingCompany}</strong> dengan nomor <strong>{trackingNumber}</strong>
+            </p>
+          </div>
+        )}
+
+        <div style={{ display: "flex", gap: 12 }}>
+          <button
+            disabled={savingTracking || !trackingCompany || !trackingNumber}
+            onClick={async () => {
+              if (!trackingCompany || !trackingNumber) {
+                toast.error("Pilih kurir dan isi nomor resi");
+                return;
+              }
+              setSavingTracking(true);
+              try {
+                await ordersApi.update(order.id, {
+                  tracking_company: trackingCompany,
+                  tracking_number: trackingNumber,
+                });
+                toast.success("Info resi disimpan & WhatsApp terkirim ke pelanggan!");
+                setShowTrackingModal(false);
+                setTrackingCompany("");
+                setTrackingNumber("");
+              } catch {
+                toast.error("Gagal menyimpan info resi.");
+              } finally {
+                setSavingTracking(false);
+              }
+            }}
+            style={{
+              flex: 1, padding: "14px", borderRadius: 100,
+              background: savingTracking || !trackingCompany || !trackingNumber ? C.muted : C.teal,
+              color: C.white, border: "none", fontWeight: 800, fontSize: 14,
+              cursor: savingTracking || !trackingCompany || !trackingNumber ? "not-allowed" : "pointer",
+              display: "flex", alignItems: "center", justifyContent: "center", gap: 8
+            }}
+          >
+            {savingTracking ? <><Loader2 size={16} className="animate-spin" /> Menyimpan…</> : <><Send size={16} /> Simpan & Kirim WA</>}
+          </button>
+          <button onClick={() => setShowTrackingModal(false)} style={{
+            flex: 1, padding: "14px", borderRadius: 100,
+            background: C.bg, color: C.text, border: `1px solid ${C.border}`,
+            fontWeight: 800, fontSize: 14, cursor: "pointer"
+          }}>
+            Batal
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+)}
       <div style={{ width:440, flexShrink:0, background:C.white, border:`1px solid ${C.border}`, borderRadius:24, boxShadow:"0 12px 48px rgba(0,0,0,0.06)", position:"sticky", top:24, display:"flex", flexDirection:"column", overflow:"hidden", maxHeight:"calc(100vh - 48px)" }}>
         {/* Header */}
         <div style={{ padding:"24px", borderBottom:`1px solid ${C.border}`, display:"flex", justifyContent:"space-between", alignItems:"center", background:C.tealLight, flexShrink:0 }}>
@@ -454,39 +579,19 @@ function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid,
 
           {/* Dynamic Order Tracking Inputs */}
           {["processing", "shipped", "delivered"].includes(order.status) && (
-            <div style={{ background: C.navyLight, border: "1px solid " + C.border, borderRadius: 16, padding: 16, display: "flex", flexDirection: "column", gap: 12, marginTop: 16 }}>
-              <p style={{ fontSize: 12, color: C.navy, margin: 0, fontWeight: 800, textTransform: "uppercase", letterSpacing: 0.5 }}>Informasi Pengiriman Resi</p>
-              
-              <div>
-                <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 4 }}>Ekspedisi / Kurir</label>
-                <input type="text" placeholder="Contoh: JNE, J&T, Sicepat" value={trackingCompany} onChange={e => setTrackingCompany(e.target.value)}
-                  style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid " + C.border, background: C.white, fontSize: 14, color: C.text, fontWeight: 600, outline: "none" }} />
-              </div>
-
-              <div>
-                <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 4 }}>Nomor Resi Tracking</label>
-                <input type="text" placeholder="Masukkan nomor resi resmi" value={trackingNumber} onChange={e => setTrackingNumber(e.target.value)}
-                  style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid " + C.border, background: C.white, fontSize: 14, color: C.text, fontWeight: 600, outline: "none" }} />
-              </div>
-
-              <button disabled={savingTracking}
-                onClick={async () => {
-                  try {
-                    setSavingTracking(true);
-                    await ordersApi.update(order.id, { tracking_company: trackingCompany, tracking_number: trackingNumber });
-                    toast.success("Informasi resi pengiriman berhasil disimpan!");
-                  } catch (err) {
-                    toast.error("Gagal menyimpan data tracking.");
-                  } finally {
-                    setSavingTracking(false);
-                  }
-                }}
-                style={{ width: "100%", padding: "10px", borderRadius: 100, background: C.navy, color: C.white, border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
-              >
-                {savingTracking ? "Menyimpan..." : "💾 Simpan Info Resi"}
-              </button>
-            </div>
-          )}
+  <button
+    onClick={() => setShowTrackingModal(true)}
+    style={{
+      width: "100%", padding: "12px", borderRadius: 100,
+      background: C.navy, color: C.white, border: "none",
+      fontWeight: 800, fontSize: 14, cursor: "pointer",
+      display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+      boxShadow: "0 4px 12px rgba(30,41,59,0.15)"
+    }}
+  >
+    <Truck size={16} /> Tambah Info Pengiriman Resi
+  </button>
+)}
 
           <p style={{ fontSize:13, color:C.muted, textAlign:"center", fontWeight:500 }}>
             Dibuat pada {new Date(order.created_at).toLocaleDateString("id-ID",{ day:"2-digit", month:"long", year:"numeric", hour:"2-digit", minute:"2-digit" })}

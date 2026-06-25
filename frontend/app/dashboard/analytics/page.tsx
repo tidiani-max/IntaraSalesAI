@@ -217,8 +217,65 @@ export default function AnalyticsPage() {
                 : `${totals.promotions_sent} kampanye sukses terkirim ke pelanggan Anda.`}
             </p>
           </div>
-        </div>
+         </div>
       </div>
+
+      {/* Promotion Performance Detail */}
+      {data.promotion_stats && data.promotion_stats.length > 0 && (
+        <div style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 24, padding: 32, marginTop: 20, boxShadow: "0 4px 24px rgba(0,0,0,0.02)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: C.purpleLight, border: `1px solid ${C.purpleBorder}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <TrendingUp size={20} color={C.purple} />
+            </div>
+            <h3 style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 18, fontWeight: 800, color: C.text }}>Performa Promosi</h3>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr style={{ borderBottom: `2px solid ${C.bg}` }}>
+                  {["Judul Promosi", "Terkirim", "Pembelian", "Pelanggan Baru", "Konversi"].map(h => (
+                    <th key={h} style={{ textAlign: "left", padding: "12px 16px", fontSize: 12, color: C.muted, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em" }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data.promotion_stats.map((p: any, i: number) => {
+                  const conv = p.recipient_count > 0 && p.resulted_in_purchase > 0
+                    ? Math.round((p.resulted_in_purchase / p.recipient_count) * 100)
+                    : 0;
+                  return (
+                    <tr key={i} style={{ borderBottom: `1px solid ${C.bg}` }}>
+                      <td style={{ padding: "14px 16px", fontWeight: 700, color: C.text, fontSize: 14 }}>{p.title}</td>
+                      <td style={{ padding: "14px 16px", color: C.muted, fontWeight: 600 }}>{p.recipient_count}</td>
+                      <td style={{ padding: "14px 16px" }}>
+                        <span style={{ fontWeight: 800, color: p.resulted_in_purchase > 0 ? C.emerald : C.muted }}>
+                          {p.resulted_in_purchase ?? 0}
+                        </span>
+                      </td>
+                      <td style={{ padding: "14px 16px" }}>
+                        <span style={{ fontWeight: 800, color: p.customers_acquired > 0 ? C.purple : C.muted }}>
+                          {p.customers_acquired ?? 0}
+                        </span>
+                      </td>
+                      <td style={{ padding: "14px 16px" }}>
+                        {conv > 0 ? (
+                          <span style={{
+                            fontSize: 12, fontWeight: 900, padding: "4px 10px", borderRadius: 100,
+                            background: conv >= 10 ? C.emeraldLight : conv >= 5 ? C.orangeLight : C.redLight,
+                            color: conv >= 10 ? C.emerald : conv >= 5 ? C.orange : C.red,
+                          }}>
+                            {conv}%
+                          </span>
+                        ) : <span style={{ color: C.muted, fontSize: 13 }}>—</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

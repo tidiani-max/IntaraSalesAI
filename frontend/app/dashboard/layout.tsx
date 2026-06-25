@@ -212,8 +212,7 @@ const SHARED_TAIL: NavItem[] = [
 function getNavItems(business: Business): NavItem[] {
   const type = business.business_type;
 
-  const supportsOrder   = business.has_order   ?? (type === "products_seller" || type === "fnb");
-  const supportsBooking = business.has_booking ?? !["products_seller", "fnb", "custom"].includes(type);
+  const supportsOrder   = business.has_order   ?? (type === "products_seller" || type === "fnb" || type === "service_information");  const supportsBooking = business.has_booking ?? !["products_seller", "fnb", "custom"].includes(type);
 
   const items: NavItem[] = [
     { href: "/dashboard", label: "Beranda", icon: "🏠" },

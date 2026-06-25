@@ -6,12 +6,12 @@ export type AppointmentType  = "whatsapp" | "walk_in";
 export type AppointmentStatus = "pending" | "confirmed" | "done" | "cancelled";
 export type PaymentStatus    = "pending" | "screenshot_received" | "paid" | "free" | "cod";
 export type DocumentType     = "passport" | "ktp" | "bpjs" | "kartu_keluarga" | "dp_receipt" | "full_receipt" | "vaccination" | "other";
-export type ComplaintCategory = "produk" | "pengiriman" | "pelayanan" | "pembayaran" | "lainnya";
-export type ComplaintStatus   = "open" | "in_progress" | "resolved" | "dismissed";
-export interface Complaint {
-export interface ComplaintByCategory {
-export type TableBookingStatus = "pending" | "confirmed" | "done" | "cancelled";
-export interface TableBooking {
+export type OrderStatus =
+export type ConversationState =
+export type MessageDirection = "inbound" | "outbound";
+export type PromotionStatus  = "draft" | "scheduled" | "sending" | "sent" | "cancelled";
+export type CouponType    = "loyalty" | "referral";
+export type DiscountType  = "amount" | "percentage";
 
 === FILE: ./frontend/app/admin/page.tsx ===
 const C = {
@@ -77,22 +77,19 @@ function waLink(raw?: string | null) { return formatPhone(raw).replace(/[^0-9]/g
 function timeAgo(d: string) {
 
 === FILE: ./frontend/app/dashboard/coupons/page.tsx ===
-const NAVY = "#1B2A6B";
-const TEAL = "#2A9D8F";
-const GOLD = "#D4AF37";
-const GREEN = "#1B4332";
+const C = {
 function formatCurrency(value: number): string {
 function Card({ children }: { children: React.ReactNode }) {
-function SectionTitle({ icon, title }: { icon: string; title: string }) {
+function SectionTitle({ icon, title }: { icon: React.ReactNode; title: string }) {
 function Toggle({ checked, onChange, label, desc }: {
 function CouponTypeBadge({ type }: { type: "loyalty" | "referral" }) {
 function DiscountDisplay({ type, value }: { type: "amount" | "percentage"; value: number }) {
 function CouponModal({
 function SendCouponModal({
+export default function CouponsPage() {
 
 === FILE: ./frontend/app/dashboard/promotions/page.tsx ===
-const G    = "#1B4332";
-const GOLD = "#D4AF37";
+const C = {
 function isExpired(expires_at: string | null): boolean {
 function getYouTubeId(url: string): string | null {
 function getVimeoId(url: string): string | null {
@@ -103,6 +100,7 @@ function VideoPlayer({ url, style }: { url: string; style?: React.CSSProperties 
 function CustomerPicker({ customers, selected, onChange }: {
 function MessagePreview({ message, product, discount, imageUrl, videoUrl }: {
 function VideoThumbnail({ url }: { url: string }) {
+function PromotionAnalyticsRow({ promotion }: { promotion: Promotion }) {
 
 === FILE: ./frontend/app/dashboard/conversations/page.tsx ===
 const STATE_LABEL: Record<string, string> = {
@@ -117,7 +115,6 @@ function ComplaintsPanel({
 export default function ConversationsPage() {
 
 === FILE: ./frontend/app/dashboard/layout.tsx ===
-function useMidtransSnap(clientKey: string | null) {
 function SubscriptionBanner() {
 interface NavItem {
 const CATALOG_NAV: Record<BusinessType, { label: string; icon: string }> = {
@@ -129,23 +126,24 @@ const TYPE_LABELS: Record<BusinessType, string> = {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
 
 === FILE: ./frontend/app/dashboard/orders/page.tsx ===
-const C = {
-const STATUS_PRINT: Record<string, string> = {
-const COURIER_NAMES: Record<string, string> = {
-const COURIER_OPTIONS = [
 function getBusinessId(): string | null {
-function logoStorageKey(id: string | null) {
+function logoKey(id: string | null) { return id ? `suguai_logo_${id}` : "suguai_logo_unknown"; }
+const C = {
+interface OrderVocab {
+function getVocab(type: BusinessType | null): OrderVocab {
 function isPaid(order: Order): boolean {
-function isDPFlow(order: Order): boolean {
-function isDPPaid(order: Order): boolean {
 function formatPhone(raw: string | null | undefined): string {
 function timeAgo(date: string): string {
-function courierName(provider: string): string {
+const STATUS_PRINT: Record<string,string> = {
+function buildReceiptHtml(order: Order, business: Business, vocab: OrderVocab, logoDataUrl?: string): string {
+function openReceipt(order: Order, business: Business, vocab: OrderVocab, logoDataUrl?: string) {
+function LogoUploader({ current, onLogo }: { current?: string; onLogo: (url: string) => void }) {
 
 === FILE: ./frontend/app/dashboard/account/page.tsx ===
-const BUSINESS_TYPE_LABELS: Record<string, string> = {
-const STATUS_THEME: Record<string, { label: string; color: string; bg: string }> = {
-function InfoRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+const C = {
+const BUSINESS_TYPE_LABELS: Record<string, { text: string; icon: ReactNode }> = {
+const STATUS_THEME: Record<string, { label: string; color: string; bg: string; border: string; icon: ReactNode }> = {
+function InfoRow({ label, value, mono = false }: { label: string; value: ReactNode; mono?: boolean }) {
 function DeleteModal({ onConfirm, onCancel, loading }: { onConfirm: () => void; onCancel: () => void; loading: boolean }) {
 export default function AccountPage() {
 
@@ -166,18 +164,10 @@ function QuickLink({ href, icon, title, sub }: { href: string; icon: string; tit
 === FILE: ./frontend/app/dashboard/services/pages.tsx ===
 
 === FILE: ./frontend/app/dashboard/analytics/page.tsx ===
-const NAVY = "#1B2A6B";
-const TEAL = "#2A9D8F";
-const SELL_TYPES    = ["products_seller", "fnb"];
-const SERVICE_TYPES = ["service_information", "health", "education",
-function StatCard({ icon, label, value, sub, color = NAVY }: {
+const C = {
+function StatCard({ icon, label, value, sub, color, bg, border }: {
 function BarChart({ data, valueKey, color, label }: {
-function TopCustomersCard({ customers }: { customers: TopCustomer[] }) {
-function PromotionPerformanceCard({ promos }: { promos: PromotionPerformance[] }) {
 export default function AnalyticsPage() {
-const [data,     setData]     = useState<AnalyticsData | null>(null);
-const [business, setBusiness] = useState<Business | null>(null);
-const [loading,  setLoading]  = useState(true);
 
 === FILE: ./frontend/app/register/page.tsx ===
 type Step = "form" | "otp" | "creating";
@@ -203,10 +193,6 @@ export default function Page() {
 export default function LoginPage() {
 
 === FILE: ./frontend/next-env.d.ts ===
-
-=== FILE: ./frontend/tailwind.config.ts ===
-const config: Config = {
-export default config
 
 === FILE: ./frontend/components/home/HowItWorksSection.tsx ===
 export default function HowItWorksSection() {
@@ -455,6 +441,7 @@ class AppointmentResponse(BaseModel):
 class AppointmentCreate(BaseModel):
 class AppointmentUpdate(BaseModel):
 class AppointmentCancel(BaseModel):
+class AppointmentConfirmPayment(BaseModel):
 
 === FILE: ./backend/app/crypto.py ===
 def encrypt_token(plaintext: str) -> str:
@@ -523,14 +510,10 @@ def _cancel_whatsapp_message(appt: Appointment, business_name: str, reason: Opti
 def _sync_stock(product: Product) -> None:
 
 === FILE: ./backend/app/routes/orders.py ===
-def _get_provider_name(provider: str) -> str:
-def _build_tracking_url(provider: str, tracking_number: str) -> str:
 def _order_options():
 def _confirm_message(order: Order, language: str) -> str:
 
 === FILE: ./backend/app/routes/dashboard.py ===
-def _has_order(business: Business) -> bool:
-def _has_booking(business: Business) -> bool:
 def get_period_start(period: str) -> Optional[datetime]:
 def with_period(filters: list, period_start, date_col) -> list:
 
@@ -573,15 +556,15 @@ def _serialize(c: Conversation) -> ConversationResponse:
 def _resolve_model() -> str:
 def _build_static_block(
 def _order_collection_block(accept_cod: bool = False, payment_instructions: str = "") -> str:
-def _fnb_table_booking_block() -> str:
-def _transport_booking_block(payment_in_chat: bool = True) -> str:
-def _appointment_booking_block(
+def _transport_booking_block() -> str:
+def _appointment_booking_block(context: str = "janji temu", accept_cod: bool = False,
 def _build_dynamic_block(products: list, payment_instructions: str) -> str:
 def _build_promotion_block(promotion: dict | None) -> str:
 def _build_service_catalogue_block(products: list, label: str = "LAYANAN") -> str:
 def _build_travel_catalogue_block(packages: list) -> str:
 def _travel_registration_block(
 def build_product_seller_system_prompt(
+def build_fnb_system_prompt(
 
 === FILE: ./backend/app/services/order_service.py ===
 
@@ -619,7 +602,6 @@ def is_payment_in_chat_overridable(business_type: BusinessType) -> bool:
 === FILE: ./backend/app/services/message_processor.py ===
 def get_now_naive():
 def _parse_commande_tag(ai_reply: str) -> dict | None:
-def _parse_komplain_tag(ai_reply: str) -> dict | None:
 def _parse_scheduled_at(tanggal_str: str | None) -> datetime | None:
 def _update_collected_data(existing_raw: str | None, updates: dict) -> str:
 def _build_photo_caption(product: dict) -> str:
