@@ -7,10 +7,60 @@ import { authApi, subscriptionApi } from "@/lib/api";
 import { Business, BusinessType, SubscriptionInfo } from "@/types";
 import toast from "react-hot-toast";
 
+// ── Payment Waiting Modal ──────────────────────────────────────────────────────
+function PaymentWaitingModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return (
+    <div style={{
+      position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
+      background: "rgba(0,0,0,0.65)", zIndex: 99999,
+      display: "flex", alignItems: "center", justifyContent: "center",
+    }}>
+      <div style={{
+        background: "white", padding: "40px 36px", borderRadius: "20px",
+        textAlign: "center", maxWidth: "420px", width: "90%",
+        color: "#1F2937", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.35)",
+        animation: "fadeInUp 0.3s ease-out",
+      }}>
+        <div style={{
+          width: "64px", height: "64px", margin: "0 auto 20px",
+          border: "5px solid #E5E7EB", borderTopColor: "#1B2A6B",
+          borderRadius: "50%", animation: "spin 0.8s linear infinite",
+        }} />
+        <h3 style={{ fontSize: "22px", fontWeight: 800, marginBottom: "10px", color: "#111827" }}>
+          Menunggu Pembayaran...
+        </h3>
+        <p style={{ fontSize: "14px", color: "#6B7280", marginBottom: "28px", lineHeight: 1.7 }}>
+          Selesaikan pembayaran di tab yang baru saja terbuka.<br />
+          Halaman ini akan otomatis diperbarui setelah pembayaran dikonfirmasi.
+        </p>
+        <div style={{
+          background: "#F9FAFB", border: "1px solid #E5E7EB", borderRadius: "10px",
+          padding: "12px 16px", marginBottom: "24px", fontSize: "13px", color: "#4B5563",
+        }}>
+          🔄 Mengecek status pembayaran secara otomatis...
+        </div>
+        <button onClick={onClose} style={{
+          background: "#F3F4F6", color: "#6B7280", border: "none", borderRadius: "10px",
+          padding: "12px 28px", fontWeight: 700, cursor: "pointer", width: "100%",
+          fontSize: "14px", transition: "background 0.2s",
+        }}>
+          Tutup
+        </button>
+        <style>{`
+          @keyframes spin { 100% { transform: rotate(360deg); } }
+          @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        `}</style>
+      </div>
+    </div>
+  );
+}
+
 // ── Subscription Banner ────────────────────────────────────────────────────────
 function SubscriptionBanner() {
   const [info, setInfo]     = useState<SubscriptionInfo | null>(null);
   const [paying, setPaying] = useState(false);
+    const [waitingPayment, setWaitingPayment] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -26,6 +76,23 @@ function SubscriptionBanner() {
     return () => clearInterval(t);
   }, [load]);
 
+  useEffect(() => {
+    let t: any;
+    if (waitingPayment) {
+      t = setInterval(async () => {
+        try {
+          const r = await subscriptionApi.status();
+          if (r.data.subscription_status === "active") {
+            setWaitingPayment(false);
+            toast.success("Pembayaran berhasil! Langganan Anda aktif.");
+            load();
+          }
+        } catch {}
+      }, 30000); // Check every 30s
+    }
+    return () => clearInterval(t);
+  }, [waitingPayment, load]);
+
   const handlePay = async () => {
     setPaying(true);
     try {
@@ -35,7 +102,8 @@ function SubscriptionBanner() {
         toast.error("Tidak mendapat URL pembayaran. Coba lagi.");
         return;
       }
-      window.location.href = payment_url;
+      window.open(payment_url, "_blank");
+      setWaitingPayment(true);
     } catch (e: any) {
       toast.error(e?.response?.data?.detail || "Gagal membuat transaksi. Coba lagi.");
     } finally {
@@ -48,29 +116,32 @@ function SubscriptionBanner() {
   // ── Expired / suspended ────────────────────────────────────────────────────
   if (info.is_expired) {
     return (
-      <div style={{
-        background: "linear-gradient(90deg, #7F1D1D, #991B1B)", color: "white",
-        padding: "14px 24px", display: "flex", alignItems: "center",
-        justifyContent: "space-between", flexWrap: "wrap", gap: 12,
-        fontSize: 14, fontWeight: 600,
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span style={{ fontSize: 20 }}>🔴</span>
-          <div>
-            <strong style={{ fontSize: 15 }}>Langganan Anda telah berakhir.</strong>
-            <span style={{ marginLeft: 8, opacity: 0.9 }}>
-              WhatsApp AI Anda tidak aktif. Bayar sekarang untuk mengaktifkan kembali.
-            </span>
-          </div>
-        </div>
-        <button onClick={handlePay} disabled={paying} style={{
-          background: "white", color: "#991B1B", border: "none", borderRadius: 100,
-          padding: "10px 24px", fontWeight: 800, fontSize: 14,
-          cursor: paying ? "not-allowed" : "pointer", opacity: paying ? 0.7 : 1, whiteSpace: "nowrap",
+      <>
+        <div style={{
+          background: "linear-gradient(90deg, #7F1D1D, #991B1B)", color: "white",
+          padding: "14px 24px", display: "flex", alignItems: "center",
+          justifyContent: "space-between", flexWrap: "wrap", gap: 12,
+          fontSize: 14, fontWeight: 600,
         }}>
-          {paying ? "⏳ Memuat…" : "💳 Bayar Rp 350.000"}
-        </button>
-      </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 20 }}>🔴</span>
+            <div>
+              <strong style={{ fontSize: 15 }}>Langganan Anda telah berakhir.</strong>
+              <span style={{ marginLeft: 8, opacity: 0.9 }}>
+                WhatsApp AI Anda tidak aktif. Bayar sekarang untuk mengaktifkan kembali.
+              </span>
+            </div>
+          </div>
+          <button onClick={handlePay} disabled={paying} style={{
+            background: "white", color: "#991B1B", border: "none", borderRadius: 100,
+            padding: "10px 24px", fontWeight: 800, fontSize: 14,
+            cursor: paying ? "not-allowed" : "pointer", opacity: paying ? 0.7 : 1, whiteSpace: "nowrap",
+          }}>
+            {paying ? "⏳ Memuat…" : "💳 Bayar Rp 350.000"}
+          </button>
+        </div>
+        <PaymentWaitingModal open={waitingPayment} onClose={() => setWaitingPayment(false)} />
+      </>
     );
   }
 
@@ -90,30 +161,33 @@ function SubscriptionBanner() {
         : `Trial gratis: ${daysLeft} hari tersisa.`;
 
     return (
-      <div style={{
-        background: bg, color: "white", padding: "12px 24px",
-        display: "flex", alignItems: "center", justifyContent: "space-between",
-        flexWrap: "wrap", gap: 12, fontSize: 14, fontWeight: 600,
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span style={{ fontSize: 20 }}>{urgent ? "⚠️" : "🎁"}</span>
-          <span>
-            {daysLabel}
-            <span style={{ marginLeft: 8, opacity: 0.85, fontWeight: 400 }}>
-              Langganan Rp 350.000/bulan untuk tetap aktif.
-            </span>
-          </span>
-        </div>
-        <button onClick={handlePay} disabled={paying} style={{
-          background: "rgba(255,255,255,0.15)", color: "white",
-          border: "2px solid rgba(255,255,255,0.4)", borderRadius: 100,
-          padding: "8px 20px", fontWeight: 800, fontSize: 13,
-          cursor: paying ? "not-allowed" : "pointer", opacity: paying ? 0.7 : 1,
-          whiteSpace: "nowrap", backdropFilter: "blur(4px)",
+      <>
+        <div style={{
+          background: bg, color: "white", padding: "12px 24px",
+          display: "flex", alignItems: "center", justifyContent: "space-between",
+          flexWrap: "wrap", gap: 12, fontSize: 14, fontWeight: 600,
         }}>
-          {paying ? "⏳ Memuat…" : "💳 Berlangganan Sekarang"}
-        </button>
-      </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 20 }}>{urgent ? "⚠️" : "🎁"}</span>
+            <span>
+              {daysLabel}
+              <span style={{ marginLeft: 8, opacity: 0.85, fontWeight: 400 }}>
+                Langganan Rp 350.000/bulan untuk tetap aktif.
+              </span>
+            </span>
+          </div>
+          <button onClick={handlePay} disabled={paying} style={{
+            background: "rgba(255,255,255,0.15)", color: "white",
+            border: "2px solid rgba(255,255,255,0.4)", borderRadius: 100,
+            padding: "8px 20px", fontWeight: 800, fontSize: 13,
+            cursor: paying ? "not-allowed" : "pointer", opacity: paying ? 0.7 : 1,
+            whiteSpace: "nowrap", backdropFilter: "blur(4px)",
+          }}>
+            {paying ? "⏳ Memuat…" : "💳 Berlangganan Sekarang"}
+          </button>
+        </div>
+        <PaymentWaitingModal open={waitingPayment} onClose={() => setWaitingPayment(false)} />
+      </>
     );
   }
 
@@ -132,36 +206,39 @@ function SubscriptionBanner() {
         : `Aktif · ${daysLeft} hari tersisa.`;
 
     return (
-      <div style={{
-        background: bg, color: "white",
-        padding: "10px 24px", display: "flex", alignItems: "center",
-        justifyContent: "space-between", flexWrap: "wrap", gap: 12,
-        fontSize: 13, fontWeight: 600,
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span>{urgent ? "🔔" : "✅"}</span>
-          <span>
-            {daysLabel}
-            {urgent && (
-              <span style={{ marginLeft: 6, opacity: 0.8, fontWeight: 400 }}>
-                Perpanjang sekarang agar tidak terputus.
-              </span>
-            )}
-          </span>
-        </div>
-        <button onClick={handlePay} disabled={paying} style={{
-          background: "rgba(255,255,255,0.15)", color: "white",
-          border: "2px solid rgba(255,255,255,0.3)", borderRadius: 100,
-          padding: "7px 18px", fontWeight: 800, fontSize: 12,
-          cursor: paying ? "not-allowed" : "pointer", opacity: paying ? 0.7 : 1, whiteSpace: "nowrap",
+      <>
+        <div style={{
+          background: bg, color: "white",
+          padding: "10px 24px", display: "flex", alignItems: "center",
+          justifyContent: "space-between", flexWrap: "wrap", gap: 12,
+          fontSize: 13, fontWeight: 600,
         }}>
-          {paying ? "⏳" : "💳 Perpanjang"}
-        </button>
-      </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span>{urgent ? "🔔" : "✅"}</span>
+            <span>
+              {daysLabel}
+              {urgent && (
+                <span style={{ marginLeft: 6, opacity: 0.8, fontWeight: 400 }}>
+                  Perpanjang sekarang agar tidak terputus.
+                </span>
+              )}
+            </span>
+          </div>
+          <button onClick={handlePay} disabled={paying} style={{
+            background: "rgba(255,255,255,0.15)", color: "white",
+            border: "2px solid rgba(255,255,255,0.3)", borderRadius: 100,
+            padding: "7px 18px", fontWeight: 800, fontSize: 12,
+            cursor: paying ? "not-allowed" : "pointer", opacity: paying ? 0.7 : 1, whiteSpace: "nowrap",
+          }}>
+            {paying ? "⏳" : "💳 Perpanjang"}
+          </button>
+        </div>
+        <PaymentWaitingModal open={waitingPayment} onClose={() => setWaitingPayment(false)} />
+      </>
     );
   }
 
-  return null;
+  return waitingPayment ? <PaymentWaitingModal open={waitingPayment} onClose={() => setWaitingPayment(false)} /> : null;
 }
 
 // ── Nav items (capability-driven) ─────────────────────────────────────────────

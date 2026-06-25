@@ -97,11 +97,62 @@ function Toggle({ checked, onChange, label, desc }: {
   );
 }
 
+
+// ── Payment Waiting Modal ──────────────────────────────────────────────────────
+function PaymentWaitingModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return (
+    <div style={{
+      position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
+      background: "rgba(0,0,0,0.65)", zIndex: 99999,
+      display: "flex", alignItems: "center", justifyContent: "center",
+    }}>
+      <div style={{
+        background: "white", padding: "40px 36px", borderRadius: "20px",
+        textAlign: "center", maxWidth: "420px", width: "90%",
+        color: "#1F2937", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.35)",
+        animation: "fadeInUp 0.3s ease-out",
+      }}>
+        <div style={{
+          width: "64px", height: "64px", margin: "0 auto 20px",
+          border: "5px solid #E5E7EB", borderTopColor: "#1B2A6B",
+          borderRadius: "50%", animation: "spin 0.8s linear infinite",
+        }} />
+        <h3 style={{ fontSize: "22px", fontWeight: 800, marginBottom: "10px", color: "#111827" }}>
+          Menunggu Pembayaran...
+        </h3>
+        <p style={{ fontSize: "14px", color: "#6B7280", marginBottom: "28px", lineHeight: 1.7 }}>
+          Selesaikan pembayaran di tab yang baru saja terbuka.<br />
+          Halaman ini akan otomatis diperbarui setelah pembayaran dikonfirmasi.
+        </p>
+        <div style={{
+          background: "#F9FAFB", border: "1px solid #E5E7EB", borderRadius: "10px",
+          padding: "12px 16px", marginBottom: "24px", fontSize: "13px", color: "#4B5563",
+        }}>
+          🔄 Mengecek status pembayaran secara otomatis...
+        </div>
+        <button onClick={onClose} style={{
+          background: "#F3F4F6", color: "#6B7280", border: "none", borderRadius: "10px",
+          padding: "12px 28px", fontWeight: 700, cursor: "pointer", width: "100%",
+          fontSize: "14px",
+        }}>
+          Tutup
+        </button>
+        <style>{`
+          @keyframes spin { 100% { transform: rotate(360deg); } }
+          @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        `}</style>
+      </div>
+    </div>
+  );
+}
+
 // ── Subscription Card ─────────────────────────────────────────────────────────
 function SubscriptionCard() {
   const searchParams          = useSearchParams();
   const [info, setInfo]       = useState<SubscriptionInfo | null>(null);
   const [paying, setPaying]   = useState(false);
+  const [waitingPayment, setWaitingPayment] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -118,17 +169,35 @@ function SubscriptionCard() {
     }
   }, [load, searchParams]);
 
-   const handlePay = async () => {
+     useEffect(() => {
+    let t: any;
+    if (waitingPayment) {
+      t = setInterval(async () => {
+        try {
+          const r = await subscriptionApi.status();
+          if (r.data.subscription_status === "active") {
+            setWaitingPayment(false);
+            toast.success("Pembayaran berhasil! Langganan Anda aktif.");
+            load();
+          }
+        } catch {}
+      }, 30000); // Check every 30s
+    }
+    return () => clearInterval(t);
+  }, [waitingPayment, load]);
+
+  const handlePay = async () => {
   setPaying(true);
   try {
     const r = await subscriptionApi.createTransaction();
     const { payment_url } = r.data;
-    if (!payment_url) {
-      toast.error("Tidak mendapat URL pembayaran. Coba lagi.");
-      return;
-    }
-    window.location.href = payment_url;
-  } catch (e: any) {
+      if (!payment_url) {
+        toast.error("Tidak mendapat URL pembayaran. Coba lagi.");
+        return;
+      }
+      window.open(payment_url, "_blank");
+      setWaitingPayment(true);
+    } catch (e: any) {
     toast.error(e?.response?.data?.detail || "Gagal membuat transaksi.");
   } finally {
     setPaying(false);
@@ -154,7 +223,9 @@ function SubscriptionCard() {
     : null;
 
   return (
-    <Card>
+    <>
+      <PaymentWaitingModal open={waitingPayment} onClose={() => setWaitingPayment(false)} />
+      <Card>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
         <SectionTitle icon="💳" title="Langganan" />
         <div style={{
@@ -260,6 +331,7 @@ function SubscriptionCard() {
         Pembayaran aman via Payment Bridge • Transfer Bank, GoPay, OVO, Kartu Kredit, dll.
       </p>
     </Card>
+    </>
   );
 }
 
