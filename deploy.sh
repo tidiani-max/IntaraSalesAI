@@ -1,9 +1,7 @@
 #!/bin/bash
-
 # ==============================================================================
 # DEPLOYMENT SCRIPT — sales.intaraai.com (Docker Compose Edition)
 # ==============================================================================
-
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOMAIN="sales.intaraai.com"
 EMAIL="admin@intaraai.com"
@@ -32,31 +30,27 @@ fi
 # 2. Check System Prerequisites (Docker & Nginx)
 echo -e "${GREEN}[2/6] Verifying System Prerequisites...${NC}"
 
-# Docker
 if ! command -v docker > /dev/null; then
     echo -e "${YELLOW}Docker not found. Installing docker.io...${NC}"
     sudo apt-get update && sudo apt-get install -y docker.io
 fi
 
-# Docker Compose
 if ! docker compose version > /dev/null 2>&1; then
     if command -v docker-compose > /dev/null; then
-        echo -e "${YELLOW}docker compose v2 command not found, but older docker-compose exists.${NC}"
+        echo -e "${YELLOW}docker compose v2 not found, but older docker-compose exists.${NC}"
     else
         echo -e "${YELLOW}Docker Compose not found. Installing docker-compose-plugin...${NC}"
         sudo apt-get update && sudo apt-get install -y docker-compose-plugin
     fi
 fi
 
-# Nginx
 if ! command -v nginx > /dev/null; then
     echo -e "${YELLOW}Nginx not found. Installing nginx...${NC}"
     sudo apt-get update && sudo apt-get install -y nginx
 fi
 
-# Certbot
 if ! command -v certbot > /dev/null; then
-    echo -e "${YELLOW}Certbot not found. Installing certbot and python3-certbot-nginx...${NC}"
+    echo -e "${YELLOW}Certbot not found. Installing certbot...${NC}"
     sudo apt-get update && sudo apt-get install -y certbot python3-certbot-nginx
 fi
 
@@ -65,53 +59,87 @@ echo -e "${GREEN}[3/6] Setting up environment files...${NC}"
 ENV_PATH="$SRC_DIR/backend/.env"
 
 if [ ! -f "$ENV_PATH" ]; then
-    echo -e "${YELLOW}Creating default .env file in $ENV_PATH...${NC}"
-    
-    # Generate random passwords & keys
-    DB_PASS=$(openssl rand -hex 16)
-    SECRET_KEY=$(openssl rand -hex 32)
-    ENCRYPTION_KEY=$(openssl rand -base64 32)
-    EVO_KEY=$(openssl rand -hex 16)
+    echo -e "${YELLOW}Creating .env file at $ENV_PATH...${NC}"
 
-    cat <<EOF > "$ENV_PATH"
-# Database Configuration
-DB_PASSWORD=$DB_PASS
-DATABASE_URL=postgresql+asyncpg://evolution:$DB_PASS@db:5432/whatsapp_saas_indonesia
-SYNC_DATABASE_URL=postgresql://evolution:$DB_PASS@db:5432/whatsapp_saas_indonesia
+    cat <<'EOF' > "$ENV_PATH"
+# ==============================================================================
+# intaraSales — Production Environment
+# ==============================================================================
 
-# Redis Configuration
-REDIS_URL=redis://redis:6379/0
-
-# Security
-SECRET_KEY=$SECRET_KEY
+# --- Security ---
+SECRET_KEY=eQfa3RzU2iWElxa7OwnaGTO_iw76l25-U85y7bVmDTsxj6AqSZU-Tw
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=1440
-ENCRYPTION_KEY=$ENCRYPTION_KEY
-ADMIN_SECRET_KEY=$(openssl rand -hex 12)
+ENCRYPTION_KEY=-nF-5Nos4uk9W6nV-4nZNrnxo-vttoy6LHWqv2PHPGY=
+ADMIN_SECRET_KEY=Diawara2024!Admin#Secure
 
-# Environment
+# --- Environment ---
 ENVIRONMENT=production
 
-# App URLs
-BACKEND_URL=https://$DOMAIN/api
-FRONTEND_URL=https://$DOMAIN
+# --- Database (local Docker PostgreSQL) ---
+DB_PASSWORD=HYYaclTtZXBSlieMyNHoQKVxHilMwEXq
+DATABASE_URL=postgresql+asyncpg://evolution:HYYaclTtZXBSlieMyNHoQKVxHilMwEXq@db:5432/whatsapp_saas_indonesia
+SYNC_DATABASE_URL=postgresql://evolution:HYYaclTtZXBSlieMyNHoQKVxHilMwEXq@db:5432/whatsapp_saas_indonesia
 
-# Evolution API
+# --- Redis (local Docker Redis) ---
+REDIS_URL=redis://redis:6379/0
+
+# --- App URLs ---
+BACKEND_URL=https://sales.intaraai.com/api
+FRONTEND_URL=https://sales.intaraai.com
+WEBHOOK_BASE_URL=https://sales.intaraai.com/api
+
+# --- Next.js Public URLs (baked at build time) ---
+NEXT_PUBLIC_API_URL=https://sales.intaraai.com/api
+NEXT_PUBLIC_BACKEND_URL=https://sales.intaraai.com/api
+NEXT_PUBLIC_APP_URL=https://sales.intaraai.com
+
+# --- Evolution API (internal Docker network) ---
 EVOLUTION_API_URL=http://evolution-api:8080
-EVOLUTION_API_KEY=$EVO_KEY
+EVOLUTION_API_KEY=evolution-secret-key-2024
 
-# Next.js Build-time environment variables
-NEXT_PUBLIC_API_URL=https://$DOMAIN/api
-NEXT_PUBLIC_BACKEND_URL=https://$DOMAIN/api
+# --- OTP ---
+DBUDDYZ_TOKEN=ff4ff341899b637ac7001f8e86de32d0
+OTP_EVOLUTION_INSTANCE=suguai-otp
+
+# --- Anthropic AI ---
+ANTHROPIC_API_KEY=REPLACE_WITH_YOUR_ANTHROPIC_KEY
+
+# --- Cloudinary (image/file storage) ---
+CLOUDINARY_CLOUD_NAME=dyuxflv3l
+CLOUDINARY_API_KEY=487151796862266
+CLOUDINARY_API_SECRET=yJ-FSjLqFWXKcDmp7H0J_pe7ztw
+
+# --- Payment Bridge ---
+PAYMENT_BRIDGE_API_KEY=PB-3EOknY4jTssOJXHdFnD5bYDs
+PAYMENT_BRIDGE_API_URL=https://paymentbridge.intaraai.com
+PAYMENT_BRIDGE_GATEWAY_ID=d8b16abfacb649b6a2d41b41e5192bd4
+PAYMENT_BRIDGE_PRODUCT_CODE=AIRES
+PAYMENT_BRIDGE_WEBHOOK_SECRET=b'whsec_i2uOwoMa8w1gKgdPIAZfQiMs3U1nDhrCDPTf9ZV2'
+
+# --- Midtrans ---
+MIDTRANS_CLIENT_KEY=Mid-client-xxxxxxxxxxxxxxxx
+MIDTRANS_SERVER_KEY=Mid-server-xxxxxxxxxxxxxxxx
+NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION=false
+
+# --- Meta / WhatsApp Cloud API (if used) ---
+META_APP_ID=1098920539035078
+META_APP_SECRET=aca5ebdd58e426fd082416ce31ecde61
+META_VERIFY_TOKEN=my_whatsapp_verify_token_2024
+NEXT_PUBLIC_META_APP_ID=1098920539035078
+NEXT_PUBLIC_META_CONFIG_ID=895305853389374
+WHATSAPP_ACCESS_TOKEN=EAAht8DZCGt8ABQwllaApiS1NZAZBmJ6xRWqJeGBzjIsJnAFAPSKriZCutuUHP8z8KQEqfXajzsbqsCZASZCHGUonoheNRBhIr54F8SbIK6B06QDDcDcZBZBpfSz98Np40QV8j0wu1r6YZAOCjHZBsld9p0t61SApHDQp1yxDf20gi2aatv44vGEf95CxP11BkqgYqNdNy2tjZCshWjngTmLZCvvKtzU75r5nasJZC1GZBWTb7Id307EM085kRWgPRWI91QXo8TZAc9F1B1ZCag1YXGpdKhjaCCwV7gZDZD
+WHATSAPP_PHONE_NUMBER_ID=935052733035257
 EOF
-    echo -e "${GREEN}Created .env file with generated secure keys. Please update remaining vars if needed.${NC}"
+
+    echo -e "${GREEN}.env file created successfully.${NC}"
 else
-    echo -e "${GREEN}Existing .env file found in $ENV_PATH. Using it.${NC}"
+    echo -e "${GREEN}Existing .env file found. Using it as-is.${NC}"
 fi
 
 # 4. Pull and Start Services via Docker Compose
 echo -e "${GREEN}[4/6] Starting application containers...${NC}"
-# Load env variables for docker compose build-arg interpolation
+
 if [ -f "$ENV_PATH" ]; then
     set -a
     source "$ENV_PATH"
@@ -121,6 +149,7 @@ fi
 cd "$SRC_DIR"
 docker compose down 2>/dev/null || true
 docker compose up -d --build
+
 if [ $? -ne 0 ]; then
     echo -e "${RED}ERROR: Docker Compose build or startup failed!${NC}"
     exit 1
@@ -133,7 +162,6 @@ NGINX_CONF="/etc/nginx/sites-available/$DOMAIN"
 sudo tee "$NGINX_CONF" > /dev/null <<EOF
 server {
     server_name $DOMAIN;
-
     client_max_body_size 100M;
 
     # Next.js Frontend
@@ -163,7 +191,19 @@ server {
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
 
-    # FastAPI Uploads (Media access)
+    # WebSocket for QR stream
+    location /api/auth/whatsapp/qr-stream {
+        rewrite ^/api/(.*)$ /\$1 break;
+        proxy_pass http://127.0.0.1:$BE_PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host \$host;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    # Uploads / Media
     location /uploads/ {
         proxy_pass http://127.0.0.1:$BE_PORT/uploads/;
         proxy_http_version 1.1;
