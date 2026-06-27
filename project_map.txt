@@ -38,12 +38,12 @@ function Card({ children }: { children: React.ReactNode }) {
 function SectionTitle({ icon, title }: { icon: string; title: string }) {
 function Pill({ label, onClick }: { label: string; onClick: () => void }) {
 function Toggle({ checked, onChange, label, desc }: {
+function PaymentWaitingModal({ open, onClose }: { open: boolean; onClose: () => void }) {
 function SubscriptionCard() {
 type QrPhase = "idle" | "loading" | "qr" | "connecting" | "connected" | "error";
 function WhatsAppSection({ business, onReload }: { business: Business; onReload: () => void }) {
 const APPOINTMENT_BUSINESS_TYPES = new Set([
 function RemindersCard({ business, onSaved }: { business: Business; onSaved: () => void }) {
-const PAYMENT_CHOICE_BUSINESS_TYPES = new Set([
 
 === FILE: ./frontend/app/dashboard/products/page.tsx ===
 const C = {
@@ -115,6 +115,7 @@ function ComplaintsPanel({
 export default function ConversationsPage() {
 
 === FILE: ./frontend/app/dashboard/layout.tsx ===
+function PaymentWaitingModal({ open, onClose }: { open: boolean; onClose: () => void }) {
 function SubscriptionBanner() {
 interface NavItem {
 const CATALOG_NAV: Record<BusinessType, { label: string; icon: string }> = {
@@ -21210,6 +21211,161 @@ class PAUSED(Sentinel, metaclass=Sentinel):
 def _keep_alive(event: Union[Request, Response]) -> bool:
 def _body_framing(
 class Connection:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/compat.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/_version.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/_testbase/__init__.py ===
+def silence_asyncio_long_exec_warning():
+def with_timeout(timeout):
+class TestCaseMeta(type(unittest.TestCase)):
+class TestCase(unittest.TestCase, metaclass=TestCaseMeta):
+def _init_cluster(ClusterCls, cluster_kwargs, initdb_options=None):
+def _get_initdb_options(initdb_options=None):
+def _init_default_cluster(initdb_options=None):
+def _shutdown_cluster(cluster):
+def create_pool(dsn=None, *,
+class ClusterTestCase(TestCase):
+class ProxiedClusterTestCase(ClusterTestCase):
+def with_connection_options(**options):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/_testbase/fuzzer.py ===
+class StopServer(Exception):
+class TCPFuzzingProxy:
+class Connection:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/transaction.py ===
+class TransactionState(enum.Enum):
+class Transaction(connresource.ConnectionResource):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/types.py ===
+class Type(typing.NamedTuple):
+class Attribute(typing.NamedTuple):
+class ServerVersion(typing.NamedTuple):
+class _RangeValue(typing.Protocol):
+class Range(typing.Generic[_RV]):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/protocol/codecs/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/protocol/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/exceptions/_base.py ===
+def _is_asyncpg_class(cls):
+class PostgresMessageMeta(type):
+class PostgresMessage(metaclass=PostgresMessageMeta):
+class PostgresError(PostgresMessage, Exception):
+class FatalPostgresError(PostgresError):
+class UnknownPostgresError(FatalPostgresError):
+class InterfaceMessage:
+class InterfaceError(InterfaceMessage, Exception):
+class ClientConfigurationError(InterfaceError, ValueError):
+class DataError(InterfaceError, ValueError):
+class UnsupportedClientFeatureError(InterfaceError):
+class UnsupportedServerFeatureError(InterfaceError):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/exceptions/__init__.py ===
+class PostgresWarning(_base.PostgresLogMessage, Warning):
+class DynamicResultSetsReturned(PostgresWarning):
+class ImplicitZeroBitPadding(PostgresWarning):
+class NullValueEliminatedInSetFunction(PostgresWarning):
+class PrivilegeNotGranted(PostgresWarning):
+class PrivilegeNotRevoked(PostgresWarning):
+class StringDataRightTruncation(PostgresWarning):
+class DeprecatedFeature(PostgresWarning):
+class NoData(PostgresWarning):
+class NoAdditionalDynamicResultSetsReturned(NoData):
+class SQLStatementNotYetCompleteError(_base.PostgresError):
+class PostgresConnectionError(_base.PostgresError):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/serverversion.py ===
+class _VersionDict(typing.TypedDict):
+def split_server_version_string(version_string: str) -> ServerVersion:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/prepared_stmt.py ===
+class PreparedStatement(connresource.ConnectionResource):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/connection.py ===
+class ConnectionMeta(type):
+class Connection(metaclass=ConnectionMeta):
+class _StatementCacheEntry:
+class _StatementCache:
+class _Callback(typing.NamedTuple):
+class _Atomic:
+class _ConnectionProxy:
+def _detect_server_capabilities(server_version, connection_settings):
+def _extract_stack(limit=10):
+def _check_record_class(record_class):
+def _weak_maybe_gc_stmt(weak_ref, stmt):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/utils.py ===
+def _quote_ident(ident):
+def _quote_literal(string):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/cluster.py ===
+def find_available_port():
+def _world_readable_mkdtemp(suffix=None, prefix=None, dir=None):
+def _mkdtemp(suffix=None, prefix=None, dir=None):
+class ClusterError(Exception):
+class Cluster:
+class TempCluster(Cluster):
+class HotStandbyCluster(TempCluster):
+class RunningCluster(Cluster):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/connect_utils.py ===
+class SSLMode(enum.IntEnum):
+class SSLNegotiation(compat.StrEnum):
+def _read_password_file(passfile: pathlib.Path) \
+def _read_password_from_pgpass(
+def _validate_port_spec(hosts, port):
+def _parse_hostlist(hostlist, port, *, unquote=False):
+def _parse_tls_version(tls_version):
+def _dot_postgresql_path(filename) -> typing.Optional[pathlib.Path]:
+def _parse_connect_dsn_and_args(*, dsn, host, port, user,
+def _parse_connect_arguments(*, dsn, host, port, user, password, passfile,
+class TLSUpgradeProto(asyncio.Protocol):
+class _RetryConnectSignal(Exception):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/introspection.py ===
+def TypeRecord(
+def is_scalar_type(typeinfo: protocol.Record) -> bool:
+def is_domain_type(typeinfo: protocol.Record) -> bool:
+def is_composite_type(typeinfo: protocol.Record) -> bool:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/connresource.py ===
+def guarded(meth):
+class ConnectionResource:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/pool.py ===
+class PoolConnectionProxyMeta(type):
+class PoolConnectionProxy(connection._ConnectionProxy,
+class PoolConnectionHolder:
+class Pool:
+class PoolAcquireContext:
+def create_pool(dsn=None, *,
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/_asyncio_compat.py ===
+def _release_waiter(waiter: asyncio.Future[typing.Any], *args: object) -> None:
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/cursor.py ===
+class CursorFactory(connresource.ConnectionResource):
+class BaseCursor(connresource.ConnectionResource):
+class CursorIterator(BaseCursor):
+class Cursor(BaseCursor):
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/pgproto/__init__.py ===
+
+=== FILE: ./backend/venv/lib/python3.14/site-packages/asyncpg/pgproto/types.py ===
+class BitString:
+class Point(typing.Tuple[float, float]):
+class Box(typing.Tuple[Point, Point]):
+class Line(typing.Tuple[float, float, float]):
+class LineSegment(typing.Tuple[Point, Point]):
+class Path:
+class Polygon(Path):
+class Circle(typing.Tuple[Point, float]):
 
 === FILE: ./backend/venv/lib/python3.14/site-packages/cloudinary/templatetags/__init__.py ===
 
