@@ -64,10 +64,10 @@ cat <<'EOF' > "$ENV_PATH"
 # ==============================================================================
 
 # --- Security ---
-SECRET_KEY=eQfa3RzU2iWElxa7OwnaGTO_iw76l25-U85y7bVmDTsxj6AqSZU-Tw
+SECRET_KEY=super-secret-production-key-minimum-32-characters-abc123xyz456
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=1440
-ENCRYPTION_KEY=-nF-5Nos4uk9W6nV-4nZNrnxo-vttoy6LHWqv2PHPGY=
+ENCRYPTION_KEY=w8-GV9dNujYJvgWjMV-nCP3CLJfZiPOG96fH4fBHx1g=
 ADMIN_SECRET_KEY=Diawara2024!Admin#Secure
 
 # --- Environment ---
