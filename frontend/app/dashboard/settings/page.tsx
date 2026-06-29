@@ -6,9 +6,6 @@ import { Business, BusinessType, SubscriptionInfo } from "@/types";
 import toast from "react-hot-toast";
 
 
-
-
-
 // ── Shared UI helpers ─────────────────────────────────────────────────────────
 const TONE_OPTIONS = [
   { id: "professional",  emoji: "👔", title: "Formal",       desc: "Sopan dan profesional" },
@@ -169,7 +166,7 @@ function SubscriptionCard() {
     }
   }, [load, searchParams]);
 
-     useEffect(() => {
+  useEffect(() => {
     let t: any;
     if (waitingPayment) {
       t = setInterval(async () => {
@@ -181,16 +178,16 @@ function SubscriptionCard() {
             load();
           }
         } catch {}
-      }, 30000); // Check every 30s
+      }, 30000);
     }
     return () => clearInterval(t);
   }, [waitingPayment, load]);
 
   const handlePay = async () => {
-  setPaying(true);
-  try {
-    const r = await subscriptionApi.createTransaction();
-    const { payment_url } = r.data;
+    setPaying(true);
+    try {
+      const r = await subscriptionApi.createTransaction();
+      const { payment_url } = r.data;
       if (!payment_url) {
         toast.error("Tidak mendapat URL pembayaran. Coba lagi.");
         return;
@@ -198,11 +195,11 @@ function SubscriptionCard() {
       window.open(payment_url, "_blank");
       setWaitingPayment(true);
     } catch (e: any) {
-    toast.error(e?.response?.data?.detail || "Gagal membuat transaksi.");
-  } finally {
-    setPaying(false);
-  }
-};
+      toast.error(e?.response?.data?.detail || "Gagal membuat transaksi.");
+    } finally {
+      setPaying(false);
+    }
+  };
 
   if (!info) return null;
 
@@ -226,111 +223,102 @@ function SubscriptionCard() {
     <>
       <PaymentWaitingModal open={waitingPayment} onClose={() => setWaitingPayment(false)} />
       <Card>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-        <SectionTitle icon="💳" title="Langganan" />
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+          <SectionTitle icon="💳" title="Langganan" />
+          <div style={{
+            background: badge.bg, color: badge.text,
+            padding: "6px 16px", borderRadius: 100, fontWeight: 800, fontSize: 12,
+          }}>
+            {badge.label}
+          </div>
+        </div>
+
         <div style={{
-          background: badge.bg, color: badge.text,
-          padding: "6px 16px", borderRadius: 100, fontWeight: 800, fontSize: 12,
+          display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gap: 16, marginBottom: 24,
         }}>
-          {badge.label}
-        </div>
-      </div>
-
-      <div style={{
-        display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-        gap: 16, marginBottom: 24,
-      }}>
-        {/* Plan */}
-        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
-          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>PAKET</p>
-          <p style={{ fontSize: 18, fontWeight: 800, color: "#1B2A6B" }}>Bulanan</p>
-          <p style={{ fontSize: 13, color: "#6B7280", marginTop: 4 }}>Rp 350.000 / bulan</p>
-        </div>
-
-        {/* Status */}
-        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
-          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>STATUS</p>
-          <p style={{ fontSize: 18, fontWeight: 800, color: badge.text }}>
-            {info.subscription_status === "trial"    ? "Trial Gratis" :
-             info.subscription_status === "active"   ? "Aktif"        :
-             info.subscription_status === "expired"  ? "Berakhir"     : "Ditangguhkan"}
-          </p>
-          {info.days_remaining !== null && !info.is_expired && (
-            <p style={{ fontSize: 13, color: "#6B7280", marginTop: 4 }}>{info.days_remaining} hari tersisa</p>
-          )}
-        </div>
-
-        {/* Expiry */}
-        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
-          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>
-            {info.subscription_status === "trial" ? "TRIAL BERAKHIR" : "LANGGANAN BERAKHIR"}
-          </p>
-          <p style={{ fontSize: 16, fontWeight: 800, color: "#1B2A6B" }}>{formattedDate || "—"}</p>
+          <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
+            <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>PAKET</p>
+            <p style={{ fontSize: 18, fontWeight: 800, color: "#1B2A6B" }}>Bulanan</p>
+            <p style={{ fontSize: 13, color: "#6B7280", marginTop: 4 }}>Rp 350.000 / bulan</p>
+          </div>
+          <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
+            <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>STATUS</p>
+            <p style={{ fontSize: 18, fontWeight: 800, color: badge.text }}>
+              {info.subscription_status === "trial"    ? "Trial Gratis" :
+               info.subscription_status === "active"   ? "Aktif"        :
+               info.subscription_status === "expired"  ? "Berakhir"     : "Ditangguhkan"}
+            </p>
+            {info.days_remaining !== null && !info.is_expired && (
+              <p style={{ fontSize: 13, color: "#6B7280", marginTop: 4 }}>{info.days_remaining} hari tersisa</p>
+            )}
+          </div>
+          <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
+            <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>
+              {info.subscription_status === "trial" ? "TRIAL BERAKHIR" : "LANGGANAN BERAKHIR"}
+            </p>
+            <p style={{ fontSize: 16, fontWeight: 800, color: "#1B2A6B" }}>{formattedDate || "—"}</p>
+          </div>
+          <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
+            <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>WHATSAPP AI</p>
+            <p style={{ fontSize: 16, fontWeight: 800, color: info.whatsapp_connected ? "#166534" : "#991B1B" }}>
+              {info.whatsapp_connected ? "✅ Aktif" : "❌ Tidak Aktif"}
+            </p>
+            {info.is_expired && (
+              <p style={{ fontSize: 11, color: "#991B1B", marginTop: 4 }}>Diputus karena berakhir</p>
+            )}
+          </div>
         </div>
 
-        {/* WhatsApp status */}
-        <div style={{ background: "#F9FAFB", borderRadius: 16, padding: "18px 20px", border: "1px solid #E5E7EB" }}>
-          <p style={{ fontSize: 12, color: "#6B7280", fontWeight: 600, marginBottom: 4 }}>WHATSAPP AI</p>
-          <p style={{ fontSize: 16, fontWeight: 800, color: info.whatsapp_connected ? "#166534" : "#991B1B" }}>
-            {info.whatsapp_connected ? "✅ Aktif" : "❌ Tidak Aktif"}
-          </p>
-          {info.is_expired && (
-            <p style={{ fontSize: 11, color: "#991B1B", marginTop: 4 }}>Diputus karena berakhir</p>
-          )}
-        </div>
-      </div>
-
-      {/* What's included */}
-      <div style={{
-        background: "#F0FDF4", borderRadius: 16, padding: "16px 20px",
-        marginBottom: 24, border: "1px solid #BBF7D0",
-      }}>
-        <p style={{ fontWeight: 800, color: "#1B4332", marginBottom: 12, fontSize: 14 }}>✨ Yang Anda dapatkan:</p>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 16px" }}>
-          {[
-            "🤖 AI membalas WhatsApp 24/7",
-            "📦 Manajemen pesanan otomatis",
-            "💬 Percakapan tak terbatas",
-            "📊 Laporan & analitik",
-            "🛍️ Katalog produk tak terbatas",
-            "📢 Kirim promosi massal",
-          ].map((f, i) => (
-            <p key={i} style={{ fontSize: 13, color: "#1B4332", fontWeight: 600, margin: 0 }}>{f}</p>
-          ))}
-        </div>
-      </div>
-
-      {/* CTA */}
-      {info.is_expired ? (
-        <button onClick={handlePay} disabled={paying} style={{
-          width: "100%", background: "linear-gradient(135deg, #991B1B, #B91C1C)",
-          color: "white", border: "none", borderRadius: 100,
-          padding: "18px 0", fontWeight: 900, fontSize: 17,
-          cursor: paying ? "not-allowed" : "pointer",
-          boxShadow: "0 8px 20px rgba(153,27,27,0.3)", opacity: paying ? 0.7 : 1,
+        <div style={{
+          background: "#F0FDF4", borderRadius: 16, padding: "16px 20px",
+          marginBottom: 24, border: "1px solid #BBF7D0",
         }}>
-          {paying ? "⏳ Memuat Pembayaran…" : "💳 Aktifkan Kembali — Rp 350.000"}
-        </button>
-      ) : (
-        <button onClick={handlePay} disabled={paying} style={{
-          width: "100%", background: "linear-gradient(135deg, #1B2A6B, #2A9D8F)",
-          color: "white", border: "none", borderRadius: 100,
-          padding: "18px 0", fontWeight: 900, fontSize: 17,
-          cursor: paying ? "not-allowed" : "pointer",
-          boxShadow: "0 8px 20px rgba(27,42,107,0.3)", opacity: paying ? 0.7 : 1,
-        }}>
-          {paying
-            ? "⏳ Memuat Pembayaran…"
-            : info.subscription_status === "active"
-              ? "🔄 Perpanjang Sekarang — Rp 350.000"
-              : "💳 Berlangganan Sekarang — Rp 350.000"}
-        </button>
-      )}
+          <p style={{ fontWeight: 800, color: "#1B4332", marginBottom: 12, fontSize: 14 }}>✨ Yang Anda dapatkan:</p>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 16px" }}>
+            {[
+              "🤖 AI membalas WhatsApp 24/7",
+              "📦 Manajemen pesanan otomatis",
+              "💬 Percakapan tak terbatas",
+              "📊 Laporan & analitik",
+              "🛍️ Katalog produk tak terbatas",
+              "📢 Kirim promosi massal",
+            ].map((f, i) => (
+              <p key={i} style={{ fontSize: 13, color: "#1B4332", fontWeight: 600, margin: 0 }}>{f}</p>
+            ))}
+          </div>
+        </div>
 
-      <p style={{ fontSize: 12, color: "#6B7280", textAlign: "center", marginTop: 12 }}>
-        Pembayaran aman via Payment Bridge • Transfer Bank, GoPay, OVO, Kartu Kredit, dll.
-      </p>
-    </Card>
+        {info.is_expired ? (
+          <button onClick={handlePay} disabled={paying} style={{
+            width: "100%", background: "linear-gradient(135deg, #991B1B, #B91C1C)",
+            color: "white", border: "none", borderRadius: 100,
+            padding: "18px 0", fontWeight: 900, fontSize: 17,
+            cursor: paying ? "not-allowed" : "pointer",
+            boxShadow: "0 8px 20px rgba(153,27,27,0.3)", opacity: paying ? 0.7 : 1,
+          }}>
+            {paying ? "⏳ Memuat Pembayaran…" : "💳 Aktifkan Kembali — Rp 350.000"}
+          </button>
+        ) : (
+          <button onClick={handlePay} disabled={paying} style={{
+            width: "100%", background: "linear-gradient(135deg, #1B2A6B, #2A9D8F)",
+            color: "white", border: "none", borderRadius: 100,
+            padding: "18px 0", fontWeight: 900, fontSize: 17,
+            cursor: paying ? "not-allowed" : "pointer",
+            boxShadow: "0 8px 20px rgba(27,42,107,0.3)", opacity: paying ? 0.7 : 1,
+          }}>
+            {paying
+              ? "⏳ Memuat Pembayaran…"
+              : info.subscription_status === "active"
+                ? "🔄 Perpanjang Sekarang — Rp 350.000"
+                : "💳 Berlangganan Sekarang — Rp 350.000"}
+          </button>
+        )}
+
+        <p style={{ fontSize: 12, color: "#6B7280", textAlign: "center", marginTop: 12 }}>
+          Pembayaran aman via Payment Bridge • Transfer Bank, GoPay, OVO, Kartu Kredit, dll.
+        </p>
+      </Card>
     </>
   );
 }
@@ -345,14 +333,26 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
   const [disconnecting, setDisconnecting] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
 
+  // Prevents the business prop effect from overwriting "connected" while
+  // onReload() is still in-flight after a successful QR scan.
+  const justConnectedRef = useRef(false);
+
   useEffect(() => {
-    if (business.whatsapp_connected) setPhase("connected");
-    else if (phase === "connected") setPhase("idle");
+    if (justConnectedRef.current) return;
+    if (business.whatsapp_connected) {
+      setPhase("connected");
+    } else if (phase === "connected") {
+      setPhase("idle");
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business.whatsapp_connected]);
 
-  const closeWs = () => { if (wsRef.current) { wsRef.current.close(); wsRef.current = null; } };
+  const closeWs = () => {
+    if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+  };
 
   const handleConnect = async () => {
+    justConnectedRef.current = false;
     setPhase("loading"); setQrCode(null); setErrorMsg(""); closeWs();
     try {
       const res = await authApi.connectWhatsAppQr();
@@ -370,12 +370,22 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
           const data = JSON.parse(event.data);
           if (data.qrcode?.base64 || data.base64) { setQrCode(data.qrcode?.base64 || data.base64); setPhase("qr"); return; }
           if (data.state === "connecting") { setPhase("connecting"); return; }
-          if (data.state === "open") { setPhase("connected"); setQrCode(null); toast.success("✅ WhatsApp berhasil terhubung!"); onReload(); closeWs(); return; }
+          if (data.state === "open") {
+            // Set connected immediately — don't wait for onReload() to finish.
+            justConnectedRef.current = true;
+            setPhase("connected");
+            setQrCode(null);
+            closeWs();
+            toast.success("✅ WhatsApp berhasil terhubung!");
+            // Reload in the background, then clear the guard flag.
+            onReload().finally(() => { justConnectedRef.current = false; });
+            return;
+          }
           if (data.error) { closeWs(); setPhase("error"); setErrorMsg(data.error); }
         } catch {}
       };
       ws.onerror = () => { closeWs(); setPhase("error"); setErrorMsg("Koneksi WebSocket terputus — coba lagi."); };
-      ws.onclose = (e) => { if (e.code !== 1000 && e.code !== 1001) { setPhase(p => p === "connected" ? p : "error"); } };
+      ws.onclose = (e) => { if (e.code !== 1000 && e.code !== 1001) { setPhase(p => (p === "connected" || p === "error") ? p : "error"); } };
     } catch (err: any) {
       setPhase("error"); setErrorMsg(err?.response?.data?.detail || "Kesalahan jaringan — coba lagi.");
       toast.error("Tidak dapat memulai koneksi WhatsApp");
@@ -385,8 +395,13 @@ function WhatsAppSection({ business, onReload }: { business: Business; onReload:
   const handleDisconnect = async () => {
     if (!confirm("Putuskan WhatsApp Anda? Asisten tidak akan lagi membalas pelanggan Anda.")) return;
     setDisconnecting(true);
-    try { await authApi.disconnectWhatsApp(); setPhase("idle"); setQrCode(null); toast.success("WhatsApp terputus."); onReload(); }
-    catch { toast.error("Gagal memutuskan koneksi."); }
+    try {
+      await authApi.disconnectWhatsApp();
+      justConnectedRef.current = false;
+      setPhase("idle"); setQrCode(null);
+      toast.success("WhatsApp terputus.");
+      onReload();
+    } catch { toast.error("Gagal memutuskan koneksi."); }
     finally { setDisconnecting(false); }
   };
 
@@ -544,7 +559,7 @@ function PaymentInChatCard({ business, onSaved }: { business: Business; onSaved:
       toast.success(v ? "✅ Pembayaran via chat diaktifkan" : "Pembayaran via chat dimatikan");
       onSaved();
     } catch {
-      setEnabled(!v); // revert on failure
+      setEnabled(!v);
       toast.error("Gagal menyimpan pengaturan pembayaran");
     } finally {
       setSaving(false);
@@ -730,9 +745,7 @@ function getTypeConfig(type: BusinessType): TypeConfig {
           { l: "💳 Asuransi", v: "Kami menerima BPJS dan asuransi swasta utama." },
         ],
         paymentPills: [...commonPayment, { l: "🏥 BPJS", v: "ASURANSI: BPJS Kesehatan diterima." }],
-        showPayment: false,
-        catalogLabel: "layanan medis",
-        showCod: false,
+        showPayment: false, catalogLabel: "layanan medis", showCod: false,
       };
 
     case "education":
@@ -787,8 +800,8 @@ function getTypeConfig(type: BusinessType): TypeConfig {
         ],
         faqPills: [...commonFaq, { l: "📅 Janji Temu", v: "Hanya dengan janji. Hubungi kami untuk reservasi." }],
         paymentPills: [...commonPayment, { l: "🤝 Bayar di Tempat", v: "BAYAR DI TEMPAT: Diterima." }],
-    showPayment: true, catalogLabel: "layanan", showCod: true,
-  };
+        showPayment: true, catalogLabel: "layanan", showCod: true,
+      };
 
     default:
       return {
@@ -860,7 +873,6 @@ function AiSettingsForm({
           </div>
         )}
 
-        {/* Tone */}
         <div style={{ marginBottom: 32 }}>
           <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 8, fontSize: 16 }}>
             1. Bagaimana AI harus berbicara kepada {isTravel ? "jamaah" : "pelanggan"} Anda?
@@ -882,7 +894,6 @@ function AiSettingsForm({
           </div>
         </div>
 
-        {/* Description */}
         <div style={{ marginBottom: 32 }}>
           <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>{config.descLabel}</label>
           <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik untuk menambahkan dengan cepat:</p>
@@ -892,7 +903,6 @@ function AiSettingsForm({
           <textarea style={inputStyle} value={aiForm.description} onChange={e => setAiForm({ ...aiForm, description: e.target.value })} placeholder={`Deskripsikan ${config.catalogLabel} Anda di sini…`} />
         </div>
 
-        {/* FAQ */}
         <div style={{ marginBottom: 32 }}>
           <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
             3. Pertanyaan umum dari {isTravel ? "calon jamaah" : "pelanggan"} Anda ❓
@@ -904,54 +914,50 @@ function AiSettingsForm({
           <textarea style={inputStyle} value={aiForm.faq} onChange={e => setAiForm({ ...aiForm, faq: e.target.value })} placeholder="Contoh: Jam buka, alamat, syarat, estimasi waktu…" />
         </div>
 
-        {/* Payment */}
         {config.showPayment && business.business_type !== 'health' && business.business_type !== 'travel_packages' && (
-  <div style={{ marginBottom: 32 }}>
-    <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
-      4. Bagaimana {isTravel ? "jamaah" : "pelanggan"} bisa membayar? 💰
-    </label>
-    <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik metode pembayaran Anda:</p>
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-      {config.paymentPills.map(ex => <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, payment_instructions: appendText(aiForm.payment_instructions, ex.v) })} />)}
-    </div>
-    <textarea
-      style={{ ...inputStyle, minHeight: 130, border: "3px solid #D4AF37", background: "#FFFCF5", fontWeight: 700, fontSize: 15 }}
-      value={aiForm.payment_instructions}
-      onChange={e => setAiForm({ ...aiForm, payment_instructions: e.target.value })}
-      placeholder={isTravel ? "Rekening tujuan transfer, ketentuan DP…" : "Contoh: OVO di 0812-3456-7890"}
-    />
-
-    {config.showCod && (
-      <div style={{ marginTop: 20 }}>
-        <p style={{ fontSize: 13, fontWeight: 800, color: "#1B4332", marginBottom: 10 }}>Opsi Pembayaran Saat Bertemu (COD)</p>
-        <Toggle
-          checked={aiForm.accept_cod}
-          onChange={(v) => setAiForm({ ...aiForm, accept_cod: v })}
-          label="Terima COD (Bayar di Tempat)"
-          desc={aiForm.accept_cod ? "✅ AI akan menawarkan COD sebagai opsi." : "AI hanya menerima transfer. Pelanggan wajib kirim bukti bayar."}
-        />
-        {aiForm.accept_cod && (
-          <div style={{ marginTop: 12, padding: "12px 16px", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 12 }}>
-            <p style={{ fontSize: 12, color: "#92400E", margin: 0, lineHeight: 1.6 }}>
-              ⚠️ Dengan COD aktif, AI akan mengkonfirmasi booking tanpa meminta bukti pembayaran.
-            </p>
+          <div style={{ marginBottom: 32 }}>
+            <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>
+              4. Bagaimana {isTravel ? "jamaah" : "pelanggan"} bisa membayar? 💰
+            </label>
+            <p style={{ fontSize: 13, color: "#6B7280", marginBottom: 12 }}>Klik metode pembayaran Anda:</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+              {config.paymentPills.map(ex => <Pill key={ex.l} label={ex.l} onClick={() => setAiForm({ ...aiForm, payment_instructions: appendText(aiForm.payment_instructions, ex.v) })} />)}
+            </div>
+            <textarea
+              style={{ ...inputStyle, minHeight: 130, border: "3px solid #D4AF37", background: "#FFFCF5", fontWeight: 700, fontSize: 15 }}
+              value={aiForm.payment_instructions}
+              onChange={e => setAiForm({ ...aiForm, payment_instructions: e.target.value })}
+              placeholder={isTravel ? "Rekening tujuan transfer, ketentuan DP…" : "Contoh: OVO di 0812-3456-7890"}
+            />
+            {config.showCod && (
+              <div style={{ marginTop: 20 }}>
+                <p style={{ fontSize: 13, fontWeight: 800, color: "#1B4332", marginBottom: 10 }}>Opsi Pembayaran Saat Bertemu (COD)</p>
+                <Toggle
+                  checked={aiForm.accept_cod}
+                  onChange={(v) => setAiForm({ ...aiForm, accept_cod: v })}
+                  label="Terima COD (Bayar di Tempat)"
+                  desc={aiForm.accept_cod ? "✅ AI akan menawarkan COD sebagai opsi." : "AI hanya menerima transfer. Pelanggan wajib kirim bukti bayar."}
+                />
+                {aiForm.accept_cod && (
+                  <div style={{ marginTop: 12, padding: "12px 16px", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 12 }}>
+                    <p style={{ fontSize: 12, color: "#92400E", margin: 0, lineHeight: 1.6 }}>
+                      ⚠️ Dengan COD aktif, AI akan mengkonfirmasi booking tanpa meminta bukti pembayaran.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+            {isTravel && (
+              <div style={{ marginTop: 16, padding: "12px 16px", background: "#EDE9FE", border: "1px solid #DDD6FE", borderRadius: 12 }}>
+                <p style={{ fontSize: 12, color: "#6D28D9", margin: 0, lineHeight: 1.6, fontWeight: 600 }}>
+                  🔒 Untuk paket haji/umrah, COD tidak tersedia. Semua pembayaran harus via transfer bank
+                  dan jamaah wajib mengirim bukti transfer sebelum tempat dikonfirmasi.
+                </p>
+              </div>
+            )}
           </div>
         )}
-      </div>
-    )}
 
-    {isTravel && (
-      <div style={{ marginTop: 16, padding: "12px 16px", background: "#EDE9FE", border: "1px solid #DDD6FE", borderRadius: 12 }}>
-        <p style={{ fontSize: 12, color: "#6D28D9", margin: 0, lineHeight: 1.6, fontWeight: 600 }}>
-          🔒 Untuk paket haji/umrah, COD tidak tersedia. Semua pembayaran harus via transfer bank
-          dan jamaah wajib mengirim bukti transfer sebelum tempat dikonfirmasi.
-        </p>
-      </div>
-    )}
-  </div>
-)}
-
-        {/* Travel extra sections */}
         {isTravel && config.extraSections?.map((section) => (
           <div key={section.key} style={{ marginBottom: 32 }}>
             <label style={{ display: "block", fontWeight: 800, color: "#1B4332", marginBottom: 6, fontSize: 16 }}>{section.label}</label>
@@ -1029,9 +1035,7 @@ export default function SettingsPage() {
 
   return (
     <div style={{ maxWidth: 860, margin: "0 auto" }}>
-      {/* ── Subscription Card — always first ── */}
       <SubscriptionCard />
-      {/* ── WhatsApp ── */}
       <WhatsAppSection business={business} onReload={loadBusiness} />
       {APPOINTMENT_BUSINESS_TYPES.has(business.business_type) && (
         <RemindersCard business={business} onSaved={loadBusiness} />

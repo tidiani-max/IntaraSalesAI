@@ -541,6 +541,7 @@ class OrderTrackingResponse(BaseModel):
 def _create_tracking_token(order_id: str, entity_type: str = "order") -> tuple[str, datetime]:
 def _verify_tracking_token(token: str, expected_order_id: str, entity_type: str = "order") -> bool:
 def build_tracking_whatsapp_message(
+def should_send_tracking_whatsapp(business: Business) -> bool:
 
 === FILE: ./backend/app/routes/complaints.py ===
 def _serialize(c: Complaint) -> ComplaintResponse:

@@ -1,44 +1,88 @@
 """
 app/schemas/complaint.py
-Pydantic schemas for the Complaint feature.
+Pydantic schemas for complaint API
 """
-from __future__ import annotations
+from pydantic import BaseModel
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, ConfigDict
-import uuid
+from uuid import UUID
 
-from app.models.complaint import ComplaintCategory, ComplaintStatus
+from app.models.complaint import ComplaintType, ComplaintStatus, ComplaintPriority
+
+
+class ComplaintCreate(BaseModel):
+    complaint_type: ComplaintType
+    subject: str
+    description: str
+    priority: Optional[ComplaintPriority] = ComplaintPriority.MEDIUM
+    
+    # Optional context linking
+    order_id: Optional[UUID] = None
+    appointment_id: Optional[UUID] = None
+    conversation_id: Optional[UUID] = None
+    
+    # Optional customer overrides
+    customer_email: Optional[str] = None
+
+
+class ComplaintUpdate(BaseModel):
+    status: Optional[ComplaintStatus] = None
+    resolution_notes: Optional[str] = None
+    priority: Optional[ComplaintPriority] = None
+
+
+class ComplaintAcknowledge(BaseModel):
+    acknowledgement_message: Optional[str] = None
+
+
+class ComplaintResolve(BaseModel):
+    resolution_notes: str
+    notify_customer: bool = True
+
+
+class ComplaintEscalate(BaseModel):
+    reason: Optional[str] = None
 
 
 class ComplaintResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id:              uuid.UUID
-    business_id:     uuid.UUID
-    customer_id:     uuid.UUID
-    conversation_id: Optional[uuid.UUID] = None
-    order_id:        Optional[uuid.UUID] = None
-
-    category:    ComplaintCategory
+    id: UUID
+    business_id: UUID
+    customer_id: UUID
+    conversation_id: Optional[UUID]
+    order_id: Optional[UUID]
+    appointment_id: Optional[UUID]
+    
+    complaint_type: ComplaintType
+    subject: str
     description: str
-    image_url:   Optional[str] = None
-
-    status:           ComplaintStatus
-    resolution_notes: Optional[str] = None
-    resolved_by:      Optional[str] = None
-    resolved_at:      Optional[datetime] = None
-
+    status: ComplaintStatus
+    priority: ComplaintPriority
+    
+    customer_name: Optional[str]
+    customer_phone: Optional[str]
+    customer_email: Optional[str]
+    
+    resolution_notes: Optional[str]
+    escalated_to_owner: bool
+    escalated_at: Optional[datetime]
+    
     created_at: datetime
     updated_at: datetime
+    resolved_at: Optional[datetime]
 
-    # Injected by the route (not real model columns) — lets the dashboard
-    # show "who complained" without a second lookup, same pattern as
-    # ConversationResponse.customer_name/customer_phone.
-    customer_name:  Optional[str] = None
-    customer_phone: Optional[str] = None
+    class Config:
+        from_attributes = True
 
 
-class ComplaintUpdateRequest(BaseModel):
-    status:           Optional[ComplaintStatus] = None
-    resolution_notes: Optional[str] = None
+class ComplaintListResponse(BaseModel):
+    id: UUID
+    subject: str
+    complaint_type: ComplaintType
+    status: ComplaintStatus
+    priority: ComplaintPriority
+    customer_name: Optional[str]
+    created_at: datetime
+    days_open: int = 0
+
+    class Config:
+        from_attributes = True

@@ -304,3 +304,23 @@ def build_tracking_whatsapp_message(
         f"{tracking_url}\n\n"
         f"Link berlaku 24 jam. Hubungi kami jika ada pertanyaan. 🙏"
     )
+
+
+def should_send_tracking_whatsapp(business: Business) -> bool:
+    """
+    Returns True only when the business has an active WhatsApp connection.
+    Call this before every send to build_tracking_whatsapp_message so that
+    unconnected businesses silently skip the WhatsApp dispatch.
+
+    Usage (in any route/service that sends a tracking link via WhatsApp):
+
+        if should_send_tracking_whatsapp(business):
+            msg = build_tracking_whatsapp_message(...)
+            await send_whatsapp_text(business.evolution_instance_id, jid, msg)
+        else:
+            logger.info(
+                f"[TRACKING] Skipping WhatsApp send for '{business.name}' "
+                "— whatsapp_connected=False"
+            )
+    """
+    return bool(business.whatsapp_connected)
