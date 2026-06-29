@@ -105,14 +105,37 @@ async def _set_webhook_for_instance(client: httpx.AsyncClient, instance_name: st
     """
     Register our shared /webhook endpoint on this instance.
     Called after every instance create so the webhook is always fresh.
+    
+    FIXED: Uses correct webhook URL that Evolution API can reach:
+    - Docker environment: http://whatsapp-backend:8000/webhook (service name)
+    - Production: uses settings.BACKEND_URL as-is
+    
+    This fixes the QR timeout issue by ensuring Evolution API can actually
+    reach the webhook endpoint to deliver QR codes.
     """
+    webhook_base_url = settings.BACKEND_URL
+    
+    # Fallback for development: if BACKEND_URL is a private/host IP,
+    # Evolution API inside Docker cannot reach it. Use service name instead.
+    if settings.ENVIRONMENT == "development":
+        if (webhook_base_url.startswith("http://192") or 
+            webhook_base_url.startswith("http://10") or
+            webhook_base_url.startswith("http://172")):
+            webhook_base_url = "http://whatsapp-backend:8000"
+            logger.warning(
+                f"[WEBHOOK] Detected unreachable BACKEND_URL for Docker ({settings.BACKEND_URL}), "
+                f"using Docker service name instead: {webhook_base_url}"
+            )
+    
+    webhook_url = f"{webhook_base_url}/webhook"
+    
     wh_resp = await client.post(
         f"{EVOLUTION_BASE}/webhook/set/{instance_name}",
         headers=_evolution_headers(),
         json={
             "webhook": {
                 "enabled": True,
-                "url": f"{settings.BACKEND_URL}/webhook",
+                "url": webhook_url,  # ✅ Now reachable from Evolution API
                 "webhookByEvents": False,
                 "webhookBase64": False,
                 "events": [
@@ -123,9 +146,11 @@ async def _set_webhook_for_instance(client: httpx.AsyncClient, instance_name: st
             }
         },
     )
-    logger.info(f"[WEBHOOK] set for '{instance_name}' → {wh_resp.status_code}")
+    logger.info(
+        f"[WEBHOOK] Registered for instance '{instance_name}' → {webhook_url} "
+        f"(status: {wh_resp.status_code})"
+    )
     return wh_resp
-
 
 # ── Rate limiting ──────────────────────────────────────────────────────────────
 
@@ -334,17 +359,11 @@ async def qr_stream(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    WebSocket stream that:
-      1. Waits for the QR code to appear in Redis (posted there by /webhook)
-      2. Sends the QR to the frontend
-      3. Polls Evolution for connection state
-      4. When state = 'open', persists the connected phone + updates Business record
-      5. Sends the updated Business object back to the frontend
-
-    All per-business — identified by JWT → business_id → evolution_instance_id.
+    Enhanced with detailed logging to track QR code flow.
+    Helps diagnose if QR is being stored in Redis correctly.
     """
     import json as _json
-
+ 
     # ── Auth ──────────────────────────────────────────────────────────────
     try:
         payload     = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
@@ -359,55 +378,86 @@ async def qr_stream(
         if not business or not business.is_active:
             await websocket.close(code=1008)
             return
-        # evolution_instance_id must be set — qr-connect is called first
         if not business.evolution_instance_id:
             await websocket.close(code=1008)
             return
     except Exception as e:
-        logger.warning(f"QR stream auth failed: {e}")
+        logger.warning(f"[QR-STREAM] Auth failed: {e}")
         await websocket.close(code=1008)
         return
-
+ 
     await websocket.accept()
     instance_name = business.evolution_instance_id
     qr_redis_key  = f"qr:{instance_name}"
-
-    # Clear any stale QR so we don't show an expired code
+ 
+    # Clear any stale QR
     await redis_delete(qr_redis_key)
-    logger.info(f"QR stream opened for instance '{instance_name}' (business: {business.name})")
-
+    logger.info(
+        f"[QR-STREAM] ✅ WebSocket opened for business '{business.name}'\n"
+        f"           Instance: {instance_name}\n"
+        f"           Redis Key: {qr_redis_key}\n"
+        f"           Waiting for QR code from Evolution API..."
+    )
+ 
     async def _send(payload: dict):
         try:
             await websocket.send_text(_json.dumps(payload))
         except Exception:
             pass
-
+ 
     try:
         # ── Phase 1: wait for QR to appear in Redis (up to 60 s) ──────────
         qr_sent = None
-        for _ in range(30):   # 30 × 2 s = 60 s
+        logger.debug(f"[QR-STREAM] Phase 1: Waiting for QR (60 second timeout)...")
+        
+        for attempt in range(30):   # 30 × 2 s = 60 s
             await asyncio.sleep(2)
             qr = await redis_get(qr_redis_key)
+            
             if qr:
+                logger.info(
+                    f"[QR-STREAM] ✅ QR CODE FOUND in Redis on attempt {attempt + 1}\n"
+                    f"           Key: {qr_redis_key}\n"
+                    f"           Length: {len(qr)} chars\n"
+                    f"           Time elapsed: {(attempt + 1) * 2} seconds"
+                )
                 await _send({"qrcode": {"base64": qr}})
                 qr_sent = qr
-                logger.info(f"QR sent to frontend for '{instance_name}'")
                 break
+            else:
+                # Log every 10 seconds (5 attempts × 2 seconds)
+                if attempt % 5 == 0:
+                    logger.debug(
+                        f"[QR-STREAM] Waiting for QR... "
+                        f"attempt {attempt + 1}/30 ({(attempt + 1) * 2}s elapsed)"
+                    )
         else:
+            logger.error(
+                f"[QR-STREAM] ❌ TIMEOUT after 60 seconds\n"
+                f"           Instance: {instance_name}\n"
+                f"           Redis Key: {qr_redis_key}\n"
+                f"           Possible causes:\n"
+                f"           1. Evolution API cannot reach webhook URL\n"
+                f"           2. BACKEND_URL is unreachable from Docker\n"
+                f"           3. Webhook receiver is rejecting requests\n"
+                f"           4. Redis connection failed"
+            )
             await _send({"error": "QR timeout — réessayez"})
-            logger.warning(f"QR timeout for instance '{instance_name}'")
             return
-
+ 
         # ── Phase 2: refresh QR if it rotates + poll for connection ───────
-        for _ in range(150):  # 150 × 2 s = 5 min max scan window
+        logger.debug(f"[QR-STREAM] Phase 2: QR received, polling for connection...")
+        
+        for poll_attempt in range(150):  # 150 × 2 s = 5 min max
             await asyncio.sleep(2)
-
+ 
             # Send new QR if it rotated
             new_qr = await redis_get(qr_redis_key)
             if new_qr and new_qr != qr_sent:
+                logger.info(f"[QR-STREAM] QR code rotated on poll attempt {poll_attempt + 1}")
                 await _send({"qrcode": {"base64": new_qr}})
                 qr_sent = new_qr
-
+ 
             # Check connection state
             try:
                 async with httpx.AsyncClient(timeout=5) as client:
@@ -418,19 +468,22 @@ async def qr_stream(
                     if state_resp.status_code != 200:
                         continue
                     state = state_resp.json().get("instance", {}).get("state", "")
-
+ 
                     if state != "open":
+                        if poll_attempt % 10 == 0:
+                            logger.debug(f"[QR-STREAM] Connection state: {state} (attempt {poll_attempt + 1})")
                         continue
-
+ 
                     # ── Connected! Fetch phone number and persist ───────────
+                    logger.info(f"[QR-STREAM] 📞 Connection state is 'open', fetching phone...")
                     await _send({"state": "connecting"})
-
+ 
                     async with httpx.AsyncClient(timeout=10) as c2:
                         inst_resp = await c2.get(
                             f"{EVOLUTION_BASE}/instance/fetchInstances",
                             headers=_evolution_headers(),
                         )
-
+ 
                     phone = None
                     if inst_resp.status_code == 200:
                         for inst in inst_resp.json():
@@ -438,7 +491,7 @@ async def qr_stream(
                                 owner = inst.get("ownerJid", "") or ""
                                 phone = "+" + owner.split("@")[0] if "@" in owner else None
                                 break
-
+ 
                     # Update DB
                     business.whatsapp_connected       = True
                     business.whatsapp_business_phone  = phone
@@ -447,30 +500,103 @@ async def qr_stream(
                     await db.flush()
                     await db.commit()
                     await db.refresh(business)
-
+ 
+                    logger.info(
+                        f"[QR-STREAM] ✅ WHATSAPP CONNECTED!\n"
+                        f"           Business: {business.name}\n"
+                        f"           Phone: {phone}\n"
+                        f"           Instance: {instance_name}"
+                    )
+ 
                     await _send({
                         "state": "open",
                         "business": BusinessResponse.model_validate(business).model_dump(),
                     })
-                    logger.info(f"[QR] Business '{business.name}' connected → {phone}")
                     return
-
+ 
             except Exception as e:
-                logger.debug(f"Connection poll error for '{instance_name}': {e}")
-
-        # Timeout
+                logger.debug(f"[QR-STREAM] Connection poll error: {e}")
+ 
+        # Timeout on connection
+        logger.warning(f"[QR-STREAM] Connection poll timeout after 5 minutes")
         await _send({"error": "Connexion expirée — réessayez"})
-
+ 
     except WebSocketDisconnect:
-        logger.info(f"QR stream disconnected by client for '{instance_name}'")
+        logger.info(f"[QR-STREAM] Client disconnected (instance: {instance_name})")
     except Exception as e:
-        logger.error(f"QR stream error for '{instance_name}': {e}", exc_info=True)
+        logger.error(f"[QR-STREAM] Unexpected error: {e}", exc_info=True)
         await _send({"error": str(e)})
     finally:
         try:
             await websocket.close()
         except Exception:
             pass
+
+@router.get("/webhook/debug/redis/{instance_name}")
+async def debug_redis_qr(instance_name: str):
+    """
+    Debugging endpoint: Check if QR is stored in Redis.
+    Usage: GET /webhook/debug/redis/biz-12345678
+    
+    Returns:
+    {
+      "found": true/false,
+      "key": "qr:biz-12345678",
+      "length": 1234,
+      "ttl": 280
+    }
+    """
+    qr_key = f"qr:{instance_name}"
+    qr = await redis_get(qr_key)
+    
+    if not qr:
+        return {
+            "found": False,
+            "key": qr_key,
+            "message": "QR code not found in Redis"
+        }
+    
+    r = await get_redis()
+    ttl = await r.ttl(qr_key)
+    
+    return {
+        "found": True,
+        "key": qr_key,
+        "length": len(qr),
+        "ttl_seconds": ttl,
+        "qr_preview": qr[:50] + "..." if len(qr) > 50 else qr
+    }
+ 
+ 
+@router.post("/webhook/debug/health")
+async def debug_webhook_health():
+    """
+    Debugging endpoint: Check webhook receiver health.
+    Usage: POST /webhook/debug/health
+    
+    Tests:
+    - Can backend receive requests?
+    - Can backend reach Redis?
+    """
+    try:
+        r = await get_redis()
+        await r.ping()
+        redis_ok = True
+        redis_msg = "Connected"
+    except Exception as e:
+        redis_ok = False
+        redis_msg = str(e)
+    
+    return {
+        "backend": "healthy",
+        "redis": {
+            "ok": redis_ok,
+            "message": redis_msg
+        },
+        "backend_url": settings.BACKEND_URL,
+        "evolution_url": EVOLUTION_BASE,
+    }
+
 
 
 @router.get("/whatsapp/qr-status")

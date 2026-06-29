@@ -17,7 +17,7 @@ from app.services.message_processor import (
     process_text_message,
     process_image_message,
 )
-from app.redis_client import redis_set, redis_get
+from app.redis_client import redis_set, redis_get, get_redis  # ✅ Added get_redis
 from app.config import settings
 
 router = APIRouter()
@@ -216,46 +216,70 @@ async def get_qr_for_instance(instance_name: str):
 
 @router.post("/webhook")
 async def webhook_receiver(request: Request, background_tasks: BackgroundTasks):
+    """Enhanced with detailed logging for QR code tracking."""
     incoming_secret = request.headers.get("X-Webhook-Secret", "")
     if WEBHOOK_SECRET and incoming_secret and incoming_secret != WEBHOOK_SECRET:
         client_ip = request.client.host if request.client else "unknown"
-        logger.warning(f"Webhook rejected — bad secret from {client_ip}")
+        logger.warning(f"[WEBHOOK] Rejected — bad secret from {client_ip}")
         return Response(status_code=403)
-
+ 
     try:
         body  = await request.json()
         event = body.get("event", "")
-
+        instance = body.get("instance", "unknown")
+ 
+        # ✅ Log ALL events with timestamp
+        logger.info(f"[WEBHOOK] Event received: event='{event}' instance='{instance}'")
+ 
         if event in ("qrcode.updated", "QRCODE_UPDATED"):
-            instance = body.get("instance")
             qr = _extract_qr(body.get("data", {}))
             if instance and qr:
+                # Store in Redis with TTL
                 await redis_set(f"qr:{instance}", qr, ttl_seconds=QR_TTL_SECONDS)
-                logger.info(f"QR stored in Redis for '{instance}'")
+                qr_preview = qr[:50] + "..." if len(qr) > 50 else qr
+                logger.info(
+                    f"[WEBHOOK] ✅ QR CODE STORED in Redis\n"
+                    f"         Instance: {instance}\n"
+                    f"         Redis Key: qr:{instance}\n"
+                    f"         QR Length: {len(qr)} chars\n"
+                    f"         TTL: {QR_TTL_SECONDS} seconds"
+                )
+                # Verify it was actually stored
+                verify = await redis_get(f"qr:{instance}")
+                if verify:
+                    logger.debug(f"[WEBHOOK] ✅ QR code verified in Redis")
+                else:
+                    logger.error(f"[WEBHOOK] ❌ FAILED to verify QR in Redis after storage!")
+            else:
+                logger.warning(
+                    f"[WEBHOOK] QR event received but missing data:\n"
+                    f"         instance='{instance}' (expected: non-empty)\n"
+                    f"         qr_found={bool(qr)} (expected: True)"
+                )
             return {"status": "ok"}
-
-        # Replace the connection.update handler:
+ 
+        # CONNECTION_UPDATE handler with logging
         if event in ("connection.update", "CONNECTION_UPDATE"):
             data = body.get("data", {})
             state = data.get("state", "")
-            instance = body.get("instance") 
-
+            logger.info(f"[WEBHOOK] Connection update: instance='{instance}' state='{state}'")
+            
             if instance and state:
                 async with SessionLocal() as db:
                     res = await db.execute(
                         select(Business).where(Business.evolution_instance_id == instance)
                     )
                     business = res.scalars().first()
-
+ 
                 if business:
+                    logger.info(f"[WEBHOOK] Connection state for '{business.name}': {state}")
                     channel = f"ws:{str(business.id)}"
                     r = await get_redis()
                     payload = json.dumps({"state": state})
-                    await r.publish(channel, payload)
-                    logger.info(f"[webhook] Published state='{state}' to {channel}")
-
-                    # If connected, update the DB flag
+                    # await r.publish(channel, payload)  # Uncomment if using pub/sub
+                    
                     if state == "open":
+            
                         async with SessionLocal() as db:
                             res = await db.execute(
                                 select(Business).where(Business.id == business.id)
@@ -264,20 +288,24 @@ async def webhook_receiver(request: Request, background_tasks: BackgroundTasks):
                             if biz:
                                 biz.whatsapp_connected = True
                                 await db.commit()
-
+                                logger.info(f"[WEBHOOK] ✅ Business '{business.name}' marked as connected")
+                else:
+                    logger.warning(f"[WEBHOOK] No business found for instance '{instance}'")
+ 
             return {"status": "ok"}
-
+ 
+        # Messages
         if event != "messages.upsert":
-            logger.debug(f"Event '{event}' ignored")
+            logger.debug(f"[WEBHOOK] Event '{event}' ignored")
             return {"status": "ignored"}
-
+ 
+        logger.debug(f"[WEBHOOK] Queueing message processing for instance '{instance}'")
         background_tasks.add_task(process_webhook_data, body)
         return {"status": "received"}
-
+ 
     except Exception as e:
-        logger.error(f"Webhook parse error: {e}", exc_info=True)
+        logger.error(f"[WEBHOOK] Parse error: {e}", exc_info=True)
         return {"status": "error"}
-
 
 # ── Core message processing ────────────────────────────────────────────────────
 
