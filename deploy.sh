@@ -159,14 +159,14 @@ fi
 
 # 6. Restore seed data
 echo -e "${GREEN}[6/7] Checking for seed data...${NC}"
-if [ -f "$SRC_DIR/local_data.sql" ]; then
-    echo -e "${YELLOW}Found local_data.sql — restoring seed data...${NC}"
-    docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia < "$SRC_DIR/local_data.sql"
+if [ -f "$SRC_DIR/local_data_fresh.sql" ]; then
+    echo -e "${YELLOW}Found local_data_fresh.sql — restoring seed data...${NC}"
+    docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia < "$SRC_DIR/local_data_fresh.sql"
     echo -e "${GREEN}Seed data restored.${NC}"
     docker compose restart backend
     echo -e "${GREEN}Backend restarted.${NC}"
 else
-    echo -e "${YELLOW}No local_data.sql found — skipping seed data restore.${NC}"
+    echo -e "${YELLOW}No local_data_fresh.sql found — skipping seed data restore.${NC}"
 fi
 
 # 7. Write Host Nginx Config
