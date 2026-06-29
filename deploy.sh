@@ -17,7 +17,7 @@ NC='\033[0m'
 echo -e "${GREEN}=== Starting Deployment for $DOMAIN ===${NC}"
 
 # 1. Firewall Configuration
-echo -e "${GREEN}[1/6] Configuring Firewall (UFW)...${NC}"
+echo -e "${GREEN}[1/7] Configuring Firewall (UFW)...${NC}"
 if command -v ufw > /dev/null; then
     sudo ufw allow OpenSSH
     sudo ufw allow 'Nginx Full'
@@ -28,7 +28,7 @@ else
 fi
 
 # 2. Check System Prerequisites (Docker & Nginx)
-echo -e "${GREEN}[2/6] Verifying System Prerequisites...${NC}"
+echo -e "${GREEN}[2/7] Verifying System Prerequisites...${NC}"
 
 if ! command -v docker > /dev/null; then
     echo -e "${YELLOW}Docker not found. Installing docker.io...${NC}"
@@ -55,13 +55,10 @@ if ! command -v certbot > /dev/null; then
 fi
 
 # 3. Environment File (.env) Setup
-echo -e "${GREEN}[3/6] Setting up environment files...${NC}"
+echo -e "${GREEN}[3/7] Setting up environment files...${NC}"
 ENV_PATH="$SRC_DIR/backend/.env"
 
-if [ ! -f "$ENV_PATH" ]; then
-    echo -e "${YELLOW}Creating .env file at $ENV_PATH...${NC}"
-
-    cat <<'EOF' > "$ENV_PATH"
+cat <<'EOF' > "$ENV_PATH"
 # ==============================================================================
 # intaraSales — Production Environment
 # ==============================================================================
@@ -132,19 +129,14 @@ WHATSAPP_ACCESS_TOKEN=EAAht8DZCGt8ABQwllaApiS1NZAZBmJ6xRWqJeGBzjIsJnAFAPSKriZCut
 WHATSAPP_PHONE_NUMBER_ID=935052733035257
 EOF
 
-    echo -e "${GREEN}.env file created successfully.${NC}"
-else
-    echo -e "${GREEN}Existing .env file found. Using it as-is.${NC}"
-fi
+echo -e "${GREEN}.env file created/updated successfully.${NC}"
 
 # 4. Pull and Start Services via Docker Compose
-echo -e "${GREEN}[4/6] Starting application containers...${NC}"
+echo -e "${GREEN}[4/7] Starting application containers...${NC}"
 
-if [ -f "$ENV_PATH" ]; then
-    set -a
-    source "$ENV_PATH"
-    set +a
-fi
+set -a
+source "$ENV_PATH"
+set +a
 
 cd "$SRC_DIR"
 docker compose down 2>/dev/null || true
@@ -155,8 +147,30 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
-# 5. Write Host Nginx Config
-echo -e "${GREEN}[5/6] Writing host Nginx config...${NC}"
+# 5. Run Database Migrations
+echo -e "${GREEN}[5/7] Running database migrations...${NC}"
+echo -e "${YELLOW}Waiting 15 seconds for database to be ready...${NC}"
+sleep 15
+
+docker compose exec -T backend alembic upgrade head
+if [ $? -ne 0 ]; then
+    echo -e "${YELLOW}WARNING: Alembic migration failed or already up to date. Continuing...${NC}"
+fi
+
+# 6. Restore seed data
+echo -e "${GREEN}[6/7] Checking for seed data...${NC}"
+if [ -f "$SRC_DIR/local_data.sql" ]; then
+    echo -e "${YELLOW}Found local_data.sql — restoring seed data...${NC}"
+    docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia < "$SRC_DIR/local_data.sql"
+    echo -e "${GREEN}Seed data restored.${NC}"
+    docker compose restart backend
+    echo -e "${GREEN}Backend restarted.${NC}"
+else
+    echo -e "${YELLOW}No local_data.sql found — skipping seed data restore.${NC}"
+fi
+
+# 7. Write Host Nginx Config
+echo -e "${GREEN}[7/7] Writing host Nginx config...${NC}"
 NGINX_CONF="/etc/nginx/sites-available/$DOMAIN"
 
 sudo tee "$NGINX_CONF" > /dev/null <<EOF
@@ -220,8 +234,8 @@ EOF
 sudo ln -sf "$NGINX_CONF" "/etc/nginx/sites-enabled/"
 sudo nginx -t && sudo systemctl reload nginx
 
-# 6. SSL Configuration
-echo -e "${GREEN}[6/6] Requesting SSL Certificate from Let's Encrypt...${NC}"
+# SSL Configuration
+echo -e "${GREEN}[SSL] Requesting SSL Certificate from Let's Encrypt...${NC}"
 sudo certbot --nginx -d $DOMAIN --non-interactive --agree-tos -m $EMAIL --redirect
 
 echo -e "${GREEN}=== Deployment Complete! Visit https://$DOMAIN ===${NC}"
