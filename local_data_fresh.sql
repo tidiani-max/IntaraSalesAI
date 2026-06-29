@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict QoIr2zJR7gewxLbi8R2tAg5I4smex1wGKfChbGHrv36lCYAHfRKRDDWtKoAsHc3
+\restrict yuuviKw1PHO9osw8bX5qSjhbRxgYKR6bSKRWBkdhJlk3UySWR6OwyG00ojVcpMR
 
 -- Dumped from database version 15.18
 -- Dumped by pg_dump version 15.18
@@ -29,9 +29,9 @@ INSERT INTO public.alembic_version VALUES ('057f4a3a75c8');
 -- Data for Name: businesses; Type: TABLE DATA; Schema: public; Owner: evolution
 --
 
-INSERT INTO public.businesses VALUES ('d64ee269-b58d-4a29-b57a-1437fe1b0db9', 'Raya Tour & Travel', '+6281234560001', NULL, '$2b$12$/P6BURd.BJDOK23wspxnPeLund8MTBZuyq.Z3oD1TZauBC97kXRfW', 'travel_packages', 'biz-raya001', NULL, NULL, false, NULL, 'connected', NULL, NULL, NULL, NULL, true, '2026-06-22 15:48:14.584913+00', '2026-06-23 19:55:17.311041+00', false, 'trial', true, true, true, '2026-06-30 19:50:50.505497+00', NULL, NULL, NULL, NULL, true);
-INSERT INTO public.businesses VALUES ('5c359467-bd81-41f2-8a37-6121a2d9dbea', 'Fadel Digital Printing', '+6281234560002', NULL, '$2b$12$wHvFUCHo58jzOdZbLmPUgulAufAVxkEpXfGHSdp70MrBPVY/8cbcS', 'service_information', 'test-instance-001', NULL, NULL, false, NULL, 'not_connected', NULL, NULL, NULL, NULL, true, '2026-06-22 15:48:14.584913+00', '2026-06-23 11:48:17.222543+00', false, 'trial', true, true, true, NULL, NULL, NULL, NULL, NULL, true);
-INSERT INTO public.businesses VALUES ('55b84c14-872e-4960-bf92-984ad5fafdde', 'Klinik', '+6281234560003', NULL, '$2b$12$UAMbJtP5pzXrE/UMC4jb1O/bfCOMsNeLn56Qd4KVBSqehSsSKEHwi', 'health', NULL, NULL, NULL, false, NULL, 'not_connected', NULL, NULL, NULL, NULL, true, '2026-06-22 16:58:46.299085+00', '2026-06-22 16:58:46.299085+00', false, 'trial', true, true, true, '2026-06-29 16:58:46.299085+00', NULL, NULL, NULL, NULL, false);
+INSERT INTO public.businesses VALUES ('55b84c14-872e-4960-bf92-984ad5fafdde', 'Klinik', '+6281234560003', NULL, '$2b$12$UAMbJtP5pzXrE/UMC4jb1O/bfCOMsNeLn56Qd4KVBSqehSsSKEHwi', 'health', NULL, NULL, NULL, false, NULL, 'not_connected', NULL, NULL, NULL, NULL, true, '2026-06-22 16:58:46.299085+00', '2026-06-22 16:58:46.299085+00', false, 'trial', true, true, true, '2027-01-01 00:00:00+00', NULL, NULL, NULL, NULL, false);
+INSERT INTO public.businesses VALUES ('5c359467-bd81-41f2-8a37-6121a2d9dbea', 'Fadel Digital Printing', '+6281234560002', NULL, '$2b$12$wHvFUCHo58jzOdZbLmPUgulAufAVxkEpXfGHSdp70MrBPVY/8cbcS', 'service_information', 'biz-5c359467', NULL, NULL, false, NULL, 'not_connected', NULL, NULL, NULL, NULL, true, '2026-06-22 15:48:14.584913+00', '2026-06-29 08:41:32.246393+00', false, 'trial', true, true, true, '2027-01-01 00:00:00+00', NULL, NULL, NULL, NULL, true);
+INSERT INTO public.businesses VALUES ('d64ee269-b58d-4a29-b57a-1437fe1b0db9', 'Raya Tour & Travel', '+6281234560001', NULL, '$2b$12$/P6BURd.BJDOK23wspxnPeLund8MTBZuyq.Z3oD1TZauBC97kXRfW', 'travel_packages', 'biz-d64ee269', NULL, NULL, false, NULL, 'connected', NULL, NULL, NULL, NULL, true, '2026-06-22 15:48:14.584913+00', '2026-06-29 08:58:26.052507+00', false, 'trial', true, true, true, '2027-01-01 00:00:00+00', NULL, NULL, NULL, NULL, true);
 
 
 --
@@ -444,5 +444,5 @@ INSERT INTO public.order_items VALUES ('06fe4ebb-f30a-4971-8a0c-d01e86c2efea', '
 -- PostgreSQL database dump complete
 --
 
-\unrestrict QoIr2zJR7gewxLbi8R2tAg5I4smex1wGKfChbGHrv36lCYAHfRKRDDWtKoAsHc3
+\unrestrict yuuviKw1PHO9osw8bX5qSjhbRxgYKR6bSKRWBkdhJlk3UySWR6OwyG00ojVcpMR
 
