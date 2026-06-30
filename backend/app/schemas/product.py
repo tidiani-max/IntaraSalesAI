@@ -51,7 +51,7 @@ class ProductCreate(BaseModel):
     description: Optional[str] = None
     price: Decimal
     stock: int = 0                           # global stock (used when no variants)
-    unit: str = "unité"
+    unit: Optional[str] = None
     image_url: Optional[str] = None
     variants: Optional[List[VariantCreate]] = []   # optional at creation time
 
@@ -76,7 +76,7 @@ class ProductResponse(BaseModel):
     description: Optional[str] = None
     price: Decimal
     stock: int                               # global / fallback stock
-    unit: str
+    unit: Optional[str] = None
     image_url: Optional[str] = None
     is_active: bool
     created_at: datetime
