@@ -155,7 +155,7 @@ export const uploadApi = {
 
 // ── Orders ────────────────────────────────────────────────────────────────────
 export const ordersApi = {
-  list: () => api.get("/orders"),
+  list: () => api.get("/orders/"),
   get: (id: string) => api.get(`/orders/${id}`),
   updateStatus: (id: string, status: string) => api.patch(`/orders/${id}/status`, { status }),
   confirmOrder: (id: string) => api.post(`/orders/${id}/confirm`),
