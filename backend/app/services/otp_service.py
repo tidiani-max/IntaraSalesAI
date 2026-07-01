@@ -133,10 +133,10 @@ def send_otp_whatsapp(phone: str, code: str) -> bool:
 
     e164 = _to_e164(phone)
     message = (
-        f"👋 *SuguAI* — Votre code de vérification :\n\n"
-        f"*{code}*\n\n"
-        f"⏰ Valable 5 minutes. Ne le partagez pas."
-    )
+    f"👋 *Intarasale AI* — Kode verifikasi Anda:\n\n"
+    f"*{code}*\n\n"
+    f"⏰ Berlaku selama 5 menit. Jangan bagikan kode ini kepada siapa pun."
+)
 
     logger.info(f"[OTP WhatsApp] Envoi vers {e164} via instance '{instance}'")
 

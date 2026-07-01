@@ -252,3 +252,26 @@ async def send_coupon_to_customers(
         "recipients": len(customers),
         "message": message,
     }
+
+@router.post("/{coupon_id}/send")
+async def send_coupon_to_customers(
+    coupon_id: uuid.UUID,
+    customer_ids: List[str],
+    business: Business = Depends(get_current_business),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Coupon).where(
+            Coupon.id == coupon_id,
+            Coupon.business_id == business.id,
+        )
+    )
+    coupon = result.scalar_one_or_none()
+    if not coupon:
+        raise HTTPException(status_code=404, detail="Coupon not found.")
+
+    if not business.whatsapp_connected:
+        raise HTTPException(
+            status_code=400,
+            detail="WhatsApp belum terhubung. Hubungkan WhatsApp Anda sebelum mengirim kupon.",
+        )

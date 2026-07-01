@@ -137,10 +137,10 @@ def send_reset_otp_whatsapp(phone: str, code: str) -> bool:
 
     e164 = _to_e164(phone)
     message = (
-        f"👋 *SuguAI* — Votre code de réinitialisation :\n\n"
-        f"*{code}*\n\n"
-        f"⏰ Valable 5 minutes. Ne le partagez pas."
-    )
+    f"👋 *Intarasale AI* — Kode reset Anda:\n\n"
+    f"*{code}*\n\n"
+    f"⏰ Berlaku selama 5 menit. Jangan bagikan kode ini kepada siapa pun."
+)
 
     logger.info(f"[RESET OTP WhatsApp] Sending to {e164}")
 

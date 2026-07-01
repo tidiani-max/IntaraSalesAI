@@ -7,6 +7,8 @@ Changes:
   - Added OrderStatus.DP_PAID for high-ticket partial payment flow
   - Fixed customer_language default from "french" to "indonesian"
   - Added relationship to CustomerDocument
+  - Added tracking_sent_at column
+  - FIXED: Removed duplicate tracking_company and tracking_number definitions
 """
 import uuid
 from datetime import datetime
@@ -64,8 +66,10 @@ class Order(Base):
     payment_verified_at:    Mapped[datetime] = mapped_column(DateTime, nullable=True)
     payment_reference:      Mapped[str]      = mapped_column(String(255), nullable=True)
     
-    tracking_company: Mapped[str] = mapped_column(String(100), nullable=True)
-    tracking_number:  Mapped[str] = mapped_column(String(100), nullable=True)
+    # Tracking (FIXED: removed duplicate definitions)
+    tracking_company: Mapped[str]      = mapped_column(String(100), nullable=True)
+    tracking_number:  Mapped[str]      = mapped_column(String(100), nullable=True)
+    tracking_sent_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
 
     shipping_address: Mapped[str] = mapped_column(Text, nullable=True)
     notes:            Mapped[str] = mapped_column(Text, nullable=True)

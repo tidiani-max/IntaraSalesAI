@@ -188,6 +188,7 @@ export interface Order {
   status: OrderStatus;
   total_amount: number;
 
+
   // Down payment (travel / high-ticket)
   dp_amount?: number | null;
   dp_paid_at?: string | null;
@@ -205,6 +206,11 @@ export interface Order {
   customer_phone?: string | null;
   delivery_address?: string | null;
   customer_language?: string | null;
+
+  // Tracking
+  tracking_company?: string | null;
+  tracking_number?: string | null;
+  tracking_sent_at?: string | null;
 
   promotion_id?: string | null;
   promotion_discount?: number | null;

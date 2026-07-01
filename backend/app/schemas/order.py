@@ -55,6 +55,11 @@ class OrderResponse(BaseModel):
     payment_screenshot_url: Optional[str]      = None
     payment_verified_at:    Optional[datetime] = None
 
+    # Tracking
+    tracking_company: Optional[str]      = None   # ← ADD
+    tracking_number:  Optional[str]      = None   # ← ADD
+    tracking_sent_at: Optional[datetime] = None   # ← ADD
+
     created_at: datetime
     items:      List[OrderItemResponse]
 

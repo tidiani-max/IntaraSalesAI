@@ -199,6 +199,7 @@ async def mark_order_as_paid(
     await db.refresh(order)
     return OrderResponse.model_validate(order)
 
+
 @router.patch("/{order_id}", response_model=OrderResponse)
 async def update_order(
     order_id: uuid.UUID,
@@ -223,18 +224,22 @@ async def update_order(
             if key in ("tracking_company", "tracking_number"):
                 tracking_updated = True
 
-    # Send WhatsApp notification if tracking info was saved
-    if tracking_updated and order.customer_phone and business.evolution_instance_id:
-        tracking_company = getattr(order, "tracking_company", None) or data.get("tracking_company", "")
-        tracking_number  = getattr(order, "tracking_number", None)  or data.get("tracking_number", "")
-        if tracking_company and tracking_number:
+    if tracking_updated:
+        # Block entirely if WhatsApp isn't connected — don't silently skip.
+        if not business.whatsapp_connected:
+            raise HTTPException(
+                status_code=400,
+                detail="WhatsApp bisnis belum terhubung. Hubungkan WhatsApp terlebih dahulu untuk mengirim info resi ke pelanggan.",
+            )
+
+        if order.tracking_company and order.tracking_number and order.customer_phone:
             try:
                 from app.services import whatsapp_service
                 message = (
                     f"📦 Pesanan Anda #{order.order_number} sudah dikirim!\n\n"
-                    f"🚚 Kurir: *{tracking_company}*\n"
-                    f"📋 No. Resi: *{tracking_number}*\n\n"
-                    f"Lacak paket Anda di website resmi {tracking_company}.\n"
+                    f"🚚 Kurir: *{order.tracking_company}*\n"
+                    f"📋 No. Resi: *{order.tracking_number}*\n\n"
+                    f"Lacak paket Anda di website resmi {order.tracking_company}.\n"
                     f"Terima kasih sudah berbelanja! 🙏"
                 )
                 await whatsapp_service.send_text_message(
@@ -243,9 +248,16 @@ async def update_order(
                     to=order.customer_phone,
                     text=message,
                 )
+                order.tracking_sent_at = datetime.utcnow()
             except Exception as e:
                 logger.error(f"Tracking WA notification failed: {e}")
+                raise HTTPException(
+                    status_code=502,
+                    detail="Gagal mengirim WhatsApp ke pelanggan. Info resi tidak disimpan.",
+                )
 
     await db.commit()
     await db.refresh(order)
     return OrderResponse.model_validate(order)
+
+

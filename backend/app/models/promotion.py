@@ -3,15 +3,17 @@ app/models/promotion.py
 
 v2: Added video_url field for video promotions.
 """
+
 import uuid
 from datetime import datetime
-from sqlalchemy import String, DateTime, Text, Integer, ForeignKey, Numeric
+from sqlalchemy import String, DateTime, Text, Integer, ForeignKey, Numeric, Boolean  # ← ADD Boolean HERE
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy import Enum as SAEnum
 import enum
 
 from app.database import Base
+
 
 
 class PromotionStatus(str, enum.Enum):
@@ -40,7 +42,7 @@ class Promotion(Base):
     coupon_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("coupons.id", ondelete="SET NULL"), nullable=True
     )
-    resulted_in_purchase: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    resulted_in_purchase: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     customers_acquired: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     recipient_customer_ids: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[PromotionStatus] = mapped_column(

@@ -31,7 +31,7 @@ import httpx
 from jose import jwt
 from pydantic import BaseModel
 
-from app.database import get_db
+from app.database import get_db, AsyncSessionLocal as SessionLocal
 from app.models.business import Business, BusinessStatus, SubscriptionStatus
 from app.schemas.business import (
     BusinessCreate, BusinessLogin, BusinessResponse,
@@ -445,78 +445,63 @@ async def qr_stream(
             await _send({"error": "QR timeout — réessayez"})
             return
  
-        # ── Phase 2: refresh QR if it rotates + poll for connection ───────
-        logger.debug(f"[QR-STREAM] Phase 2: QR received, polling for connection...")
-        
+        # ── Phase 2: refresh QR if it rotates + wait for webhook-confirmed connection ──
+        logger.debug(f"[QR-STREAM] Phase 2: QR received, waiting for webhook confirmation...")
+
+        sent_connecting = False
+
         for poll_attempt in range(150):  # 150 × 2 s = 5 min max
             await asyncio.sleep(2)
- 
+
             # Send new QR if it rotated
             new_qr = await redis_get(qr_redis_key)
             if new_qr and new_qr != qr_sent:
                 logger.info(f"[QR-STREAM] QR code rotated on poll attempt {poll_attempt + 1}")
                 await _send({"qrcode": {"base64": new_qr}})
                 qr_sent = new_qr
- 
-            # Check connection state
+
+            # Check DB with a FRESH short-lived session each time
             try:
-                async with httpx.AsyncClient(timeout=5) as client:
-                    state_resp = await client.get(
-                        f"{EVOLUTION_BASE}/instance/connectionState/{instance_name}",
-                        headers=_evolution_headers(),
+                async with SessionLocal() as fresh_db:
+                    res = await fresh_db.execute(
+                        select(Business).where(Business.id == business.id)
                     )
-                    if state_resp.status_code != 200:
-                        continue
-                    state = state_resp.json().get("instance", {}).get("state", "")
- 
-                    if state != "open":
-                        if poll_attempt % 10 == 0:
-                            logger.debug(f"[QR-STREAM] Connection state: {state} (attempt {poll_attempt + 1})")
-                        continue
- 
-                    # ── Connected! Fetch phone number and persist ───────────
-                    logger.info(f"[QR-STREAM] 📞 Connection state is 'open', fetching phone...")
-                    await _send({"state": "connecting"})
- 
-                    async with httpx.AsyncClient(timeout=10) as c2:
-                        inst_resp = await c2.get(
-                            f"{EVOLUTION_BASE}/instance/fetchInstances",
+                    fresh_biz = res.scalars().first()
+            except Exception as e:
+                logger.debug(f"[QR-STREAM] DB poll error: {e}")
+                continue
+
+            if not fresh_biz:
+                continue
+
+            if fresh_biz.whatsapp_connected:
+                logger.info(
+                    f"[QR-STREAM] ✅ WHATSAPP CONNECTED (confirmed via DB)!\n"
+                    f"           Business: {fresh_biz.name}\n"
+                    f"           Phone: {fresh_biz.whatsapp_business_phone}\n"
+                    f"           Instance: {instance_name}"
+                )
+                await _send({
+                    "state": "open",
+                    "business": BusinessResponse.model_validate(fresh_biz).model_dump(),
+                })
+                return
+
+            if not sent_connecting:
+                try:
+                    async with httpx.AsyncClient(timeout=5) as client:
+                        state_resp = await client.get(
+                            f"{EVOLUTION_BASE}/instance/connectionState/{instance_name}",
                             headers=_evolution_headers(),
                         )
- 
-                    phone = None
-                    if inst_resp.status_code == 200:
-                        for inst in inst_resp.json():
-                            if inst.get("name") == instance_name:
-                                owner = inst.get("ownerJid", "") or ""
-                                phone = "+" + owner.split("@")[0] if "@" in owner else None
-                                break
- 
-                    # Update DB
-                    business.whatsapp_connected       = True
-                    business.whatsapp_business_phone  = phone
-                    business.whatsapp_phone_number_id = instance_name
-                    business.status                   = BusinessStatus.CONNECTED
-                    await db.flush()
-                    await db.commit()
-                    await db.refresh(business)
- 
-                    logger.info(
-                        f"[QR-STREAM] ✅ WHATSAPP CONNECTED!\n"
-                        f"           Business: {business.name}\n"
-                        f"           Phone: {phone}\n"
-                        f"           Instance: {instance_name}"
-                    )
- 
-                    await _send({
-                        "state": "open",
-                        "business": BusinessResponse.model_validate(business).model_dump(),
-                    })
-                    return
- 
-            except Exception as e:
-                logger.debug(f"[QR-STREAM] Connection poll error: {e}")
- 
+                        if state_resp.status_code == 200:
+                            state = state_resp.json().get("instance", {}).get("state", "")
+                            if state == "open":
+                                sent_connecting = True
+                                await _send({"state": "connecting"})
+                except Exception as e:
+                    logger.debug(f"[QR-STREAM] connectionState check failed: {e}")
+
         # Timeout on connection
         logger.warning(f"[QR-STREAM] Connection poll timeout after 5 minutes")
         await _send({"error": "Connexion expirée — réessayez"})

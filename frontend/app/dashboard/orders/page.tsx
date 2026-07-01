@@ -221,10 +221,11 @@ interface DetailPanelProps {
   onMarkPaid: (id: string) => Promise<void>;
   onConfirm: (id: string) => Promise<void>;
   onStatusChange: (id: string, status: string) => Promise<void>;
+  onOrderUpdated: (updated: Order) => void;   // ← ADD
   markingPaid: string | null; confirming: string | null; updating: string | null;
 }
 
-function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid, onConfirm, onStatusChange, markingPaid, confirming, updating }: DetailPanelProps) {
+function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid, onConfirm, onStatusChange, onOrderUpdated, markingPaid, confirming, updating }: DetailPanelProps) {
   const [showTrackingModal, setShowTrackingModal] = useState(false);
   const [trackingCompany, setTrackingCompany] = useState("");
   const [trackingNumber, setTrackingNumber] = useState("");
@@ -329,26 +330,26 @@ function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid,
           <button
             disabled={savingTracking || !trackingCompany || !trackingNumber}
             onClick={async () => {
-              if (!trackingCompany || !trackingNumber) {
-                toast.error("Pilih kurir dan isi nomor resi");
-                return;
-              }
-              setSavingTracking(true);
-              try {
-                await ordersApi.update(order.id, {
-                  tracking_company: trackingCompany,
-                  tracking_number: trackingNumber,
-                });
-                toast.success("Info resi disimpan & WhatsApp terkirim ke pelanggan!");
-                setShowTrackingModal(false);
-                setTrackingCompany("");
-                setTrackingNumber("");
-              } catch {
-                toast.error("Gagal menyimpan info resi.");
-              } finally {
-                setSavingTracking(false);
-              }
-            }}
+  if (!trackingCompany || !trackingNumber) {
+    toast.error("Pilih kurir dan isi nomor resi");
+    return;
+  }
+  setSavingTracking(true);
+  try {
+    const res = await ordersApi.update(order.id, {
+      tracking_company: trackingCompany,
+      tracking_number: trackingNumber,
+    });
+    onOrderUpdated(res.data);
+    toast.success("Info resi disimpan & WhatsApp terkirim ke pelanggan!");
+    setShowTrackingModal(false);
+  } catch (err: any) {
+    const msg = err?.response?.data?.detail || "Gagal menyimpan info resi.";
+    toast.error(msg);
+  } finally {
+    setSavingTracking(false);
+  }
+}}
             style={{
               flex: 1, padding: "14px", borderRadius: 100,
               background: savingTracking || !trackingCompany || !trackingNumber ? C.muted : C.teal,
@@ -578,20 +579,73 @@ function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid,
           )}
 
           {/* Dynamic Order Tracking Inputs */}
-          {["processing", "shipped", "delivered"].includes(order.status) && (
-  <button
-    onClick={() => setShowTrackingModal(true)}
-    style={{
-      width: "100%", padding: "12px", borderRadius: 100,
-      background: C.navy, color: C.white, border: "none",
-      fontWeight: 800, fontSize: 14, cursor: "pointer",
-      display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-      boxShadow: "0 4px 12px rgba(30,41,59,0.15)"
-    }}
-  >
-    <Truck size={16} /> Tambah Info Pengiriman Resi
-  </button>
-)}
+          {["processing", "shipped", "delivered"].includes(order.status) && (() => {
+            const isSent = !!order.tracking_sent_at;
+            const waConnected = !!business?.whatsapp_connected;
+
+            if (!waConnected) {
+              return (
+                <div style={{
+                  width: "100%", padding: "14px", borderRadius: 16,
+                  background: C.orangeLight, border: `1px solid ${C.orangeBorder}`,
+                  display: "flex", alignItems: "center", gap: 10
+                }}>
+                  <AlertCircle size={18} color={C.orange} />
+                  <span style={{ fontSize: 13, fontWeight: 700, color: C.orange }}>
+                    Hubungkan WhatsApp bisnis Anda dulu untuk mengirim info resi ke pelanggan.
+                  </span>
+                </div>
+              );
+            }
+
+            if (isSent) {
+              return (
+                <div style={{
+                  display: "flex", gap: 10, alignItems: "center",
+                  width: "100%", padding: "12px 16px", borderRadius: 100,
+                  background: C.emeraldLight, border: `1px solid ${C.emeraldBorder}`,
+                }}>
+                  <CheckCircle size={18} color={C.emerald} />
+                  <span style={{ flex: 1, fontSize: 13, fontWeight: 800, color: C.emerald }}>
+                    Resi Terkirim: {order.tracking_company} — {order.tracking_number}
+                  </span>
+                  <button
+                    onClick={() => {
+                      setTrackingCompany(order.tracking_company || "");
+                      setTrackingNumber(order.tracking_number || "");
+                      setShowTrackingModal(true);
+                    }}
+                    style={{
+                      background: C.white, border: `1px solid ${C.emeraldBorder}`,
+                      borderRadius: 100, padding: "6px 14px", fontSize: 12, fontWeight: 800,
+                      color: C.emerald, cursor: "pointer"
+                    }}
+                  >
+                    Ubah
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <button
+                onClick={() => {
+                  setTrackingCompany(order.tracking_company || "");
+                  setTrackingNumber(order.tracking_number || "");
+                  setShowTrackingModal(true);
+                }}
+                style={{
+                  width: "100%", padding: "12px", borderRadius: 100,
+                  background: C.navy, color: C.white, border: "none",
+                  fontWeight: 800, fontSize: 14, cursor: "pointer",
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+                  boxShadow: "0 4px 12px rgba(30,41,59,0.15)"
+                }}
+              >
+                <Truck size={16} /> Tambah Info Pengiriman Resi
+              </button>
+            );
+          })()}
 
           <p style={{ fontSize:13, color:C.muted, textAlign:"center", fontWeight:500 }}>
             Dibuat pada {new Date(order.created_at).toLocaleDateString("id-ID",{ day:"2-digit", month:"long", year:"numeric", hour:"2-digit", minute:"2-digit" })}
@@ -668,6 +722,11 @@ export default function OrdersPage() {
       setSelected(updated);
     } catch { toast.error("Terjadi kesalahan saat konfirmasi."); }
     finally { setConfirming(null); }
+  };
+
+  const handleOrderUpdated = (updated: Order) => {
+    setOrders(prev => prev.map(o => o.id === updated.id ? updated : o));
+    setSelected(p => p?.id === updated.id ? updated : p);
   };
 
   const updateStatus = async (id: string, status: string) => {
@@ -873,18 +932,19 @@ export default function OrdersPage() {
 
           {selected && (
             <DetailPanel
-              order={selected}
-              business={business}
-              vocab={vocab}
-              logoDataUrl={logoDataUrl}
-              onClose={() => setSelected(null)}
-              onMarkPaid={handleMarkPaid}
-              onConfirm={confirmOrder}
-              onStatusChange={updateStatus}
-              markingPaid={markingPaid}
-              confirming={confirming}
-              updating={updating}
-            />
+  order={selected}
+  business={business}
+  vocab={vocab}
+  logoDataUrl={logoDataUrl}
+  onClose={() => setSelected(null)}
+  onMarkPaid={handleMarkPaid}
+  onConfirm={confirmOrder}
+  onStatusChange={updateStatus}
+  onOrderUpdated={handleOrderUpdated}   // ← ADD
+  markingPaid={markingPaid}
+  confirming={confirming}
+  updating={updating}
+/>
           )}
         </div>
       )}

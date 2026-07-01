@@ -40,6 +40,8 @@ class PromotionOut(BaseModel):
     discount_amount:        Optional[float]
     image_url:              Optional[str]
     video_url:              Optional[str]
+    resulted_in_purchase:   bool              # ← ADD THIS
+    customers_acquired:     int               # ← ADD THIS
     recipient_customer_ids: Optional[str]
     scheduled_at:           Optional[datetime]
     expires_at:             Optional[datetime]

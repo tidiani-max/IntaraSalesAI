@@ -275,6 +275,10 @@ def run_migrations_online() -> None:
 def upgrade():
 def downgrade():
 
+=== FILE: ./backend/migrations/versions/a93f2c1d8e47_add_coupons_enabled_to_businesses.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
 === FILE: ./backend/migrations/versions/a1b2c3d4e5f6_sync_schema_with_models.py ===
 def upgrade() -> None:
 def downgrade() -> None:
@@ -287,7 +291,15 @@ def downgrade() -> None:
 def upgrade() -> None:
 def downgrade() -> None:
 
+=== FILE: ./backend/migrations/versions/f2a8c9b1d3e6_add_tracking_carrier_name_to_orders.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
 === FILE: ./backend/migrations/versions/6839fd1cbf7c_initial_schema.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
+=== FILE: ./backend/migrations/versions/c8d4e6a91b22_sync_coupons_table_with_model.py ===
 def upgrade() -> None:
 def downgrade() -> None:
 
@@ -296,7 +308,15 @@ type default.
 def upgrade() -> None:
 def downgrade() -> None:
 
+=== FILE: ./backend/migrations/versions/1f462d7b174c_sync_schema_drift.py ===
+def upgrade():
+def downgrade():
+
 === FILE: ./backend/migrations/versions/057f4a3a75c8_add_coupons_enabled_to_businesses.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
+=== FILE: ./backend/migrations/versions/d4e7f8a2c9b1_convert_coupons_id_to_uuid.py ===
 def upgrade() -> None:
 def downgrade() -> None:
 
@@ -363,8 +383,9 @@ class Product(Base):
 class Customer(Base):
 
 === FILE: ./backend/app/models/complaint.py ===
-class ComplaintCategory(str, enum.Enum):
+class ComplaintType(str, enum.Enum):
 class ComplaintStatus(str, enum.Enum):
+class ComplaintPriority(str, enum.Enum):
 class Complaint(Base):
 
 === FILE: ./backend/app/models/appointment.py ===
@@ -434,8 +455,13 @@ class ProductUpdate(BaseModel):
 class ProductResponse(BaseModel):
 
 === FILE: ./backend/app/schemas/complaint.py ===
+class ComplaintCreate(BaseModel):
+class ComplaintUpdate(BaseModel):
+class ComplaintAcknowledge(BaseModel):
+class ComplaintResolve(BaseModel):
+class ComplaintEscalate(BaseModel):
 class ComplaintResponse(BaseModel):
-class ComplaintUpdateRequest(BaseModel):
+class ComplaintListResponse(BaseModel):
 
 === FILE: ./backend/app/schemas/appointment.py ===
 class AppointmentResponse(BaseModel):
@@ -544,7 +570,7 @@ def build_tracking_whatsapp_message(
 def should_send_tracking_whatsapp(business: Business) -> bool:
 
 === FILE: ./backend/app/routes/complaints.py ===
-def _serialize(c: Complaint) -> ComplaintResponse:
+def _days_open(complaint: Complaint) -> int:
 
 === FILE: ./backend/app/routes/customers.py ===
 class CustomerOut(BaseModel):
@@ -580,6 +606,12 @@ def send_otp_whatsapp(phone: str, code: str) -> bool:
 
 === FILE: ./backend/app/services/__init__.py ===
 
+=== FILE: ./backend/app/services/travel_funnel_service.py ===
+class TravelFunnelData:
+def _transition_state(
+def get_funnel_progress(funnel: TravelFunnelData) -> Dict[str, bool]:
+def format_funnel_summary(funnel: TravelFunnelData) -> str:
+
 === FILE: ./backend/app/services/appointment_reminder_service.py ===
 def _now() -> datetime:
 def _build_reminder_message(appt: Appointment, business_name: str, when_label: str) -> str:
@@ -603,15 +635,17 @@ def is_payment_in_chat_overridable(business_type: BusinessType) -> bool:
 
 === FILE: ./backend/app/services/message_processor.py ===
 def get_now_naive():
-def _parse_commande_tag(ai_reply: str) -> dict | None:
-def _parse_scheduled_at(tanggal_str: str | None) -> datetime | None:
-def _update_collected_data(existing_raw: str | None, updates: dict) -> str:
-def _build_photo_caption(product: dict) -> str:
-def _build_no_photo_message(product: dict) -> str:
+def _match_faq_extended(text: str, faq: str, product_name: str = "") -> str | None:
+def _extract_product_name_from_message(text: str, products: list) -> dict | None:
+def _detect_order_attempt(text: str, products: list) -> tuple[bool, dict | None]:
 def _is_greeting(t: str) -> bool:
 def _personalized_greeting(business: Business, conversation: Conversation, cd: dict) -> str:
 def _format_price_line(p: dict, promo: dict | None) -> str:
 def _find_product_in_text(query: str, products: list) -> dict | None:
+def _parse_commande_tag(ai_reply: str) -> dict | None:
+def _parse_scheduled_at(tanggal_str: str | None) -> datetime | None:
+def _build_photo_caption(product: dict) -> str:
+def _build_no_photo_message(product: dict) -> str:
 
 === FILE: ./backend/app/services/ocr_service.py ===
 def extract_text_from_image(image_bytes: bytes) -> str:

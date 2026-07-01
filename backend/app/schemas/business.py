@@ -41,6 +41,7 @@ class BusinessUpdate(BaseModel):
     reminders_enabled:    Optional[bool] = None
     reminder_24h_enabled: Optional[bool] = None
     reminder_1h_enabled:  Optional[bool] = None
+    coupons_enabled:      Optional[bool] = None 
 
 
 # ── Response ───────────────────────────────────────────────────────────────────
@@ -67,7 +68,9 @@ class BusinessResponse(BaseModel):
     reminders_enabled:    bool = True
     reminder_24h_enabled: bool = True
     reminder_1h_enabled:  bool = True
-
+    reminder_1h_enabled:  bool = True
+    coupons_enabled:      bool = False
+    
     # ── Subscription ──────────────────────────────────────────────────────
     subscription_status:     SubscriptionStatus = SubscriptionStatus.TRIAL
     trial_ends_at:           Optional[datetime]  = None

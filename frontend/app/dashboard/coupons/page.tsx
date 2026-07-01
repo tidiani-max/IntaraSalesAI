@@ -161,23 +161,25 @@ function CouponModal({
   onGenerateCode,
   saving,
   editingId,
+  coupon,
 }: {
   onClose: () => void;
   onSave: (data: any) => void;
   onGenerateCode: () => Promise<string>;
   saving: boolean;
   editingId?: string;
+  coupon?: Coupon | null;
 }) {
   const [form, setForm] = useState({
-    code: "",
-    coupon_type: "loyalty" as "loyalty" | "referral",
-    discount_type: "amount" as "amount" | "percentage",
-    discount_value: "",
-    minimum_purchase: "",
-    expiry_date: "",
-    max_uses: "",
-    is_active: true,
-    referral_threshold: "",
+    code: coupon?.code ?? "",
+    coupon_type: (coupon?.coupon_type ?? "loyalty") as "loyalty" | "referral",
+    discount_type: (coupon?.discount_type ?? "amount") as "amount" | "percentage",
+    discount_value: coupon?.discount_value != null ? String(coupon.discount_value) : "",
+    minimum_purchase: coupon?.minimum_purchase != null ? String(coupon.minimum_purchase) : "",
+    expiry_date: coupon?.expiry_date ? coupon.expiry_date.split("T")[0] : "",
+    max_uses: coupon?.max_uses != null ? String(coupon.max_uses) : "",
+    is_active: coupon?.is_active ?? true,
+   referral_threshold: coupon?.referral_threshold != null ? String(coupon.referral_threshold) : "",
   });
   const [generatingCode, setGeneratingCode] = useState(false);
 
@@ -407,6 +409,15 @@ function CouponModal({
             </div>
           )}
 
+          <div style={{ marginBottom: 24 }}>
+            <Toggle
+              checked={form.is_active}
+              onChange={(v) => setForm({ ...form, is_active: v })}
+              label="Kupon Aktif"
+              desc={form.is_active ? "Kupon ini dapat digunakan pelanggan" : "Kupon ini dinonaktifkan"}
+            />
+          </div>
+
           <div style={{ display: "flex", gap: 16, marginTop: 32 }}>
             <button
               type="submit"
@@ -450,6 +461,8 @@ function CouponModal({
     </div>
   );
 }
+
+// ── Send Coupon Modal ─────────────────────────────────────────────────────────
 
 // ── Send Coupon Modal ─────────────────────────────────────────────────────────
 function SendCouponModal({
@@ -874,24 +887,31 @@ export default function CouponsPage() {
                       <td style={{ padding: "16px", textAlign: "center" }}>
                         <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
                           <button
-                            onClick={() => setShowSendModal(coupon.id)}
-                            title="Kirim"
-                            style={{
-                              width: 36, height: 36,
-                              background: C.blueLight,
-                              color: C.blue,
-                              border: `1px solid ${C.blueBorder}`,
-                              borderRadius: 10,
-                              display: "flex", alignItems: "center", justifyContent: "center",
-                              cursor: "pointer", transition: "all 0.2s"
-                            }}
-                            onMouseEnter={e => e.currentTarget.style.background = C.blueBorder}
-                            onMouseLeave={e => e.currentTarget.style.background = C.blueLight}
-                          >
-                            <Send size={16} />
-                          </button>
-                          <button
-                            onClick={() => setEditingId(coupon.id as any)}
+  onClick={() => {
+    if (!business.whatsapp_connected) {
+      toast.error("Hubungkan WhatsApp Anda terlebih dahulu sebelum mengirim kupon.");
+      return;
+    }
+    setShowSendModal(coupon.id);
+  }}
+  title={business.whatsapp_connected ? "Kirim" : "WhatsApp belum terhubung"}
+  style={{
+    ...(business.whatsapp_connected ? {} : { opacity: 0.4, cursor: "not-allowed" }),
+    width: 36, height: 36,
+    background: C.blueLight,
+    color: C.blue,
+    border: `1px solid ${C.blueBorder}`,
+    borderRadius: 10,
+    display: "flex", alignItems: "center", justifyContent: "center",
+    cursor: "pointer", transition: "all 0.2s"
+  }}
+  onMouseEnter={e => e.currentTarget.style.background = C.blueBorder}
+  onMouseLeave={e => e.currentTarget.style.background = C.blueLight}
+>
+  <Send size={16} />
+</button>
+                         <button
+                            onClick={() => { setEditingId(coupon.id); setShowForm(true); }}
                             title="Edit"
                             style={{
                               width: 36, height: 36,
@@ -1004,13 +1024,14 @@ export default function CouponsPage() {
       </>
 
       {/* Modals */}
-      {showForm && (
+     {showForm && (
         <CouponModal
           onClose={() => { setShowForm(false); setEditingId(null); }}
           onSave={handleSaveCoupon}
           onGenerateCode={handleGenerateCode}
           saving={saving}
           editingId={editingId ?? undefined}
+          coupon={editingId ? coupons.find(c => c.id === editingId) : null}
         />
       )}
 

@@ -276,7 +276,7 @@ async def webhook_receiver(request: Request, background_tasks: BackgroundTasks):
                     channel = f"ws:{str(business.id)}"
                     r = await get_redis()
                     payload = json.dumps({"state": state})
-                    # await r.publish(channel, payload)  # Uncomment if using pub/sub
+                    await r.publish(channel, payload)  # Uncomment if using pub/sub
                     
                     if state == "open":
             
