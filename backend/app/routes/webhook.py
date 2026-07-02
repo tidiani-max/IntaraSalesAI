@@ -65,34 +65,40 @@ def _is_filler(text: str) -> bool:
 
 
 async def _fetch_base64_from_evolution(instance_name: str, key: dict) -> str | None:
-    """Ask Evolution to re-download + decrypt WhatsApp media and return base64."""
-    try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.post(
-                f"{EVOLUTION_BASE}/chat/getBase64FromMediaMessage/{instance_name}",
-                headers=_headers(),
-                json={"message": {"key": key}, "convertToMp4": False},
-            )
-            logger.info(f"getBase64 response: status={resp.status_code} body={resp.text[:300]}")
-            if resp.status_code == 200:
-                result = resp.json()
-                b64 = result.get("base64") or (result.get("data") or {}).get("base64")
-                if b64 and len(b64) > 100:
-                    mime = result.get("mimetype", "image/jpeg")
-                    data_uri = f"data:{mime};base64,{b64}"
-                    try:
-                        from app.services.storage_service import upload_base64
-                        public_url = await upload_base64(data_uri, folder="intara/whatsapp-media")
-                        return public_url
-                    except Exception as e:
-                        logger.warning(f"Cloudinary upload failed, falling back to base64: {e}")
-                        return data_uri
-                else:
-                    logger.warning(f"getBase64 returned no base64. Keys: {list(result.keys())}")
-    except Exception as e:
-        logger.warning(f"Evolution base64 fetch failed: {e}")
+    """Ask Evolution to re-download + decrypt WhatsApp media and return base64.
+    Retries a few times since Evolution may need a moment to have the
+    encrypted media ready right after the webhook fires.
+    """
+    import asyncio
+    for attempt in range(3):
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.post(
+                    f"{EVOLUTION_BASE}/chat/getBase64FromMediaMessage/{instance_name}",
+                    headers=_headers(),
+                    json={"message": {"key": key}, "convertToMp4": False},
+                )
+                logger.info(f"getBase64 response (attempt {attempt+1}): status={resp.status_code} body={resp.text[:300]}")
+                if resp.status_code == 200:
+                    result = resp.json()
+                    b64 = result.get("base64") or (result.get("data") or {}).get("base64")
+                    if b64 and len(b64) > 100:
+                        mime = result.get("mimetype", "image/jpeg")
+                        data_uri = f"data:{mime};base64,{b64}"
+                        try:
+                            from app.services.storage_service import upload_base64
+                            public_url = await upload_base64(data_uri, folder="intara/whatsapp-media")
+                            return public_url
+                        except Exception as e:
+                            logger.warning(f"Cloudinary upload failed, falling back to base64: {e}")
+                            return data_uri
+                    else:
+                        logger.warning(f"getBase64 returned no base64 on attempt {attempt+1}. Keys: {list(result.keys())}")
+        except Exception as e:
+            logger.warning(f"Evolution base64 fetch failed (attempt {attempt+1}): {e}")
+        if attempt < 2:
+            await asyncio.sleep(1.5)
     return None
-
 
 async def _extract_image_url(data: dict, instance_name: str, key: dict) -> str | None:
     msg = data.get("message", {})
@@ -101,34 +107,43 @@ async def _extract_image_url(data: dict, instance_name: str, key: dict) -> str |
     b64 = image_msg.get("base64")
     if b64 and len(b64) > 100:
         mime = image_msg.get("mimetype", "image/jpeg")
-        return f"data:{mime};base64,{b64}"
+        data_uri = f"data:{mime};base64,{b64}"
+        try:
+            from app.services.storage_service import upload_base64
+            return await upload_base64(data_uri, folder="intara/whatsapp-media")
+        except Exception as e:
+            logger.warning(f"Cloudinary upload failed for inline base64, using data URI: {e}")
+            return data_uri
 
     if instance_name and key.get("id"):
         data_uri = await _fetch_base64_from_evolution(instance_name, key)
         if data_uri:
             return data_uri
 
-    url = image_msg.get("url") or data.get("mediaUrl") or data.get("media_url")
-    if url and str(url).startswith("http"):
-        return str(url)
-
+    # We deliberately do NOT fall back to the raw WhatsApp media URL —
+    # it is end-to-end encrypted (.enc) and unusable without the decrypt
+    # step above. Returning it would silently save a broken link.
+    logger.error(f"Could not decrypt image media for instance '{instance_name}', key={key.get('id')}")
     return None
 
 
 async def _extract_document_url(data: dict, instance_name: str, key: dict) -> str | None:
-    """
-    Extract a usable URL/base64 from a documentMessage payload.
-    Works the same way as _extract_image_url but reads documentMessage fields.
-    Supports PDF passports, KTP scans sent as files, etc.
-    """
     msg = data.get("message", {})
     doc_msg = msg.get("documentMessage", {}) if msg else {}
 
-    # 1. base64 already in payload
+    # 1. Inline base64 — upload to Cloudinary, don't store raw
     b64 = doc_msg.get("base64")
     if b64 and len(b64) > 100:
         mime = doc_msg.get("mimetype", "application/pdf")
-        return f"data:{mime};base64,{b64}"
+        data_uri = f"data:{mime};base64,{b64}"
+        try:
+            from app.services.storage_service import upload_base64
+            public_url = await upload_base64(data_uri, folder="intara/whatsapp-media")
+            if public_url:
+                return public_url
+        except Exception as e:
+            logger.warning(f"Cloudinary upload failed for inline document base64: {e}")
+            return data_uri
 
     # 2. Ask Evolution to decrypt and return base64
     if instance_name and key.get("id"):
@@ -142,8 +157,6 @@ async def _extract_document_url(data: dict, instance_name: str, key: dict) -> st
         return str(url)
 
     return None
-
-
 # ── JID resolution ─────────────────────────────────────────────────────────────
 
 async def resolve_lid(instance_name: str, lid: str, push_name: str | None) -> str | None:
@@ -377,7 +390,16 @@ async def process_webhook_data(body: dict):
                     await db.commit()
                     logger.info(f"[{business.name}] ✅ Image processed from {customer_jid}")
                 else:
-                    logger.info(f"[{business.name}] Image message but no usable URL — dropped")
+                    logger.warning(f"[{business.name}] Image decryption failed — notifying customer")
+                    try:
+                        await whatsapp_service.send_text_message(
+                            phone_number_id=business.evolution_instance_id,
+                            access_token=settings.EVOLUTION_API_KEY,
+                            to=customer_jid,
+                            text="Maaf, kami belum bisa memproses gambar Anda. Bisa kirim ulang? 🙏",
+                        )
+                    except Exception as e:
+                        logger.error(f"Failed to notify customer of image failure: {e}")
                 return
 
             # ── Document (PDF, etc.): treat same as image for AI vision ───

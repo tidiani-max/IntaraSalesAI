@@ -1396,7 +1396,7 @@ async def process_image_message(
 ) -> None:
     msg_type = MessageType.IMAGE if media_type == "image" else MessageType.DOCUMENT
 
-    db.add(Message(
+    inbound_msg = Message(
         id=uuid.uuid4(),
         conversation_id=conversation.id,
         direction=MessageDirection.INBOUND,
@@ -1405,7 +1405,8 @@ async def process_image_message(
         media_url=image_url,
         whatsapp_message_id=whatsapp_message_id,
         created_at=get_now_naive(),
-    ))
+    )
+    db.add(inbound_msg)
     conversation.last_message_at = get_now_naive()
 
     history = await load_conversation_history(db, conversation.id)
@@ -1444,6 +1445,7 @@ async def process_image_message(
     )
 
     if classification == "bukti_pembayaran":
+        inbound_msg.is_payment_screenshot = True
         await _handle_payment_screenshot(
             db=db, business=business, conversation=conversation,
             customer=customer, image_url=image_url,
@@ -1507,14 +1509,17 @@ async def process_image_message(
                 to=customer.whatsapp_phone,
                 text=clean_reply,
             )
-            db.add(Message(
-                id=uuid.uuid4(),
-                conversation_id=conversation.id,
-                direction=MessageDirection.OUTBOUND,
-                message_type=MessageType.TEXT,
-                content=clean_reply,
-                created_at=get_now_naive(),
-            ))
+            inbound_msg = Message(
+            id=uuid.uuid4(),
+            conversation_id=conversation.id,
+            direction=MessageDirection.INBOUND,
+            message_type=msg_type,
+            content=f"[{media_type}]" + (f" {filename}" if filename else ""),
+            media_url=image_url,
+            whatsapp_message_id=whatsapp_message_id,
+            created_at=get_now_naive(),
+        )
+        db.add(inbound_msg)
         logger.info(
             f"[{business.name}] Travel document ({doc_type_guess}) saved for "
             f"{customer.whatsapp_phone} via {media_type}"
