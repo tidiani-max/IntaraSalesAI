@@ -35,6 +35,7 @@ async def list_conversations(
             selectinload(Conversation.messages),
             selectinload(Conversation.customer),
             selectinload(Conversation.documents),   # ← was missing → caused MissingGreenlet 500
+            selectinload(Conversation.complaints),
         )
         .order_by(Conversation.last_message_at.desc())
     )
@@ -58,6 +59,7 @@ async def get_conversation(
             selectinload(Conversation.messages),
             selectinload(Conversation.customer),
             selectinload(Conversation.documents),   # ← was missing here too
+            selectinload(Conversation.complaints),
         )
     )
     conv = result.scalar_one_or_none()

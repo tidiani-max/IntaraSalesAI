@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
-import { conversationsApi } from "@/lib/api";
+import { conversationsApi, complaintsApi } from "@/lib/api";
 import { Conversation, Message, Complaint } from "@/types";
 import toast from "react-hot-toast";
 import { usePolling } from "@/hooks/usePolling";
@@ -488,7 +488,7 @@ export default function ConversationsPage() {
   const handleComplaintUpdate = async (id: string, status: string) => {
     if (!selected) return;
     try {
-      await (conversationsApi as any).updateComplaint?.(id, { status });
+      await complaintsApi.update(id, { status });
       const r = await conversationsApi.get(selected.id);
       setSelected(r.data);
       toast.success("Status komplain diperbarui");

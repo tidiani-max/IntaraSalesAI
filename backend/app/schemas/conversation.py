@@ -43,6 +43,22 @@ class DocumentResponse(BaseModel):
         from_attributes = True
 
 
+
+class ComplaintSummary(BaseModel):
+    id:                UUID
+    category:          str
+    description:       str
+    status:            str
+    image_url:         Optional[str] = None
+    resolution_notes:  Optional[str] = None
+    resolved_by:       Optional[str] = None
+    created_at:        datetime
+
+    class Config:
+        from_attributes = True
+
+
+
 class ConversationResponse(BaseModel):
     id:               UUID
     customer_id:      UUID
@@ -57,6 +73,7 @@ class ConversationResponse(BaseModel):
 
     messages:         Optional[List[MessageResponse]]  = None
     documents:        Optional[List[DocumentResponse]] = None
+    complaints:        Optional[List[ComplaintSummary]] = None
 
     class Config:
         from_attributes = True

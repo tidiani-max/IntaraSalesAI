@@ -95,6 +95,6 @@ class Complaint(Base):
     # ── Relationships ─────────────────────────────────────────────────────────────
     business: Mapped["Business"] = relationship("Business")
     customer: Mapped["Customer"] = relationship("Customer")
-    conversation: Mapped["Conversation"] = relationship("Conversation")
+    conversation: Mapped["Conversation"] = relationship("Conversation", back_populates="complaints")
     order: Mapped["Order"] = relationship("Order")
     appointment: Mapped["Appointment"] = relationship("Appointment")
