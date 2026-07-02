@@ -179,6 +179,7 @@ function DocumentsPanel({
   onReject: (docId: string) => void;
 }) {
   const [enlarged, setEnlarged] = useState<string | null>(null);
+  const [imgFailed, setImgFailed] = useState<Record<string, boolean>>({});
 
   if (!documents || documents.length === 0) return (
     <div style={{ padding: "16px", background: C.bg, borderRadius: 12, textAlign: "center" }}>
@@ -208,9 +209,9 @@ function DocumentsPanel({
               </span>
             </div>
 
-            {/* Thumbnail */}
+            {/* Thumbnail — always try image preview first, fall back to link on error */}
             {doc.file_url && (
-              doc.file_url.startsWith("data:") ? (
+              !imgFailed[doc.id] ? (
                 <img
                   src={doc.file_url}
                   alt={doc.document_type}
@@ -220,7 +221,7 @@ function DocumentsPanel({
                     borderRadius: 8, cursor: "zoom-in", marginBottom: 8,
                     border: `1px solid ${C.border}`,
                   }}
-                  onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                  onError={() => setImgFailed(prev => ({ ...prev, [doc.id]: true }))}
                 />
               ) : (
                 <a href={doc.file_url}

@@ -291,6 +291,10 @@ def downgrade() -> None:
 def upgrade() -> None:
 def downgrade() -> None:
 
+=== FILE: ./backend/migrations/versions/b8e91f4a2c73_widen_message_media_url.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
 === FILE: ./backend/migrations/versions/f2a8c9b1d3e6_add_tracking_carrier_name_to_orders.py ===
 def upgrade() -> None:
 def downgrade() -> None:
@@ -313,10 +317,6 @@ def upgrade():
 def downgrade():
 
 === FILE: ./backend/migrations/versions/057f4a3a75c8_add_coupons_enabled_to_businesses.py ===
-def upgrade() -> None:
-def downgrade() -> None:
-
-=== FILE: ./backend/migrations/versions/d4e7f8a2c9b1_convert_coupons_id_to_uuid.py ===
 def upgrade() -> None:
 def downgrade() -> None:
 
@@ -538,7 +538,7 @@ def _sync_stock(product: Product) -> None:
 
 === FILE: ./backend/app/routes/orders.py ===
 def _order_options():
-def _confirm_message(order: Order, language: str) -> str:
+def _confirm_message(order: Order, language: str = "indonesian") -> str:
 
 === FILE: ./backend/app/routes/dashboard.py ===
 def get_period_start(period: str) -> Optional[datetime]:

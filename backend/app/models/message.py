@@ -40,7 +40,7 @@ class Message(Base):
     )
 
     content: Mapped[str] = mapped_column(Text, nullable=True)
-    media_url: Mapped[str] = mapped_column(String(500), nullable=True)
+    media_url: Mapped[str] = mapped_column(Text, nullable=True)
     media_id: Mapped[str] = mapped_column(String(255), nullable=True)
     whatsapp_message_id: Mapped[str] = mapped_column(String(255), nullable=True)
     ocr_text: Mapped[str] = mapped_column(Text, nullable=True)

@@ -39,6 +39,8 @@ logging.basicConfig(
     level=logging.INFO if settings.ENVIRONMENT == "development" else logging.WARNING,
     format="%(asctime)s — %(name)s — %(levelname)s — %(message)s",
 )
+logging.getLogger("sqlalchemy.engine").propagate = False
+
 logger = logging.getLogger(__name__)
 
 UPLOAD_DIR = "uploads"

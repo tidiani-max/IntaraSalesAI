@@ -31,51 +31,33 @@ def _order_options():
 
 
 # ── Confirmation messages ──────────────────────────────────────────────────────
-def _confirm_message(order: Order, language: str) -> str:
-    lang = (language or "french").lower()
+def _confirm_message(order: Order, language: str = "indonesian") -> str:
     total = f"{float(order.total_amount):,.0f}".replace(",", ".")
 
     item_lines = []
     for item in order.items:
         parts = [f"{item.quantity}x {item.product_name}"]
         if item.color:
-            parts.append(f"couleur: {item.color}" if lang == "french" else f"dalen: {item.color}")
+            parts.append(f"warna: {item.color}")
         if item.size:
-            parts.append(f"taille: {item.size}" if lang == "french" else f"pointure: {item.size}")
+            parts.append(f"ukuran: {item.size}")
         item_lines.append(" — ".join(parts))
 
     items_text = "\n".join(f"• {l}" for l in item_lines)
 
-    # Ligne promo si applicable
     promo_line = ""
     if order.promotion_discount:
         discount = f"{float(order.promotion_discount):,.0f}".replace(",", ".")
-        promo_line = (
-            f"\n🏷️ Réduction promo: -{discount} FCFA\n"
-            if lang != "bambara"
-            else f"\n🏷️ Nafama: -{discount} FCFA\n"
-        )
+        promo_line = f"\n🏷️ Diskon promo: -Rp {discount}\n"
 
-    if lang == "bambara":
-        return (
-            f"Awo! I ka kɔnɔ sɔrɔra ✅\n\n"
-            f"📦 {items_text}\n"
-            f"{promo_line}"
-            f"💰 Hakɛ bɛɛ: {total} FCFA\n\n"
-            f"🚗 Chauffeur bɛ na i fe joona, Inch'Allah.\n"
-            f"A bɛ i wele ka na i yɔrɔ la."
-        )
-    else:
-        return (
-            f"✅ Votre commande #{order.order_number} est confirmée !\n\n"
-            f"📦 Articles:\n{items_text}\n"
-            f"{promo_line}"
-            f"💰 Total: {total} FCFA\n\n"
-            f"🚗 Le livreur va vous contacter très bientôt, Inch'Allah !\n"
-            f"Merci de votre confiance 🙏"
-        )
-
-
+    return (
+        f"✅ Pesanan Anda #{order.order_number} telah dikonfirmasi!\n\n"
+        f"📦 Item:\n{items_text}\n"
+        f"{promo_line}"
+        f"💰 Total: Rp {total}\n\n"
+        f"🚗 Kurir akan segera menghubungi Anda, Insya Allah!\n"
+        f"Terima kasih atas kepercayaan Anda 🙏"
+    )
 # ── Routes ─────────────────────────────────────────────────────────────────────
 
 @router.get("/", response_model=List[OrderResponse])
@@ -130,7 +112,7 @@ async def update_order_status(
     # Notify customer via WhatsApp
     try:
         from app.services.message_processor import send_order_status_message
-        send_order_status_message(order, business)
+        await send_order_status_message(order, business)
     except Exception as e:
         logger.error(f"Status notification failed: {e}")
 
@@ -162,7 +144,7 @@ async def confirm_order(
         try:
             from app.services import whatsapp_service
             message = _confirm_message(order, order.customer_language or "french")
-            whatsapp_service.send_text_message(
+            await whatsapp_service.send_text_message(
                 phone_number_id=business.evolution_instance_id,
                 access_token=settings.EVOLUTION_API_KEY,
                 to=order.customer_phone,
