@@ -127,6 +127,7 @@ async def create_transaction(
         "internalOrderId": order_id,
         "grossAmount": amount_idr,
         "callbackTarget": f"{settings.BACKEND_URL}/subscription/notification",
+        "finishRedirectUrl": f"{settings.FRONTEND_URL}/dashboard/payment/success",
         "customer": {
             "id": str(business.id),
             "name": business.name,
