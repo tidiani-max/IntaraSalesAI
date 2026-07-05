@@ -13,6 +13,16 @@ GREEN='\033[0;32m'; YELLOW='\033[1;33m'; RED='\033[0;31m'; NC='\033[0m'
 
 echo -e "${GREEN}=== Starting Fresh Deployment for $DOMAIN ===${NC}"
 
+# Prevent this from running at the same time as redeploy.sh (or itself
+# twice). Same lockfile as redeploy.sh so the two scripts can't race
+# each other's "alembic upgrade head" step.
+LOCKFILE="/tmp/intara_deploy.lock"
+exec 200>"$LOCKFILE"
+if ! flock -n 200; then
+    echo -e "${RED}ERROR: Another deploy is already running. Aborting.${NC}"
+    exit 1
+fi
+
 # 1. Firewall
 echo -e "${GREEN}[1/8] Configuring Firewall...${NC}"
 if command -v ufw > /dev/null; then

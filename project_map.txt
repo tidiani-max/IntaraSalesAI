@@ -76,6 +76,10 @@ function formatPhone(raw?: string | null) {
 function waLink(raw?: string | null) { return formatPhone(raw).replace(/[^0-9]/g, ""); }
 function timeAgo(d: string) {
 
+=== FILE: ./frontend/app/dashboard/payment/success/page.tsx ===
+type Status = "checking" | "active" | "pending" | "failed";
+export default function PaymentSuccessPage() {
+
 === FILE: ./frontend/app/dashboard/coupons/page.tsx ===
 const C = {
 function formatCurrency(value: number): string {
@@ -271,6 +275,14 @@ export default nextConfig;
 def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
 
+=== FILE: ./backend/migrations/versions/e992454cbb4c_merge_heads.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
+=== FILE: ./backend/migrations/versions/b347dec7c25a_add_complaints_table.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
 === FILE: ./backend/migrations/versions/f9d34519bbc6_alter_business_timestamps_timezone.py ===
 def upgrade():
 def downgrade():
@@ -406,6 +418,7 @@ class PromotionOut(BaseModel):
 === FILE: ./backend/app/schemas/conversation.py ===
 class MessageResponse(BaseModel):
 class DocumentResponse(BaseModel):
+class ComplaintSummary(BaseModel):
 class ConversationResponse(BaseModel):
 class ConversationStateUpdate(BaseModel):
 
