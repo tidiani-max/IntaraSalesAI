@@ -1,7 +1,13 @@
 #!/bin/bash
 # ==============================================================================
 # DEPLOYMENT SCRIPT — sales.intaraai.com (Docker Compose Edition)
-# Full fresh deploy — wipes DB, runs migrations, restores from VPS backup
+# Full fresh deploy — WIPES THE DATABASE, runs migrations, restores from backup.
+#
+# ⚠️  EMERGENCY / FIRST-TIME-SETUP USE ONLY. ⚠️
+# For routine updates use redeploy.sh instead — it never touches the database.
+#
+# This script requires typing a confirmation phrase before it will proceed,
+# specifically so it can never be run by accident.
 # ==============================================================================
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOMAIN="sales.intaraai.com"
@@ -10,6 +16,19 @@ FE_PORT="5663"
 BE_PORT="5664"
 
 GREEN='\033[0;32m'; YELLOW='\033[1;33m'; RED='\033[0;31m'; NC='\033[0m'
+
+echo -e "${RED}=============================================================${NC}"
+echo -e "${RED}  WARNING: This script WIPES the production database.${NC}"
+echo -e "${RED}  It will DROP whatsapp_saas_indonesia and recreate it empty${NC}"
+echo -e "${RED}  before restoring from whatever backup file it finds.${NC}"
+echo -e "${RED}  If you just want to deploy new code, press Ctrl+C now and${NC}"
+echo -e "${RED}  run ./redeploy.sh instead — it does NOT touch the database.${NC}"
+echo -e "${RED}=============================================================${NC}"
+read -p "Type exactly WIPE PRODUCTION DATA to continue: " CONFIRM
+if [ "$CONFIRM" != "WIPE PRODUCTION DATA" ]; then
+    echo -e "${YELLOW}Confirmation not matched. Aborting — nothing was touched.${NC}"
+    exit 0
+fi
 
 echo -e "${GREEN}=== Starting Fresh Deployment for $DOMAIN ===${NC}"
 
@@ -24,7 +43,7 @@ if ! flock -n 200; then
 fi
 
 # 1. Firewall
-echo -e "${GREEN}[1/8] Configuring Firewall...${NC}"
+echo -e "${GREEN}[1/9] Configuring Firewall...${NC}"
 if command -v ufw > /dev/null; then
     sudo ufw allow OpenSSH
     sudo ufw allow 'Nginx Full'
@@ -33,16 +52,19 @@ if command -v ufw > /dev/null; then
 fi
 
 # 2. Prerequisites
-echo -e "${GREEN}[2/8] Verifying Prerequisites...${NC}"
+echo -e "${GREEN}[2/9] Verifying Prerequisites...${NC}"
 command -v docker > /dev/null || { sudo apt-get update && sudo apt-get install -y docker.io; }
 docker compose version > /dev/null 2>&1 || sudo apt-get install -y docker-compose-plugin
 command -v nginx > /dev/null || sudo apt-get install -y nginx
 command -v certbot > /dev/null || sudo apt-get install -y certbot python3-certbot-nginx
 
 # 3. Env file
-echo -e "${GREEN}[3/8] Setting up environment...${NC}"
+echo -e "${GREEN}[3/9] Setting up environment...${NC}"
 ENV_PATH="$SRC_DIR/backend/.env"
 
+# NOTE: this heredoc writes backend/.env from the values embedded below.
+# If you rotate any secret, update it here AND on the VPS file directly —
+# whichever was changed last wins the next time this script runs.
 cat <<'EOF' > "$ENV_PATH"
 SECRET_KEY=super-secret-production-key-minimum-32-characters-abc123xyz456
 ALGORITHM=HS256
@@ -88,10 +110,9 @@ EOF
 set -a; source "$ENV_PATH"; set +a
 
 # 4. Backup existing VPS data BEFORE wiping
-echo -e "${GREEN}[4/8] Backing up existing database from VPS...${NC}"
+echo -e "${GREEN}[4/9] Backing up existing database from VPS...${NC}"
 cd "$SRC_DIR"
 
-# Check if db container is running and has data
 DB_RUNNING=$(docker compose ps db --format json 2>/dev/null | grep -c "running" || true)
 if [ "$DB_RUNNING" -gt 0 ]; then
     BUSINESSES_COUNT=$(docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia -tAc "SELECT COUNT(*) FROM businesses;" 2>/dev/null || echo "0")
@@ -108,6 +129,13 @@ if [ "$DB_RUNNING" -gt 0 ]; then
             -f /tmp/vps_auto_backup.sql
         docker compose cp db:/tmp/vps_auto_backup.sql "$SRC_DIR/local_data_fresh.sql"
         echo -e "${GREEN}VPS data backed up to local_data_fresh.sql${NC}"
+
+        # ALSO copy to a timestamped, never-overwritten backup folder so a
+        # second run of this script (or any mistake) can never destroy the
+        # only copy of the pre-wipe data.
+        mkdir -p "$SRC_DIR/db_backups"
+        cp "$SRC_DIR/local_data_fresh.sql" "$SRC_DIR/db_backups/pre_wipe_$(date +%Y%m%d_%H%M%S).sql"
+        echo -e "${GREEN}Also archived to db_backups/ (kept permanently).${NC}"
     else
         echo -e "${YELLOW}No business data on VPS, skipping backup.${NC}"
     fi
@@ -116,7 +144,7 @@ else
 fi
 
 # 5. Wipe DB and start fresh
-echo -e "${GREEN}[5/8] Resetting database...${NC}"
+echo -e "${GREEN}[5/9] Resetting database...${NC}"
 docker compose down 2>/dev/null || true
 docker compose up -d db redis
 
@@ -128,21 +156,39 @@ docker compose exec -T db psql -U evolution -d postgres -c \
 docker compose exec -T db psql -U evolution -d postgres -c "DROP DATABASE IF EXISTS whatsapp_saas_indonesia;"
 docker compose exec -T db psql -U evolution -d postgres -c "CREATE DATABASE whatsapp_saas_indonesia;"
 
-echo -e "${YELLOW}Starting all containers...${NC}"
-docker compose up -d --build
+# 6. Build with NO CACHE — guarantees new files/models are actually included
+echo -e "${GREEN}[6/9] Building containers (no cache)...${NC}"
+docker compose build --no-cache
 if [ $? -ne 0 ]; then echo -e "${RED}ERROR: Build failed!${NC}"; exit 1; fi
 
-echo -e "${YELLOW}Waiting 15 seconds for backend...${NC}"
-sleep 15
+echo -e "${YELLOW}Starting all containers...${NC}"
+docker compose up -d
+if [ $? -ne 0 ]; then echo -e "${RED}ERROR: Failed to start containers!${NC}"; exit 1; fi
 
-# 6. Run migrations
-echo -e "${GREEN}[6/8] Running Alembic migrations...${NC}"
+echo -e "${YELLOW}Waiting for backend to respond...${NC}"
+BACKEND_READY=false
+for i in $(seq 1 24); do
+    if curl -sf http://localhost:$BE_PORT/docs > /dev/null 2>&1; then
+        BACKEND_READY=true
+        break
+    fi
+    echo "  Waiting... ($((i * 5))s)"
+    sleep 5
+done
+if [ "$BACKEND_READY" = false ]; then
+    echo -e "${RED}ERROR: Backend did not come up. Recent logs:${NC}"
+    docker compose logs backend --tail 60
+    exit 1
+fi
+
+# 7. Run migrations
+echo -e "${GREEN}[7/9] Running Alembic migrations...${NC}"
 docker compose exec -T backend alembic upgrade head
 if [ $? -ne 0 ]; then echo -e "${RED}ERROR: Migration failed!${NC}"; exit 1; fi
 echo -e "${GREEN}Migrations complete.${NC}"
 
-# 7. Restore data
-echo -e "${GREEN}[7/8] Restoring seed data...${NC}"
+# 8. Restore data
+echo -e "${GREEN}[8/9] Restoring seed data...${NC}"
 if [ -f "$SRC_DIR/local_data_fresh.sql" ]; then
     echo -e "${YELLOW}Restoring from local_data_fresh.sql...${NC}"
     docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia < "$SRC_DIR/local_data_fresh.sql"
@@ -153,8 +199,8 @@ else
     echo -e "${YELLOW}No local_data_fresh.sql found — skipping restore. Clean install.${NC}"
 fi
 
-# 8. Nginx + SSL
-echo -e "${GREEN}[8/8] Writing Nginx config...${NC}"
+# 9. Nginx + SSL
+echo -e "${GREEN}[9/9] Writing Nginx config...${NC}"
 NGINX_CONF="/etc/nginx/sites-available/$DOMAIN"
 sudo tee "$NGINX_CONF" > /dev/null <<EOF
 server {

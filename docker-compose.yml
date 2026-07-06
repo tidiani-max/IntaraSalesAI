@@ -1,3 +1,13 @@
+# ==============================================================================
+# whatsapp-saas — docker-compose.yml
+#
+# DATA SAFETY NOTE:
+# pg_data, redis_data, ev_instances, ev_store, and uploads are named volumes.
+# They persist across `docker compose up`, `restart`, `build`, and even
+# `down` (without -v). NOTHING in this file or in redeploy.sh ever deletes
+# them. Only running `docker compose down -v` (never do this in production)
+# or the explicit DB wipe inside deploy.sh can destroy this data.
+# ==============================================================================
 services:
   db:
     image: postgres:15-alpine
