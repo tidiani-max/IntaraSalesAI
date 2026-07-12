@@ -94,8 +94,18 @@ if [ "$VERSION_ROWS" -gt 1 ]; then
     exit 1
 fi
 
+# Take a Postgres advisory lock before migrating so that even if something
+# else (a manual alembic run, CI, a separate script) tries to migrate at
+# the exact same time, it blocks instead of racing and corrupting
+# alembic_version. Lock auto-releases when this psql session ends.
+docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia -c "SELECT pg_advisory_lock(727271);"
+
 docker compose run --rm -T backend alembic upgrade head
-if [ $? -ne 0 ]; then echo -e "${RED}ERROR: Migration failed!${NC}"; exit 1; fi
+MIGRATION_EXIT=$?
+
+docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia -c "SELECT pg_advisory_unlock(727271);"
+
+if [ $MIGRATION_EXIT -ne 0 ]; then echo -e "${RED}ERROR: Migration failed!${NC}"; exit 1; fi
 
 # 5. Restart backend to make sure it's running post-migration on a clean process
 echo -e "${GREEN}[6/7] Restarting backend...${NC}"
