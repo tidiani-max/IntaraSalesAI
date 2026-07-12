@@ -206,6 +206,7 @@ export interface Order {
   customer_phone?: string | null;
   delivery_address?: string | null;
   customer_language?: string | null;
+  notes?: string | null; 
 
   // Tracking
   tracking_company?: string | null;
@@ -272,6 +273,18 @@ export interface CustomerDocument {
   created_at: string;
 }
 
+export type ComplaintStatus = "open" | "acknowledged" | "resolving" | "resolved" | "closed";
+
+export interface Complaint {
+  id: string;
+  complaint_type: string;
+  subject: string;
+  description: string;
+  status: ComplaintStatus;
+  resolution_notes?: string | null;
+  created_at: string;
+}
+
 export interface Conversation {
   id: string;
   customer_id: string;
@@ -283,6 +296,7 @@ export interface Conversation {
   collected_data?: string | null;
   messages?: Message[];
   documents?: CustomerDocument[];
+  complaints?: Complaint[];
 }
 
 export interface TravelPackage {

@@ -234,6 +234,16 @@ const VOCAB: Record<BusinessType, TypeVocab> = {
   },
 };
 
+const SHOW_PAYMENT_APPOINTMENT_TYPES = new Set<BusinessType>([
+  "health",
+  "education",
+  "events",
+]);
+
+function shouldShowAppointmentPayment(type: BusinessType | null): boolean {
+  return !!type && SHOW_PAYMENT_APPOINTMENT_TYPES.has(type);
+}
+
 function getVocab(type: BusinessType | null): TypeVocab {
   return VOCAB[type ?? "service_information"] ?? VOCAB.service_information;
 }
@@ -408,24 +418,57 @@ function WalkInModal({ v, onClose, onCreated }: { v: TypeVocab; onClose: () => v
   );
 }
 
+function PaymentProofModal({ url, onClose }: { url: string; onClose: () => void }) {
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.8)", zIndex: 3500, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+      <div onClick={e => e.stopPropagation()} style={{ background: C.white, borderRadius: 20, overflow: "hidden", maxWidth: 480, width: "100%" }}>
+        <div style={{ padding: "16px 20px", borderBottom: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ fontWeight: 800, fontSize: 14 }}>📸 Bukti Pembayaran</span>
+          <button onClick={onClose} style={{ background: C.bg, border: "none", borderRadius: "50%", width: 30, height: 30, cursor: "pointer" }}>✕</button>
+        </div>
+        <div style={{ padding: 20 }}>
+          <img src={url} alt="bukti" style={{ width: "100%", borderRadius: 10, maxHeight: 460, objectFit: "contain" }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Detail panel (PAYMENT SECTION REMOVED) ────────────────────────────────────
-function DetailPanel({ appt, business, v, logoDataUrl, onClose, onConfirm, onDone, onCancel, acting }: {
+function DetailPanel({ appt, business, v, logoDataUrl, onClose, onConfirm, onConfirmPayment, onDone, onCancel, acting }: {
   appt: Appointment; business: Business | null; v: TypeVocab; logoDataUrl?: string;
   onClose: () => void;
   onConfirm: (id: string) => Promise<void>;
+  onConfirmPayment: (id: string) => Promise<void>;
   onDone: (id: string) => Promise<void>;
   onCancel: (id: string) => Promise<void>;
   acting: string | null;
 }) {
+  const [showProof, setShowProof] = useState(false);
   const st  = STATUS[appt.status];
   const isActing   = acting === appt.id;
+  const payStatus = appt.payment_status;
+  const paymentCleared = payStatus === "paid" || payStatus === "cod" || payStatus === "free";
+  const needsPaymentConfirm = payStatus === "screenshot_received";
+  const showPayment = shouldShowAppointmentPayment(business?.business_type ?? null);
+  const PAY_LABEL: Record<string, { label: string; color: string; bg: string; border: string }> = {
+    pending:             { label: "⏳ Belum Bayar",    color: "#92400E", bg: "#FFFBEB", border: "#FDE68A" },
+    screenshot_received: { label: "📸 Bukti Diterima", color: "#1E40AF", bg: "#EFF6FF", border: "#BFDBFE" },
+    paid:                { label: "✅ Lunas",           color: "#065F46", bg: "#ECFDF5", border: "#6EE7B7" },
+    cod:                 { label: "💵 COD",             color: "#065F46", bg: "#ECFDF5", border: "#6EE7B7" },
+    free:                { label: "🆓 Gratis",          color: "#374151", bg: "#F3F4F6", border: "#E5E7EB" },
+  };
+  const pay = PAY_LABEL[payStatus] || PAY_LABEL.pending;
   const isWalkIn   = appt.appointment_type === "walk_in";
-  const canConfirm = appt.status === "pending";
+  const canConfirm = appt.status === "pending" && (!showPayment || paymentCleared);
   const canDone    = appt.status === "confirmed";
   const canCancel  = appt.status === "pending" || appt.status === "confirmed";
 
   return (
     <div style={{ width: 400, flexShrink: 0, background: C.white, border: `1px solid ${C.border}`, borderRadius: 20, boxShadow: "0 8px 32px rgba(0,0,0,0.08)", position: "sticky", top: 20, maxHeight: "calc(100vh - 40px)", overflowY: "auto" }}>
+    {showProof && appt.payment_screenshot_url && (
+        <PaymentProofModal url={appt.payment_screenshot_url} onClose={() => setShowProof(false)} />
+      )}
       <div style={{ padding: "18px 22px", borderBottom: `1px solid ${C.border}`, background: isWalkIn ? "#EEF2FF" : "#FFFCF5", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
           <p style={{ fontSize: 11, color: isWalkIn ? "#6366F1" : C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1, margin: 0 }}>
@@ -469,6 +512,36 @@ function DetailPanel({ appt, business, v, logoDataUrl, onClose, onConfirm, onDon
           )}
           {!appt.customer_name && !appt.customer_phone && <p style={{ fontSize: 13, color: C.muted, fontStyle: "italic" }}>Data tidak tersedia</p>}
         </div>
+
+        {/* Payment proof — only for business types that track payment on appointments */}
+        {showPayment && appt.payment_amount != null && (
+          <div style={{ background: pay.bg, border: `1px solid ${pay.border}`, borderRadius: 14, padding: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <p style={{ fontSize: 11, fontWeight: 700, color: pay.color, textTransform: "uppercase", letterSpacing: 1, margin: 0 }}>Pembayaran</p>
+              <span style={{ fontSize: 12, fontWeight: 700, color: pay.color }}>{pay.label}</span>
+            </div>
+            {Number(appt.payment_amount) > 0 && (
+              <p style={{ fontSize: 18, fontWeight: 900, color: NAVY, margin: "0 0 10px" }}>
+                Rp {Number(appt.payment_amount).toLocaleString("id-ID")}
+              </p>
+            )}
+            {appt.payment_method && (
+              <p style={{ fontSize: 13, color: C.muted, margin: "0 0 10px" }}>Metode: {appt.payment_method}</p>
+            )}
+            {appt.payment_screenshot_url && (
+              <button onClick={() => setShowProof(true)}
+                style={{ width: "100%", padding: 10, borderRadius: 10, background: C.white, border: `1px solid ${pay.border}`, color: pay.color, fontWeight: 700, fontSize: 13, cursor: "pointer", marginBottom: needsPaymentConfirm ? 10 : 0 }}>
+                🔍 Lihat Bukti Transfer
+              </button>
+            )}
+            {needsPaymentConfirm && (
+              <button onClick={() => onConfirmPayment(appt.id)} disabled={isActing}
+                style={{ width: "100%", padding: 12, borderRadius: 10, background: isActing ? "#9CA3AF" : "#1E40AF", color: "white", border: "none", fontWeight: 800, fontSize: 14, cursor: isActing ? "not-allowed" : "pointer" }}>
+                {isActing ? "Memproses…" : "✅ Konfirmasi Pembayaran"}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Details */}
         <div style={{ background: C.bg, borderRadius: 14, padding: 16 }}>
@@ -527,6 +600,9 @@ function DetailPanel({ appt, business, v, logoDataUrl, onClose, onConfirm, onDon
   );
 }
 
+// ── Payment proof modal (same pattern as orders page) ─────────────────────
+
+
 // ══════════════════════════════════════════════════════════════════════════════
 // MAIN PAGE
 // ══════════════════════════════════════════════════════════════════════════════
@@ -569,7 +645,16 @@ export default function AppointmentsPage() {
     } catch (err: any) { toast.error(err?.response?.data?.detail || "Gagal."); }
     finally { setActing(null); }
   };
-
+const handleConfirmPayment = async (id: string) => {
+    setActing(id);
+    try {
+      const res = await appointmentsApi.confirmPayment(id);
+      toast.success("✅ Pembayaran dikonfirmasi!");
+      setAppointments(prev => prev.map(a => a.id === id ? res.data : a));
+      setSelected(res.data);
+    } catch (err: any) { toast.error(err?.response?.data?.detail || "Gagal mengonfirmasi pembayaran."); }
+    finally { setActing(null); }
+  };
   const handleDone = async (id: string) => {
     setActing(id);
     try {
@@ -752,6 +837,7 @@ export default function AppointmentsPage() {
               appt={selected} business={business} v={v} logoDataUrl={logoDataUrl}
               onClose={() => setSelected(null)}
               onConfirm={handleConfirm}
+              onConfirmPayment={handleConfirmPayment}
               onDone={handleDone}
               onCancel={handleCancel}
               acting={acting}

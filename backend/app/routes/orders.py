@@ -50,10 +50,15 @@ def _confirm_message(order: Order, language: str = "indonesian") -> str:
         discount = f"{float(order.promotion_discount):,.0f}".replace(",", ".")
         promo_line = f"\n🏷️ Diskon promo: -Rp {discount}\n"
 
+    coupon_line = ""
+    if order.notes and order.notes.startswith("Kupon "):
+        coupon_line = f"\n🎟️ {order.notes}\n"
+
     return (
         f"✅ Pesanan Anda #{order.order_number} telah dikonfirmasi!\n\n"
         f"📦 Item:\n{items_text}\n"
         f"{promo_line}"
+        f"{coupon_line}"
         f"💰 Total: Rp {total}\n\n"
         f"🚗 Kurir akan segera menghubungi Anda, Insya Allah!\n"
         f"Terima kasih atas kepercayaan Anda 🙏"
@@ -215,28 +220,28 @@ async def update_order(
             )
 
         if order.tracking_company and order.tracking_number and order.customer_phone:
-            try:
-                from app.services import whatsapp_service
-                message = (
-                    f"📦 Pesanan Anda #{order.order_number} sudah dikirim!\n\n"
-                    f"🚚 Kurir: *{order.tracking_company}*\n"
-                    f"📋 No. Resi: *{order.tracking_number}*\n\n"
-                    f"Lacak paket Anda di website resmi {order.tracking_company}.\n"
-                    f"Terima kasih sudah berbelanja! 🙏"
-                )
-                await whatsapp_service.send_text_message(
-                    phone_number_id=business.evolution_instance_id,
-                    access_token=settings.EVOLUTION_API_KEY,
-                    to=order.customer_phone,
-                    text=message,
-                )
-                order.tracking_sent_at = datetime.utcnow()
-            except Exception as e:
-                logger.error(f"Tracking WA notification failed: {e}")
+            from app.services import whatsapp_service
+            message = (
+                f"📦 Pesanan Anda #{order.order_number} sudah dikirim!\n\n"
+                f"🚚 Kurir: *{order.tracking_company}*\n"
+                f"📋 No. Resi: *{order.tracking_number}*\n\n"
+                f"Lacak paket Anda di website resmi {order.tracking_company}.\n"
+                f"Terima kasih sudah berbelanja! 🙏"
+            )
+            resp = await whatsapp_service.send_text_message(
+                phone_number_id=business.evolution_instance_id,
+                access_token=settings.EVOLUTION_API_KEY,
+                to=order.customer_phone,
+                text=message,
+            )
+            if resp is None or resp.status_code >= 400:
+                detail = resp.text[:200] if resp is not None else "evolution_instance_id kosong/tidak valid"
+                logger.error(f"Tracking WA notification failed: {detail}")
                 raise HTTPException(
                     status_code=502,
-                    detail="Gagal mengirim WhatsApp ke pelanggan. Info resi tidak disimpan.",
+                    detail=f"Gagal mengirim WhatsApp ke pelanggan ({detail}). Info resi tidak disimpan.",
                 )
+            order.tracking_sent_at = datetime.utcnow()
 
     await db.commit()
     await db.refresh(order)

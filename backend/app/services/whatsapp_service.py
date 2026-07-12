@@ -26,6 +26,32 @@ _EVOLUTION_HEADERS = {
 }
 
 
+def _normalize_id_phone(phone: str) -> str:
+    """
+    Normalize a phone number to Indonesian international format (62...)
+    before sending to Evolution API. Handles:
+      - Already-formatted JIDs (e.g. "6288...@s.whatsapp.net") — passed through
+      - Local format with leading 0 (e.g. "088289943397") → "6288289943397"
+      - Numbers missing country code entirely → prefixed with 62
+    """
+    if not phone:
+        return phone
+
+    if "@" in phone:
+        local, domain = phone.split("@", 1)
+    else:
+        local, domain = phone, None
+
+    digits = "".join(c for c in local if c.isdigit())
+
+    if digits.startswith("0"):
+        digits = "62" + digits[1:]
+    elif not digits.startswith("62"):
+        digits = "62" + digits
+
+    return f"{digits}@{domain}" if domain else digits
+
+
 def _wav_b64_to_ogg_b64_sync(raw_b64: str, source_mime: str = "audio/wav") -> tuple[str, str]:
     """
     Convert raw base64 audio (WAV or MP3) → raw base64 OGG/Opus.
@@ -92,6 +118,8 @@ async def send_text_message(
         logger.error("send_text_message: missing phone_number_id")
         return None
 
+    to = _normalize_id_phone(to)
+
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(
@@ -133,6 +161,8 @@ async def send_audio_message(
     if not phone_number_id or not audio_data_uri:
         logger.error("send_audio_message: missing phone_number_id or audio")
         return False
+
+    to = _normalize_id_phone(to)
 
     source_mime = "audio/wav"
     if audio_data_uri.startswith("data:"):
@@ -182,6 +212,7 @@ async def send_image_message(
     """Send an image message via Evolution API v2.3.7."""
     if not phone_number_id:
         return None
+    to = _normalize_id_phone(to)
     try:
         async with httpx.AsyncClient(timeout=20.0) as client:
             resp = await client.post(
@@ -211,6 +242,7 @@ async def send_video_message(
     """Send a video message via Evolution API v2.3.7."""
     if not phone_number_id:
         return None
+    to = _normalize_id_phone(to)
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(

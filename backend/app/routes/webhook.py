@@ -17,6 +17,7 @@ from app.services.message_processor import (
     process_text_message,
     process_image_message,
 )
+from app.services import whatsapp_service   # ← ADD THIS
 from app.redis_client import redis_set, redis_get, get_redis  # ✅ Added get_redis
 from app.config import settings
 
@@ -79,7 +80,7 @@ async def _fetch_base64_from_evolution(instance_name: str, key: dict) -> str | N
                     json={"message": {"key": key}, "convertToMp4": False},
                 )
                 logger.info(f"getBase64 response (attempt {attempt+1}): status={resp.status_code} body={resp.text[:300]}")
-                if resp.status_code == 200:
+                if resp.status_code in (200, 201):
                     result = resp.json()
                     b64 = result.get("base64") or (result.get("data") or {}).get("base64")
                     if b64 and len(b64) > 100:
@@ -289,19 +290,25 @@ async def webhook_receiver(request: Request, background_tasks: BackgroundTasks):
                     channel = f"ws:{str(business.id)}"
                     r = await get_redis()
                     payload = json.dumps({"state": state})
-                    await r.publish(channel, payload)  # Uncomment if using pub/sub
-                    
-                    if state == "open":
-            
-                        async with SessionLocal() as db:
-                            res = await db.execute(
-                                select(Business).where(Business.id == business.id)
-                            )
-                            biz = res.scalars().first()
-                            if biz:
+                    await r.publish(channel, payload)
+
+                    async with SessionLocal() as db:
+                        res = await db.execute(
+                            select(Business).where(Business.id == business.id)
+                        )
+                        biz = res.scalars().first()
+                        if biz:
+                            if state == "open":
                                 biz.whatsapp_connected = True
                                 await db.commit()
                                 logger.info(f"[WEBHOOK] ✅ Business '{business.name}' marked as connected")
+                            elif state in ("close", "closed", "connecting"):
+                                biz.whatsapp_connected = False
+                                await db.commit()
+                                logger.info(
+                                    f"[WEBHOOK] ⚠️ Business '{business.name}' marked as "
+                                    f"disconnected (state='{state}')"
+                                )
                 else:
                     logger.warning(f"[WEBHOOK] No business found for instance '{instance}'")
  
@@ -379,6 +386,9 @@ async def process_webhook_data(body: dict):
 
             # ── Image: vision analysis ─────────────────────────────────────
             if message_type == "imageMessage":
+                msg_obj = data.get("message", {})
+                img_msg = msg_obj.get("imageMessage", {}) if msg_obj else {}
+                img_mimetype = img_msg.get("mimetype", "image/jpeg")
                 image_url = await _extract_image_url(data, business.evolution_instance_id, key)
                 if image_url:
                     logger.info(f"[{business.name}] Image from {customer_jid}")
@@ -386,6 +396,7 @@ async def process_webhook_data(body: dict):
                         db, business, conversation, customer,
                         image_url, key.get("id", ""),
                         media_type="image",
+                        mimetype=img_mimetype,
                     )
                     await db.commit()
                     logger.info(f"[{business.name}] ✅ Image processed from {customer_jid}")

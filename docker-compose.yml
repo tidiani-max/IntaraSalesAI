@@ -92,6 +92,7 @@ services:
       - EVOLUTION_API_URL=http://evolution-api:8080
       - BACKEND_URL=https://sales.intaraai.com/api
       - FRONTEND_URL=https://sales.intaraai.com
+      - WEBHOOK_INTERNAL_URL=http://whatsapp-backend:8000
     volumes:
       - uploads:/app/uploads
     ports:

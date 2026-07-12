@@ -68,13 +68,13 @@ const TEAL = "#2A9D8F";
 const C = { border: "#E5E7EB", bg: "#F9FAFB", muted: "#6B7280", text: "#111827", white: "#FFFFFF" };
 interface TypeVocab {
 const VOCAB: Record<BusinessType, TypeVocab> = {
+const SHOW_PAYMENT_APPOINTMENT_TYPES = new Set<BusinessType>([
+function shouldShowAppointmentPayment(type: BusinessType | null): boolean {
 function getVocab(type: BusinessType | null): TypeVocab {
 const STATUS: Record<AppointmentStatus, { label: string; color: string; bg: string; border: string }> = {
 function getBusinessId(): string | null {
 function logoKey(id: string | null) { return id ? `intara_logo_${id}` : "intara_logo_unknown"; }
 function formatPhone(raw?: string | null) {
-function waLink(raw?: string | null) { return formatPhone(raw).replace(/[^0-9]/g, ""); }
-function timeAgo(d: string) {
 
 === FILE: ./frontend/app/dashboard/payment/success/page.tsx ===
 type Status = "checking" | "active" | "pending" | "failed";
@@ -233,7 +233,7 @@ export default function Footer() {
 export default function Chatbot() {
 
 === FILE: ./frontend/hooks/usePolling.ts ===
-export function usePolling(fn: () => void, intervalMs: number = 10000) {
+export function usePolling(
 
 === FILE: ./frontend/hooks/useAuth.ts ===
 export function useAuth() {
@@ -262,6 +262,12 @@ export const FULFILLMENT_STATUS_CONFIG: Record<string, StatusStyle> = {
 export const FULFILLMENT_OPTIONS = ["processing", "shipped", "delivered", "cancelled"] as const;
 export const PROMOTION_STATUS_CONFIG: Record<PromotionStatus, StatusStyle> = {
 export const DOCUMENT_TYPE_LABELS: Record<string, string> = {
+
+=== FILE: ./frontend/lib/business-capabilities.ts ===
+export const ORDER_TYPES: BusinessType[] = ["products_seller", "fnb", "service_information"];
+export const BOOKING_TYPES: BusinessType[] = [
+export function hasOrderFlow(t: BusinessType | null | undefined): boolean {
+export function hasBookingFlow(t: BusinessType | null | undefined): boolean {
 
 === FILE: ./frontend/lib/auth.ts ===
 

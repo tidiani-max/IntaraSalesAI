@@ -68,6 +68,7 @@ class OrderResponse(BaseModel):
     customer_phone:    Optional[str]     = None
     delivery_address:  Optional[str]     = None
     customer_language: Optional[str]     = "indonesian"
+    notes:             Optional[str]     = None  
 
     # Promotion
     promotion_id:       Optional[UUID]            = None

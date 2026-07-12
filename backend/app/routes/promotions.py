@@ -284,9 +284,14 @@ async def _broadcast(
                     text_body = whatsapp_service_ai.personalize_promo_message(
                         base_message=promo.message,
                         business_name=business_name,
+                        business_type=business.business_type.value,
                         customer_name=customer_name,
                         conversation_state=conv_state,
                         collected_data=collected,
+                        product_name=product.name if product else None,
+                        original_price=float(product.price) if product else None,
+                        discount_amount=float(promo.discount_amount or 0),
+                        expires_at=promo.expires_at.strftime('%d/%m/%Y %H:%M') if promo.expires_at else None,
                         package_quota=package_quota,
                     )
                     logger.info(f"Personalized for {phone} (state={conv_state}): '{text_body[:80]}'")

@@ -12,6 +12,9 @@ import {
   User, Phone, MapPin, Palette, Ruler, Tag, Truck, Clock, AlertCircle,
   Image as ImageIcon, Loader2, ExternalLink, Send
 } from "lucide-react";
+import { appointmentsApi } from "@/lib/api";
+import { hasOrderFlow, hasBookingFlow } from "@/lib/business-capabilities";
+import { Appointment } from "@/types";
 
 function getBusinessId(): string | null {
   try {
@@ -391,6 +394,13 @@ function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid,
             <span style={{ fontSize:12, fontWeight:800, color:C.orange }}>Promo: -Rp {Number(order.promotion_discount).toLocaleString("id-ID")}</span>
           </div>
         )}
+        {order.notes && (
+          <div style={{ margin:"8px 24px 0", display:"inline-flex", alignItems:"center", gap:6, background:C.tealLight, border:`1px solid ${C.tealBorder}`, borderRadius:100, padding:"4px 12px", alignSelf:"flex-start" }}>
+            <Tag size={12} color={C.teal} />
+            <span style={{ fontSize:12, fontWeight:800, color:C.teal }}>{order.notes}</span>
+          </div>
+        )}
+
 
         <div style={{ padding:"20px 24px 24px", overflowY:"auto", flex:1, display:"flex", flexDirection:"column", gap:24 }}>
 
@@ -656,6 +666,51 @@ function DetailPanel({ order, business, vocab, logoDataUrl, onClose, onMarkPaid,
   );
 }
 
+// Turns an Appointment into something the existing Order table/DetailPanel can render.
+type OrderLike = Order & { _kind?: "order" | "appointment" };
+
+function formatScheduledLabel(iso?: string | null): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleDateString("id-ID", {
+    day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit",
+  });
+}
+
+function apptToOrderLike(a: Appointment): OrderLike {
+  const cleared = a.payment_status === "paid" || a.payment_status === "cod" || a.payment_status === "free";
+  let status: OrderStatus = "pending_payment";
+  if (cleared) {
+    status = a.status === "done" ? "delivered" : a.status === "confirmed" ? "processing" : "paid";
+  }
+  return {
+    id: a.id,
+    order_number: (a.service_name || "APT").slice(0, 3).toUpperCase() + "-" + a.id.slice(0, 6),
+    status,
+    total_amount: (a.payment_amount as any) ?? 0,
+    payment_screenshot_url: a.payment_screenshot_url ?? null,
+    payment_verified_at: a.payment_confirmed_at ?? null,
+    tracking_company: null,
+    tracking_number: null,
+    tracking_sent_at: null,
+    created_at: a.created_at,
+    customer_name: a.customer_name ?? null,
+    customer_phone: a.customer_phone ?? null,
+    delivery_address: a.scheduled_at ? formatScheduledLabel(a.scheduled_at) : (a.appointment_type || null),
+    customer_language: "indonesian",
+    items: [{
+      id: a.id,
+      product_name: a.service_name,
+      unit_price: (a.payment_amount as any) ?? 0,
+      quantity: 1,
+      subtotal: (a.payment_amount as any) ?? 0,
+    }],
+    promotion_id: null,
+    promotion_discount: null,
+    promotion: null,
+    _kind: "appointment",
+  };
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function OrdersPage() {
   const [orders, setOrders]           = useState<Order[]>([]);
@@ -674,13 +729,16 @@ export default function OrdersPage() {
   const bizId = getBusinessId();
   const vocab = getVocab(business?.business_type ?? null);
 
-  const loadOrders = () => {
-    ordersApi.list()
-      .then((ordRes) => {
-        setOrders(ordRes.data);
-      })
-      .catch(() => toast.error("Tidak dapat memuat data."))
-      .finally(() => setLoading(false));
+  const loadOrders = async () => {
+    try {
+      const type = business?.business_type ?? null;
+      const res = hasOrderFlow(type) ? await ordersApi.list() : { data: [] as Order[] };
+      setOrders(res.data);
+    } catch {
+      toast.error("Tidak dapat memuat data.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -696,7 +754,7 @@ export default function OrdersPage() {
     });
   }, []); // eslint-disable-line
 
-  usePolling(loadOrders, 10000); // refresh orders every 10 seconds
+  usePolling(loadOrders, 10000, { enabled: !!business });
 
   const handleLogo = (url: string) => { setLogoDataUrl(url); localStorage.setItem(logoKey(bizId), url); };
 

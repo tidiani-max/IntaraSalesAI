@@ -46,7 +46,7 @@ class DocumentResponse(BaseModel):
 
 class ComplaintSummary(BaseModel):
     id:                UUID
-    category:          str
+    complaint_type:    str          # was: category: str
     description:       str
     status:            str
     image_url:         Optional[str] = None

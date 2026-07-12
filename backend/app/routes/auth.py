@@ -104,38 +104,22 @@ async def _delete_instance(client: httpx.AsyncClient, instance_name: str):
 async def _set_webhook_for_instance(client: httpx.AsyncClient, instance_name: str):
     """
     Register our shared /webhook endpoint on this instance.
-    Called after every instance create so the webhook is always fresh.
-    
-    FIXED: Uses correct webhook URL that Evolution API can reach:
-    - Docker environment: http://whatsapp-backend:8000/webhook (service name)
-    - Production: uses settings.BACKEND_URL as-is
-    
-    This fixes the QR timeout issue by ensuring Evolution API can actually
-    reach the webhook endpoint to deliver QR codes.
+
+    Always uses the internal Docker service name (WEBHOOK_INTERNAL_URL),
+    never BACKEND_URL. Evolution API and the backend always share the
+    same docker-compose network — locally AND in production — so the
+    internal service name is reachable in both places. This removes the
+    need to guess based on environment or IP ranges.
     """
-    webhook_base_url = settings.BACKEND_URL
-    
-    # Fallback for development: if BACKEND_URL is a private/host IP,
-    # Evolution API inside Docker cannot reach it. Use service name instead.
-    if settings.ENVIRONMENT == "development":
-        if (webhook_base_url.startswith("http://192") or 
-            webhook_base_url.startswith("http://10") or
-            webhook_base_url.startswith("http://172")):
-            webhook_base_url = "http://whatsapp-backend:8000"
-            logger.warning(
-                f"[WEBHOOK] Detected unreachable BACKEND_URL for Docker ({settings.BACKEND_URL}), "
-                f"using Docker service name instead: {webhook_base_url}"
-            )
-    
-    webhook_url = f"{webhook_base_url}/webhook"
-    
+    webhook_url = f"{settings.WEBHOOK_INTERNAL_URL}/webhook"
+
     wh_resp = await client.post(
         f"{EVOLUTION_BASE}/webhook/set/{instance_name}",
         headers=_evolution_headers(),
         json={
             "webhook": {
                 "enabled": True,
-                "url": webhook_url,  # ✅ Now reachable from Evolution API
+                "url": webhook_url,
                 "webhookByEvents": False,
                 "webhookBase64": False,
                 "events": [
@@ -151,7 +135,6 @@ async def _set_webhook_for_instance(client: httpx.AsyncClient, instance_name: st
         f"(status: {wh_resp.status_code})"
     )
     return wh_resp
-
 # ── Rate limiting ──────────────────────────────────────────────────────────────
 
 async def _check_rate_limit(request: Request, action: str, max_calls: int, window_seconds: int):
@@ -499,6 +482,40 @@ async def qr_stream(
                             if state == "open":
                                 sent_connecting = True
                                 await _send({"state": "connecting"})
+
+                                # Self-heal: Evolution confirms the socket is
+                                # open even if the CONNECTION_UPDATE webhook
+                                # event was missed or delayed. Don't wait
+                                # indefinitely on the webhook — fetch the
+                                # phone and mark connected directly.
+                                info_resp = await client.get(
+                                    f"{EVOLUTION_BASE}/instance/fetchInstances",
+                                    headers=_evolution_headers(),
+                                )
+                                phone = None
+                                if info_resp.status_code == 200:
+                                    for inst in info_resp.json():
+                                        if inst.get("name") == instance_name:
+                                            owner = inst.get("ownerJid", "") or ""
+                                            phone = "+" + owner.split("@")[0] if "@" in owner else None
+                                            break
+
+                                async with SessionLocal() as heal_db:
+                                    res_h = await heal_db.execute(
+                                        select(Business).where(Business.id == business.id)
+                                    )
+                                    biz_h = res_h.scalars().first()
+                                    if biz_h and not biz_h.whatsapp_connected:
+                                        biz_h.whatsapp_connected = True
+                                        if phone:
+                                            biz_h.whatsapp_business_phone = phone
+                                        biz_h.whatsapp_phone_number_id = instance_name
+                                        biz_h.status = BusinessStatus.CONNECTED
+                                        await heal_db.commit()
+                                        logger.info(
+                                            f"[QR-STREAM] Self-healed: marked '{business.name}' "
+                                            f"connected directly (webhook may have been missed)"
+                                        )
                 except Exception as e:
                     logger.debug(f"[QR-STREAM] connectionState check failed: {e}")
 

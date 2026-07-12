@@ -20,7 +20,7 @@ const textIconSvg = `
 const faviconUri = `data:image/svg+xml;base64,${btoa(textIconSvg)}`;
 
 export const metadata: Metadata = {
-  title: "iSAI — Otomatisasi WhatsApp dengan AI",
+  title: "iSAI Otomatisasi WhatsApp dengan AI",
   description: "Tingkatkan Penjualan & Layanan Pelanggan Bisnis Anda dengan Intara Sales AI",
   // This replaces the old hosting platform triangle logo with your text-based icon
   icons: {

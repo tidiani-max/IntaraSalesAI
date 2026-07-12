@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     # ===============================
     BACKEND_URL: str = ""
     FRONTEND_URL: str = ""
+    WEBHOOK_INTERNAL_URL: str = "http://whatsapp-backend:8000"
 
     # ===============================
     # META / WHATSAPP (legacy)

@@ -465,6 +465,7 @@ function CouponModal({
 // ── Send Coupon Modal ─────────────────────────────────────────────────────────
 
 // ── Send Coupon Modal ─────────────────────────────────────────────────────────
+// ── Send Coupon Modal ─────────────────────────────────────────────────────────
 function SendCouponModal({
   coupon,
   customers,
@@ -479,6 +480,19 @@ function SendCouponModal({
   sending: boolean;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"all" | "loyal" | "new">("all");
+
+  const filtered = customers.filter((c) => {
+    const matchesSearch =
+      (c.name ?? "").toLowerCase().includes(search.toLowerCase()) ||
+      (c.phone ?? "").includes(search);
+    const matchesFilter =
+      filter === "all" ? true :
+      filter === "loyal" ? c.order_count > 0 :
+      c.order_count === 0;
+    return matchesSearch && matchesFilter;
+  });
 
   const toggleCustomer = (id: string) => {
     const newSelected = new Set(selected);
@@ -491,11 +505,15 @@ function SendCouponModal({
   };
 
   const toggleAll = () => {
-    if (selected.size === customers.length) {
-      setSelected(new Set());
+    const filteredIds = filtered.map((c) => c.id);
+    const allFilteredSelected = filteredIds.length > 0 && filteredIds.every((id) => selected.has(id));
+    const newSelected = new Set(selected);
+    if (allFilteredSelected) {
+      filteredIds.forEach((id) => newSelected.delete(id));
     } else {
-      setSelected(new Set(customers.map((c) => c.id)));
+      filteredIds.forEach((id) => newSelected.add(id));
     }
+    setSelected(newSelected);
   };
 
   const handleSend = () => {
@@ -505,6 +523,8 @@ function SendCouponModal({
     }
     onSend(Array.from(selected));
   };
+
+  const allFilteredSelected = filtered.length > 0 && filtered.every((c) => selected.has(c.id));
 
   return (
     <div style={{
@@ -526,14 +546,14 @@ function SendCouponModal({
         borderRadius: 24,
         padding: 36,
         width: "100%",
-        maxWidth: 500,
+        maxWidth: 520,
         maxHeight: "90vh",
         overflowY: "auto",
         boxShadow: "0 24px 64px rgba(0,0,0,0.2)",
         animation: "fadeIn 0.3s ease",
         position: "relative"
       }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <div>
             <h3 style={{ margin: "0 0 4px", color: C.text, fontSize: 22, fontWeight: 800, display: "flex", alignItems: "center", gap: 10 }}>
               <Send size={24} color={C.blue} /> Kirim Kupon
@@ -545,6 +565,44 @@ function SendCouponModal({
           <button onClick={onClose} style={{ background: C.bg, border: "none", borderRadius: "50%", width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: C.muted, transition: "background 0.2s" }} onMouseEnter={e => e.currentTarget.style.background = C.border} onMouseLeave={e => e.currentTarget.style.background = C.bg}>
             <X size={20} />
           </button>
+        </div>
+
+        {/* Search */}
+        <input
+          placeholder="Cari nama atau nomor…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          style={{
+            width: "100%", border: `1px solid ${C.border}`, borderRadius: 12,
+            padding: "12px 16px", fontSize: 14, outline: "none", boxSizing: "border-box",
+            marginBottom: 12, transition: "border-color 0.2s", fontFamily: "inherit"
+          }}
+          onFocus={e => e.target.style.borderColor = C.blue}
+          onBlur={e => e.target.style.borderColor = C.border}
+        />
+
+        {/* Filter tabs */}
+        <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+          {([
+            { key: "all", label: "Semua" },
+            { key: "loyal", label: "Pelanggan Setia" },
+            { key: "new", label: "Belum Pesan" },
+          ] as const).map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFilter(f.key)}
+              style={{
+                padding: "8px 16px", borderRadius: 100, fontSize: 13, fontWeight: 800,
+                border: `1px solid ${filter === f.key ? C.blue : C.border}`,
+                background: filter === f.key ? C.blueLight : C.white,
+                color: filter === f.key ? C.blue : C.muted,
+                cursor: "pointer", transition: "all 0.2s"
+              }}
+            >
+              {f.label}
+            </button>
+          ))}
         </div>
 
         <div style={{
@@ -560,19 +618,23 @@ function SendCouponModal({
         }} onClick={toggleAll}>
           <div style={{
             width: 20, height: 20, borderRadius: 6,
-            border: `2px solid ${selected.size === customers.length && customers.length > 0 ? C.blue : C.border}`,
-            background: selected.size === customers.length && customers.length > 0 ? C.blue : "transparent",
+            border: `2px solid ${allFilteredSelected ? C.blue : C.border}`,
+            background: allFilteredSelected ? C.blue : "transparent",
             display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.2s"
           }}>
-            {selected.size === customers.length && customers.length > 0 && <Check size={14} color={C.white} strokeWidth={3} />}
+            {allFilteredSelected && <Check size={14} color={C.white} strokeWidth={3} />}
           </div>
           <label style={{ flex: 1, margin: 0, fontWeight: 800, cursor: "pointer", color: C.text, fontSize: 14 }}>
-            Pilih Semua ({customers.length})
+            Pilih Semua ({filtered.length}) — {selected.size} dipilih total
           </label>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 24, maxHeight: 320, overflowY: "auto", paddingRight: 4 }}>
-          {customers.map((customer) => (
+          {filtered.length === 0 ? (
+            <p style={{ textAlign: "center", color: C.muted, fontSize: 14, fontWeight: 600, padding: "24px 0" }}>
+              Tidak ada pelanggan yang cocok
+            </p>
+          ) : filtered.map((customer) => (
             <div
               key={customer.id}
               onClick={() => toggleCustomer(customer.id)}
@@ -604,9 +666,15 @@ function SendCouponModal({
                   +{customer.phone}
                 </p>
               </div>
-              <span style={{ fontSize: 12, color: C.blue, background: C.white, padding: "4px 10px", borderRadius: 100, border: `1px solid ${C.blueBorder}`, fontWeight: 800 }}>
-                {customer.order_count} pesanan
-              </span>
+              {customer.order_count > 0 ? (
+                <span style={{ fontSize: 12, color: C.blue, background: C.white, padding: "4px 10px", borderRadius: 100, border: `1px solid ${C.blueBorder}`, fontWeight: 800 }}>
+                  {customer.order_count} pesanan
+                </span>
+              ) : (
+                <span style={{ fontSize: 12, color: C.muted, background: C.bg, padding: "4px 10px", borderRadius: 100, border: `1px solid ${C.border}`, fontWeight: 800 }}>
+                  Belum pesan
+                </span>
+              )}
             </div>
           ))}
         </div>
@@ -630,7 +698,7 @@ function SendCouponModal({
               display: "flex", alignItems: "center", justifyContent: "center", gap: 8
             }}
           >
-            {sending ? "Mengirim…" : <><Send size={18} /> Kirim Kupon</>}
+            {sending ? "Mengirim…" : <><Send size={18} /> Kirim Kupon ({selected.size})</>}
           </button>
           <button
             onClick={onClose}

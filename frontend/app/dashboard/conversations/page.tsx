@@ -58,10 +58,10 @@ const COMPLAINT_LABEL: Record<string, string> = {
 };
 
 const COMPLAINT_STATUS_LABEL: Record<string, string> = {
-  open:        "⏳ Baru",
-  in_progress: "🔧 Diproses",
-  resolved:    "✅ Selesai",
-  dismissed:   "✗ Ditolak",
+  open:         "⏳ Baru",
+  acknowledged: "🔧 Diproses",
+  resolved:     "✅ Selesai",
+  closed:       "✗ Ditolak",
 };
 
 const C = {
@@ -313,19 +313,19 @@ function ComplaintsPanel({
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {complaints.map((c) => (
           <div key={c.id} style={{
-            background: c.status === "resolved" ? C.greenLight : c.status === "dismissed" ? C.redLight : C.white,
-            border: `1px solid ${c.status === "resolved" ? C.greenBorder : c.status === "dismissed" ? C.redBorder : C.border}`,
-            borderRadius: 12, padding: "12px 14px",
-          }}>
+  background: c.status === "resolved" ? C.greenLight : c.status === "closed" ? C.redLight : C.white,
+  border: `1px solid ${c.status === "resolved" ? C.greenBorder : c.status === "closed" ? C.redBorder : C.border}`,
+  borderRadius: 12, padding: "12px 14px",
+}}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <span style={{ fontSize: 13, fontWeight: 700, color: C.text }}>
-                {COMPLAINT_LABEL[c.category] || c.category}
-              </span>
-              <span style={{
-                fontSize: 11, fontWeight: 700, padding: "2px 10px", borderRadius: 100,
-                background: c.status === "resolved" ? C.greenBorder : c.status === "dismissed" ? C.redBorder : "#FEF9C3",
-                color: c.status === "resolved" ? C.green : c.status === "dismissed" ? C.red : "#92400E",
-              }}>
+  {COMPLAINT_LABEL[c.category] || c.category}
+</span>
+<span style={{
+  fontSize: 11, fontWeight: 700, padding: "2px 10px", borderRadius: 100,
+  background: c.status === "resolved" ? C.greenBorder : c.status === "dismissed" ? C.redBorder : "#FEF9C3",
+  color: c.status === "resolved" ? C.green : c.status === "dismissed" ? C.red : "#92400E",
+}}>
                 {COMPLAINT_STATUS_LABEL[c.status] || c.status}
               </span>
             </div>
@@ -354,37 +354,36 @@ function ComplaintsPanel({
               {new Date(c.created_at).toLocaleString("id-ID")}
               {c.resolved_by && ` · Ditangani oleh ${c.resolved_by}`}
             </p>
-
-            {(c.status === "open" || c.status === "in_progress") && (
-              <div style={{ display: "flex", gap: 8 }}>
-                {c.status === "open" && (
-                  <button
-                    onClick={() => onUpdate(c.id, "in_progress")}
-                    style={{
-                      flex: 1, padding: "6px", borderRadius: 8, border: `1px solid ${C.border}`,
-                      background: C.white, color: C.text, fontWeight: 700,
-                      cursor: "pointer", fontSize: 12, fontFamily: "inherit",
-                    }}
-                  >🔧 Proses</button>
-                )}
-                <button
-                  onClick={() => onUpdate(c.id, "resolved")}
-                  style={{
-                    flex: 1, padding: "6px", borderRadius: 8, border: `1px solid ${C.greenBorder}`,
-                    background: C.greenLight, color: C.green, fontWeight: 700,
-                    cursor: "pointer", fontSize: 12, fontFamily: "inherit",
-                  }}
-                >✓ Selesai</button>
-                <button
-                  onClick={() => onUpdate(c.id, "dismissed")}
-                  style={{
-                    flex: 1, padding: "6px", borderRadius: 8, border: `1px solid ${C.redBorder}`,
-                    background: C.redLight, color: C.red, fontWeight: 700,
-                    cursor: "pointer", fontSize: 12, fontFamily: "inherit",
-                  }}
-                >✗ Tolak</button>
-              </div>
-            )}
+            {(c.status === "open" || c.status === "acknowledged") && (
+  <div style={{ display: "flex", gap: 8 }}>
+    {c.status === "open" && (
+      <button
+        onClick={() => onUpdate(c.id, "acknowledged")}
+        style={{
+          flex: 1, padding: "6px", borderRadius: 8, border: `1px solid ${C.border}`,
+          background: C.white, color: C.text, fontWeight: 700,
+          cursor: "pointer", fontSize: 12, fontFamily: "inherit",
+        }}
+      >🔧 Proses</button>
+    )}
+    <button
+      onClick={() => onUpdate(c.id, "resolved")}
+      style={{
+        flex: 1, padding: "6px", borderRadius: 8, border: `1px solid ${C.greenBorder}`,
+        background: C.greenLight, color: C.green, fontWeight: 700,
+        cursor: "pointer", fontSize: 12, fontFamily: "inherit",
+      }}
+    >✓ Selesai</button>
+    <button
+      onClick={() => onUpdate(c.id, "closed")}
+      style={{
+        flex: 1, padding: "6px", borderRadius: 8, border: `1px solid ${C.redBorder}`,
+        background: C.redLight, color: C.red, fontWeight: 700,
+        cursor: "pointer", fontSize: 12, fontFamily: "inherit",
+      }}
+    >✗ Tolak</button>
+  </div>
+)}
           </div>
         ))}
       </div>

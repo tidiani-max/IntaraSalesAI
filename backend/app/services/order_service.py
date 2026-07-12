@@ -13,7 +13,9 @@ from app.models.order import Order, OrderItem, OrderStatus
 from app.models.product import Product
 from app.models.promotion import Promotion, PromotionStatus
 from app.models.conversation import Conversation
-
+from datetime import timezone
+from app.models.coupon import Coupon, DiscountType
+from app.models.coupon_redemption import CouponRedemption
 logger = logging.getLogger(__name__)
 
 
@@ -64,6 +66,7 @@ async def create_order_from_conversation(
     customer_phone: str = None,
     delivery_address: str = None,
     customer_language: str = "french",
+    coupon_code: str = None,   # ← new
 ) -> Order:
     if not conversation.pending_cart:
         raise ValueError("No pending cart in conversation")
@@ -93,6 +96,25 @@ async def create_order_from_conversation(
         total = max(total - promotion_discount, 0)
         logger.info(f"Promotion applied: -{promotion_discount} → total={total}")
 
+    # ── Coupon (no schema change — folded into total + notes) ──────────────
+    applied_coupon = None
+    coupon_discount_amount = None
+    coupon_note = None
+    if coupon_code:
+        applied_coupon, reject_reason = await validate_coupon_code(
+            db, conversation.business_id, coupon_code.strip().upper(), total
+        )
+        if applied_coupon:
+            if applied_coupon.discount_type == DiscountType.PERCENTAGE:
+                coupon_discount_amount = round(total * float(applied_coupon.discount_value) / 100, 2)
+            else:
+                coupon_discount_amount = float(applied_coupon.discount_value)
+            total = max(total - coupon_discount_amount, 0)
+            coupon_note = f"Kupon {applied_coupon.code} diterapkan: -Rp {coupon_discount_amount:,.0f}"
+            logger.info(f"Coupon '{coupon_code}' applied: -{coupon_discount_amount} → total={total}")
+        else:
+            logger.warning(f"Coupon '{coupon_code}' rejected: {reject_reason}")
+
     order = Order(
         business_id=conversation.business_id,
         customer_id=conversation.customer_id,
@@ -107,9 +129,20 @@ async def create_order_from_conversation(
         customer_language=customer_language or "french",
         promotion_id=applied_promotion.id if applied_promotion else None,
         promotion_discount=promotion_discount,
+        notes=coupon_note,   # ← existing column, just populated now
     )
     db.add(order)
     await db.flush()
+
+    if applied_coupon:
+        applied_coupon.times_used += 1
+        db.add(CouponRedemption(
+            id=uuid.uuid4(),
+            coupon_id=applied_coupon.id,
+            customer_id=conversation.customer_id,
+            order_id=order.id,
+        ))
+
 
     for item in cart_items:
         try:

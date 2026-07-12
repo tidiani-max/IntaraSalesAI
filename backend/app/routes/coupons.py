@@ -19,6 +19,7 @@ from app.models.coupon_redemption import CouponRedemption
 from app.models.customer import Customer
 from app.models.order import Order
 from app.models.business import Business
+from app.services import whatsapp_service
 from app.schemas.coupon import (
     CouponCreate,
     CouponUpdate,
@@ -79,7 +80,6 @@ async def list_coupons(
 # ── Loyal customers ───────────────────────────────────────────────────────────
 @router.get("/loyal/customers", response_model=List[LoyalCustomerResponse])
 async def get_loyal_customers(
-    limit: int = 20,
     business: Business = Depends(get_current_business),
     db: AsyncSession = Depends(get_db),
 ):
@@ -90,18 +90,20 @@ async def get_loyal_customers(
             Customer.whatsapp_phone,
             func.count(Order.id).label("order_count"),
         )
-        .join(Order, Customer.id == Order.customer_id)
-        .where(Customer.business_id == business.id)
+        .outerjoin(Order, Customer.id == Order.customer_id)
+        .where(
+            Customer.business_id == business.id,
+            Customer.is_blocked == False,
+        )
         .group_by(Customer.id)
         .order_by(func.count(Order.id).desc())
-        .limit(limit)
     )
     rows = result.all()
     return [
         LoyalCustomerResponse(
             id=row.id,
-            name=row.display_name,
-            phone=row.whatsapp_phone,
+            name=row.display_name or "Pelanggan",
+            phone=(row.whatsapp_phone or "-").split("@")[0],
             order_count=row.order_count,
         )
         for row in rows
@@ -209,6 +211,7 @@ async def delete_coupon(
 
 
 # ── Send to customers ─────────────────────────────────────────────────────────
+# ── Send to customers ─────────────────────────────────────────────────────────
 @router.post("/{coupon_id}/send")
 async def send_coupon_to_customers(
     coupon_id: uuid.UUID,
@@ -225,6 +228,12 @@ async def send_coupon_to_customers(
     coupon = result.scalar_one_or_none()
     if not coupon:
         raise HTTPException(status_code=404, detail="Coupon not found.")
+
+    if not business.evolution_instance_id:
+        raise HTTPException(
+            status_code=400,
+            detail="WhatsApp belum terhubung. Hubungkan WhatsApp Anda sebelum mengirim kupon.",
+        )
 
     customers_result = await db.execute(
         select(Customer).where(
@@ -241,37 +250,30 @@ async def send_coupon_to_customers(
         message += f"Diskon {coupon.discount_value}%"
     else:
         message += f"Diskon Rp {int(coupon.discount_value):,}"
+
+    if coupon.coupon_type.value == "referral" and coupon.referral_threshold:
+        message += f"\n👥 Syarat: ajak {coupon.referral_threshold} teman untuk memakai layanan kami"
     if coupon.minimum_purchase:
         message += f"\nMinimum pembelian: Rp {int(coupon.minimum_purchase):,}"
     if coupon.expiry_date:
         message += f"\nBerlaku sampai: {coupon.expiry_date.strftime('%d/%m/%Y')}"
 
+    message += f"\n\n💬 Cara pakai: sebutkan kode *{coupon.code}* saat Anda memesan di chat ini."
+
+    delivered = 0
+    for customer in customers:
+        resp = await whatsapp_service.send_text_message(
+            phone_number_id=business.evolution_instance_id,
+            access_token="",
+            to=customer.whatsapp_phone,
+            text=message,
+        )
+        if resp is not None and resp.status_code < 400:
+            delivered += 1
+
     return {
-        "status": "queued",
+        "status": "sent",
         "coupon_code": coupon.code,
         "recipients": len(customers),
-        "message": message,
+        "delivered": delivered,
     }
-
-@router.post("/{coupon_id}/send")
-async def send_coupon_to_customers(
-    coupon_id: uuid.UUID,
-    customer_ids: List[str],
-    business: Business = Depends(get_current_business),
-    db: AsyncSession = Depends(get_db),
-):
-    result = await db.execute(
-        select(Coupon).where(
-            Coupon.id == coupon_id,
-            Coupon.business_id == business.id,
-        )
-    )
-    coupon = result.scalar_one_or_none()
-    if not coupon:
-        raise HTTPException(status_code=404, detail="Coupon not found.")
-
-    if not business.whatsapp_connected:
-        raise HTTPException(
-            status_code=400,
-            detail="WhatsApp belum terhubung. Hubungkan WhatsApp Anda sebelum mengirim kupon.",
-        )

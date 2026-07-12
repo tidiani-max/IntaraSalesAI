@@ -43,20 +43,17 @@ logger = logging.getLogger(__name__)
 
 LANGUAGE = "indonesian"
 
-COMMERCE_TYPES = {BusinessType.PRODUCTS_SELLER}
-FNB_TYPES      = {BusinessType.FNB}
-SERVICE_CATALOGUE_TYPES = {
-    BusinessType.TRANSPORT,
-    BusinessType.HEALTH,
-    BusinessType.EDUCATION,
-    BusinessType.REAL_ESTATE,
-    BusinessType.EVENTS,
-}
-TRAVEL_TYPES = {BusinessType.TRAVEL_PACKAGES}
+from app.services.capabilities import get_capabilities
 
-ALL_CATALOGUE_TYPES = COMMERCE_TYPES | FNB_TYPES | SERVICE_CATALOGUE_TYPES | TRAVEL_TYPES
-APPOINTMENT_TYPES   = SERVICE_CATALOGUE_TYPES | TRAVEL_TYPES
-INFO_TYPES          = {BusinessType.SERVICE_INFORMATION, BusinessType.CUSTOM}
+TRAVEL_TYPES = {BusinessType.TRAVEL_PACKAGES}  # still hand-rolled, per capabilities.py's own docstring
+
+# Kept for any leftover references elsewhere in the codebase — derived from the
+# real matrix now instead of hand-maintained.
+COMMERCE_TYPES          = {BusinessType.PRODUCTS_SELLER}
+FNB_TYPES               = {BusinessType.FNB}
+ALL_CATALOGUE_TYPES     = {bt for bt in BusinessType if get_capabilities(bt).has_catalog}
+APPOINTMENT_TYPES       = {bt for bt in BusinessType if get_capabilities(bt).has_booking}
+INFO_TYPES              = {bt for bt in BusinessType if not get_capabilities(bt).has_catalog}
 
 APPOINTMENT_KEYWORDS = {
     "pendaftaran", "janji temu", "kunjungan",
@@ -743,20 +740,62 @@ async def _maybe_create_order(
 
     conversation.pending_cart  = json.dumps(cart)
     conversation.pending_total = str(total)
+
+    # Pick up any screenshot that arrived before this tag fired
+    try:
+        cd = json.loads(conversation.collected_data or "{}")
+    except Exception:
+        cd = {}
+    pending_screenshot = cd.pop("pending_payment_screenshot_url", None)
+    if pending_screenshot:
+        conversation.collected_data = json.dumps(cd, ensure_ascii=False)
     await db.flush()
 
     from app.services.order_service import create_order_from_conversation
     order = await create_order_from_conversation(
         db, conversation,
+        payment_screenshot_url=pending_screenshot,
         customer_name=parsed["customer_name"],
         customer_phone=phone,
         delivery_address=parsed["delivery_address"],
         customer_language=LANGUAGE,
     )
+    if pending_screenshot:
+        logger.info(f"✅ Attached previously-received screenshot to order {order.order_number}")
     logger.info(
         f"✅ Order flushed: {order.order_number} — "
         f"{parsed['product_name']} x{parsed['quantity']} total:{total:.0f}"
     )
+
+
+
+async def _create_complaint_from_message(
+    db: AsyncSession,
+    business: Business,
+    conversation: Conversation,
+    customer: Customer,
+    text: str,
+) -> None:
+    from app.models.complaint import Complaint, ComplaintType, ComplaintPriority
+
+    complaint = Complaint(
+        id=uuid.uuid4(),
+        business_id=business.id,
+        customer_id=customer.id,
+        conversation_id=conversation.id,
+        complaint_type=ComplaintType.OTHER,
+        subject=text[:255],
+        description=text,
+        priority=ComplaintPriority.MEDIUM,
+        customer_name=customer.display_name,
+        customer_phone=customer.whatsapp_phone.split("@")[0] if customer.whatsapp_phone else None,
+        created_at=get_now_naive(),
+        updated_at=get_now_naive(),
+    )
+    db.add(complaint)
+    await db.flush()
+    logger.info(f"[{business.name}] Complaint {complaint.id} auto-created from WhatsApp message")
+
 
 
 async def _maybe_recover_order_from_history(
@@ -910,6 +949,31 @@ async def _get_active_promotion_for_customer(db, business_id, customer_id, produ
     return None
 
 
+async def _get_promotion_context(db, business, customer, products_data) -> dict | None:
+    product_ids = [uuid.UUID(p["id"]) for p in products_data if p["id"]]
+    promo = await _get_active_promotion_for_customer(db, business.id, customer.id, product_ids)
+    is_expired = False
+    if not promo:
+        promo = await _get_expired_promotion_for_customer(db, business.id, customer.id, product_ids)
+        if promo:
+            is_expired = True
+    if not promo:
+        return None
+    pp = next((p for p in products_data if uuid.UUID(p["id"]) == promo.product_id), None)
+    if not pp:
+        return None
+    discounted = max(pp["price"] - float(promo.discount_amount or 0), 0)
+    return {
+        "product_name":     pp["name"],
+        "original_price":   pp["price"],
+        "discount_amount":  float(promo.discount_amount or 0),
+        "discounted_price": discounted,
+        "expires_at": promo.expires_at.strftime("%d/%m/%Y %H:%M") if promo.expires_at else None,
+        "is_expired": is_expired,
+    }
+
+
+
 async def _get_expired_promotion_for_customer(db, business_id, customer_id, product_ids):
     if not product_ids:
         return None
@@ -956,6 +1020,45 @@ async def _get_active_promotion_for_product(db, business_id, product_id) -> dict
     }
 
 
+
+async def _build_payment_context_block(
+    db: AsyncSession,
+    business: Business,
+    conversation: Conversation,
+) -> str:
+    lines: list[str] = []
+
+    if business.business_type in COMMERCE_TYPES | FNB_TYPES:
+        from app.models.order import Order
+        r = await db.execute(
+            select(Order).where(Order.conversation_id == conversation.id)
+            .order_by(Order.created_at.desc()).limit(1)
+        )
+        order = r.scalars().first()
+        if order:
+            lines.append(f"- Pesanan #{order.order_number}: status={order.status.value}")
+            if order.status.value in ("paid", "processing", "shipped", "delivered"):
+                lines.append("  ⚠️ PEMBAYARAN SUDAH DIKONFIRMASI. JANGAN minta pelanggan bayar/transfer lagi.")
+            elif order.payment_screenshot_url:
+                lines.append("  Bukti transfer sudah dikirim, menunggu verifikasi tim. JANGAN minta bukti lagi.")
+
+    if business.business_type in APPOINTMENT_TYPES:
+        r = await db.execute(
+            select(Appointment).where(Appointment.conversation_id == conversation.id)
+            .order_by(Appointment.created_at.desc()).limit(1)
+        )
+        appt = r.scalars().first()
+        if appt:
+            lines.append(f"- Janji '{appt.service_name}': payment_status={appt.payment_status.value}")
+            if appt.payment_status.value in ("paid", "cod", "free"):
+                lines.append("  ⚠️ PEMBAYARAN SUDAH BERES. JANGAN minta pelanggan bayar/transfer lagi.")
+            elif appt.payment_status.value == "screenshot_received":
+                lines.append("  Bukti pembayaran sudah dikirim, sedang diverifikasi. JANGAN minta bukti lagi.")
+
+    if not lines:
+        return ""
+    return "STATUS PEMBAYARAN SAAT INI — JANGAN TANYA ULANG:\n" + "\n".join(lines)
+
 # ── System prompt router ───────────────────────────────────────────────────────
 
 async def _build_system_blocks(
@@ -979,25 +1082,7 @@ async def _build_system_blocks(
 
     if btype == BusinessType.PRODUCTS_SELLER:
         products_data = await _load_products(db, business.id)
-        product_ids   = [uuid.UUID(p["id"]) for p in products_data if p["id"]]
-        promo = await _get_active_promotion_for_customer(db, business.id, customer.id, product_ids)
-        is_expired = False
-        if not promo:
-            promo = await _get_expired_promotion_for_customer(db, business.id, customer.id, product_ids)
-            if promo:
-                is_expired = True
-        if promo:
-            pp = next((p for p in products_data if uuid.UUID(p["id"]) == promo.product_id), None)
-            if pp:
-                discounted = max(pp["price"] - float(promo.discount_amount or 0), 0)
-                active_promotion = {
-                    "product_name":     pp["name"],
-                    "original_price":   pp["price"],
-                    "discount_amount":  float(promo.discount_amount or 0),
-                    "discounted_price": discounted,
-                    "expires_at": promo.expires_at.strftime("%d/%m/%Y %H:%M") if promo.expires_at else None,
-                    "is_expired": is_expired,
-                }
+        active_promotion = await _get_promotion_context(db, business, customer, products_data)
         blocks = ai_service.build_product_seller_system_prompt(
             business_name=business.name, products=products_data,
             payment_instructions=business.payment_instructions,
@@ -1006,52 +1091,63 @@ async def _build_system_blocks(
 
     elif btype == BusinessType.FNB:
         products_data = await _load_products(db, business.id)
+        active_promotion = await _get_promotion_context(db, business, customer, products_data)
         blocks = ai_service.build_fnb_system_prompt(
             business_name=business.name, products=products_data,
             payment_instructions=business.payment_instructions,
-            description=business.description or "", faq=business.faq or "", **common,
+            description=business.description or "", faq=business.faq or "",
+            active_promotion=active_promotion, **common,
         )
 
     elif btype == BusinessType.TRANSPORT:
         products_data = await _load_products(db, business.id)
+        active_promotion = await _get_promotion_context(db, business, customer, products_data)
         blocks = ai_service.build_transport_system_prompt(
             business_name=business.name, routes=products_data,
             payment_instructions=business.payment_instructions or "",
-            description=business.description or "", faq=business.faq or "", **common,
+            description=business.description or "", faq=business.faq or "",
+            active_promotion=active_promotion, **common,
         )
 
     elif btype == BusinessType.HEALTH:
         products_data = await _load_products(db, business.id)
+        active_promotion = await _get_promotion_context(db, business, customer, products_data)
         blocks = ai_service.build_health_system_prompt(
             business_name=business.name, services=products_data,
             payment_instructions=business.payment_instructions or "",
-            description=business.description or "", faq=business.faq or "", **common,
+            description=business.description or "", faq=business.faq or "",
+            active_promotion=active_promotion, **common,
         )
 
     elif btype == BusinessType.EDUCATION:
         products_data = await _load_products(db, business.id)
+        active_promotion = await _get_promotion_context(db, business, customer, products_data)
         blocks = ai_service.build_education_system_prompt(
             business_name=business.name, courses=products_data,
             payment_instructions=business.payment_instructions or "",
-            description=business.description or "", faq=business.faq or "", **common,
+            description=business.description or "", faq=business.faq or "",
+            active_promotion=active_promotion, **common,
         )
 
     elif btype == BusinessType.REAL_ESTATE:
         products_data = await _load_products(db, business.id)
+        active_promotion = await _get_promotion_context(db, business, customer, products_data)
         blocks = ai_service.build_real_estate_system_prompt(
             business_name=business.name, listings=products_data,
             payment_instructions=business.payment_instructions or "",
-            description=business.description or "", faq=business.faq or "", **common,
+            description=business.description or "", faq=business.faq or "",
+            active_promotion=active_promotion, **common,
         )
 
     elif btype == BusinessType.EVENTS:
         products_data = await _load_products(db, business.id)
+        active_promotion = await _get_promotion_context(db, business, customer, products_data)
         blocks = ai_service.build_events_system_prompt(
             business_name=business.name, services=products_data,
             payment_instructions=business.payment_instructions or "",
-            description=business.description or "", faq=business.faq or "", **common,
+            description=business.description or "", faq=business.faq or "",
+            active_promotion=active_promotion, **common,
         )
-
     elif btype == BusinessType.TRAVEL_PACKAGES:
         products_data = await _load_travel_packages(db, business.id)
         try:
@@ -1072,11 +1168,24 @@ async def _build_system_blocks(
             **common,
         )
 
+    elif btype == BusinessType.SERVICE_INFORMATION:
+        products_data = await _load_products(db, business.id)
+        blocks = ai_service.build_service_information_system_prompt(
+            business_name=business.name, services=products_data,
+            payment_instructions=business.payment_instructions or "",
+            description=business.description or "", faq=business.faq or "", **common,
+        )
+
     else:
         blocks = ai_service.build_information_business_system_prompt(
             business_name=business.name,
             description=business.description or "", faq=business.faq or "", **common,
         )
+
+    if conversation is not None:
+        payment_ctx = await _build_payment_context_block(db, business, conversation)
+        if payment_ctx:
+            blocks.append({"type": "text", "text": payment_ctx})
 
     return blocks, products_data, active_promotion
 
@@ -1269,8 +1378,9 @@ async def _try_local_reply(
             return f"{business.name}:\n{business.description}"
         return None
 
-    # ── 6. COMPLAINT DETECTION ─────────────────────────────────────────
+   # ── 6. COMPLAINT DETECTION ─────────────────────────────────────────
     if any(kw in t for kw in COMPLAINT_KEYWORDS) and not mid_funnel:
+        await _create_complaint_from_message(db, business, conversation, customer, text)
         return (
             f"Kami mohon maaf mendengar ada masalah 😔\n"
             f"Tim kami siap membantu menyelesaikan keluhan Anda.\n\n"
@@ -1556,6 +1666,19 @@ async def _handle_payment_screenshot(
 ) -> None:
     confirmation_text: str | None = None
 
+    # A payment screenshot can arrive with the order/appointment already fully
+    # collected — vision sees the confirmation is complete and emits a
+    # [COMMANDE:] tag right there. Text-message flow already handles this tag,
+    # but this image flow never checked for it, so orders/appointments were
+    # silently lost (and the raw tag leaked to the customer). Handle it here too.
+    if "[COMMANDE:" in clean_reply:
+        products_data = await _load_products(db, business.id)
+        await _maybe_create_order(
+            db=db, conversation=conversation, customer=customer,
+            ai_reply=clean_reply, products_data=products_data,
+        )
+        clean_reply = re.sub(r"\[COMMANDE:[^\]]+\]", "", clean_reply).strip()
+
     await _save_customer_document(
         db=db,
         business_id=business.id,
@@ -1682,13 +1805,23 @@ async def _handle_payment_screenshot(
                     f"Tim kami akan memverifikasi dan memproses pesanan Anda segera, Insya Allah. 🙏"
                 )
             else:
+                # No order exists yet — the AI hasn't fired [COMMANDE:] yet.
+                # Stash the screenshot on the conversation so it can be
+                # attached the moment the order is actually created.
+                try:
+                    cd = json.loads(conversation.collected_data or "{}")
+                except Exception:
+                    cd = {}
+                cd["pending_payment_screenshot_url"] = image_url
+                conversation.collected_data = json.dumps(cd, ensure_ascii=False)
+                await db.flush()
                 logger.info(
-                    f"[{business.name}] Payment screenshot from {customer.whatsapp_phone} "
-                    f"but no pending appointment/order found."
+                    f"[{business.name}] No order yet — screenshot stashed on "
+                    f"conversation {conversation.id}, will attach when order is created"
                 )
                 confirmation_text = clean_reply or (
-                    "Gambar Anda telah kami terima! ✅ "
-                    "Jika ini bukti pembayaran, tim kami akan segera menindaklanjuti. 🙏"
+                    "Bukti transfer Anda sudah kami terima! ✅ "
+                    "Akan segera kami proses bersama pesanan Anda. 🙏"
                 )
 
     if confirmation_text:
