@@ -89,11 +89,35 @@ echo -e "${GREEN}[5/7] Running Alembic migrations...${NC}"
 # one, migration state is corrupted (usually from a prior race condition) —
 # stop here with a clear message instead of letting alembic fail cryptically.
 VERSION_ROWS=$(docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia -tAc "SELECT COUNT(*) FROM alembic_version;" 2>/dev/null || echo "0")
-if [ "$VERSION_ROWS" -gt 1 ]; then
-    echo -e "${RED}ERROR: alembic_version has $VERSION_ROWS rows (expected 1). Migration state is corrupted — stopping before running migrations. Investigate manually.${NC}"
-    exit 1
-fi
 
+if [ "$VERSION_ROWS" -gt 1 ]; then
+    echo -e "${YELLOW}WARNING: alembic_version has $VERSION_ROWS rows (expected 1). Attempting automatic repair...${NC}"
+
+    HEADS=$(docker compose run --rm -T backend alembic heads 2>/dev/null | awk '{print $1}')
+    HEAD_COUNT=$(echo "$HEADS" | grep -c .)
+
+    if [ "$HEAD_COUNT" -ne 1 ]; then
+        echo -e "${RED}ERROR: Found $HEAD_COUNT migration heads (expected 1) — this is a real branching issue, not just a stray row. Refusing to auto-fix. Investigate manually.${NC}"
+        exit 1
+    fi
+
+    CORRECT_HEAD=$(echo "$HEADS" | head -n1)
+    BACKUP_FILE="$SRC_DIR/db_backups/alembic_version_before_repair_$(date +%Y%m%d_%H%M%S).txt"
+    mkdir -p "$SRC_DIR/db_backups"
+    docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia -tAc "SELECT version_num FROM alembic_version;" > "$BACKUP_FILE"
+    echo -e "${YELLOW}Backed up existing rows to $BACKUP_FILE${NC}"
+
+    docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia -c "DELETE FROM alembic_version; INSERT INTO alembic_version (version_num) VALUES ('$CORRECT_HEAD');"
+
+    VERSION_ROWS=$(docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia -tAc "SELECT COUNT(*) FROM alembic_version;" 2>/dev/null || echo "0")
+    if [ "$VERSION_ROWS" -ne 1 ]; then
+        echo -e "${RED}ERROR: Repair failed, alembic_version still has $VERSION_ROWS rows. Investigate manually.${NC}"
+        exit 1
+    fi
+
+    echo -e "${GREEN}Repaired. alembic_version reset to single head: $CORRECT_HEAD${NC}"
+fi
+                    
 # Take a Postgres advisory lock before migrating so that even if something
 # else (a manual alembic run, CI, a separate script) tries to migrate at
 # the exact same time, it blocks instead of racing and corrupting
