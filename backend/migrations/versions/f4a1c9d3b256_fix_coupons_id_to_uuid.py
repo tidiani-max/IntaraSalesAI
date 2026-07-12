@@ -28,27 +28,27 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     conn = op.get_bind()
 
-    # coupon_redemptions is empty — simplest and safest to drop and
-    # recreate it with the correct UUID schema rather than convert types.
     op.execute("DROP TABLE IF EXISTS coupon_redemptions")
-
-    # Make sure gen_random_uuid() is available regardless of PG version.
     conn.execute(sa.text("CREATE EXTENSION IF NOT EXISTS pgcrypto"))
 
-    # --- Convert coupons.id from integer -> uuid ---------------------------
+    # --- Step 1: convert coupons.id to uuid, fully, first -------------------
     op.execute("ALTER TABLE coupons ADD COLUMN new_id UUID")
     op.execute("UPDATE coupons SET new_id = gen_random_uuid()")
     op.execute("ALTER TABLE coupons ALTER COLUMN new_id SET NOT NULL")
 
-    # --- Repoint promotions.coupon_id at the new UUIDs before we drop the
-    #     old integer id column it currently references ---------------------
-    op.execute("ALTER TABLE promotions ADD COLUMN new_coupon_id UUID")
-    op.execute(
-        "UPDATE promotions p SET new_coupon_id = c.new_id "
-        "FROM coupons c WHERE p.coupon_id = c.id"
-    )
     op.execute(
         "ALTER TABLE promotions DROP CONSTRAINT IF EXISTS promotions_coupon_id_fkey"
+    )
+    op.execute("ALTER TABLE coupons DROP COLUMN id")
+    op.execute("ALTER TABLE coupons RENAME COLUMN new_id TO id")
+    op.execute("ALTER TABLE coupons ADD PRIMARY KEY (id)")
+    op.execute("DROP SEQUENCE IF EXISTS coupons_id_seq")
+
+    # --- Step 2: now repoint promotions.coupon_id at the new uuids ----------
+    op.execute("ALTER TABLE promotions ADD COLUMN new_coupon_id UUID")
+    op.execute(
+        "UPDATE promotions p SET new_coupon_id = c.id "
+        "FROM coupons c WHERE p.coupon_id = c.id::text::integer"
     )
     op.execute("ALTER TABLE promotions DROP COLUMN coupon_id")
     op.execute("ALTER TABLE promotions RENAME COLUMN new_coupon_id TO coupon_id")
@@ -57,15 +57,7 @@ def upgrade() -> None:
         "FOREIGN KEY (coupon_id) REFERENCES coupons(id)"
     )
 
-    # --- Finish swapping coupons.id itself ----------------------------------
-    # Dropping the column also drops the primary key constraint that was
-    # solely defined on it.
-    op.execute("ALTER TABLE coupons DROP COLUMN id")
-    op.execute("ALTER TABLE coupons RENAME COLUMN new_id TO id")
-    op.execute("ALTER TABLE coupons ADD PRIMARY KEY (id)")
-    op.execute("DROP SEQUENCE IF EXISTS coupons_id_seq")
-
-    # --- Recreate coupon_redemptions matching the model exactly ------------
+    # --- Step 3: recreate coupon_redemptions matching the model ------------
     op.create_table(
         "coupon_redemptions",
         sa.Column("id", sa.dialects.postgresql.UUID(as_uuid=True), primary_key=True),
@@ -77,7 +69,6 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["customer_id"], ["customers.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["order_id"], ["orders.id"], ondelete="SET NULL"),
     )
-
 
 def downgrade() -> None:
     # Best-effort only — original integer id values are not recoverable
