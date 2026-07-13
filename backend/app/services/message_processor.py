@@ -543,6 +543,31 @@ def _parse_scheduled_at(tanggal_str: str | None) -> datetime | None:
 
     h, m_min = _extract_time(s)
 
+    # NEW — parse "20 july jam 13 siang", "5 feb jam 14.00", "20 januari"
+    BULAN_ALIASES = {
+        **BULAN,
+        "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+        "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6,
+        "jul": 7, "july": 7, "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+        "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+    }
+    date_match = re.search(r"(\d{1,2})\s+([a-zA-Z]+)(?:\s+(\d{4}))?", s)
+    if date_match:
+        day_num = int(date_match.group(1))
+        month_name = date_match.group(2).lower()
+        month_num = BULAN_ALIASES.get(month_name)
+        if month_num and 1 <= day_num <= 31:
+            year = int(date_match.group(3)) if date_match.group(3) else now.year
+            try:
+                candidate = datetime(year, month_num, day_num)
+                # if that date already passed this year and no year was given, assume next year
+                if not date_match.group(3) and candidate.date() < now.date():
+                    candidate = candidate.replace(year=year + 1)
+                return _apply_time(candidate, h, m_min)
+            except ValueError:
+                pass
+
+
     if re.match(r"^(hari ini|today)", s):
         return _apply_time(now, h, m_min)
     if re.match(r"^(besok|tomorrow)", s):

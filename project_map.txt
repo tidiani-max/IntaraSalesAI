@@ -309,6 +309,10 @@ def downgrade() -> None:
 def upgrade() -> None:
 def downgrade() -> None:
 
+=== FILE: ./backend/migrations/versions/f4a1c9d3b256_fix_coupons_id_to_uuid.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
 === FILE: ./backend/migrations/versions/b8e91f4a2c73_widen_message_media_url.py ===
 def upgrade() -> None:
 def downgrade() -> None:
@@ -318,6 +322,10 @@ def upgrade() -> None:
 def downgrade() -> None:
 
 === FILE: ./backend/migrations/versions/6839fd1cbf7c_initial_schema.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
+=== FILE: ./backend/migrations/versions/a7e2f9c1d834_add_tracking_sent_at_to_orders.py ===
 def upgrade() -> None:
 def downgrade() -> None:
 
@@ -636,6 +644,7 @@ def _now() -> datetime:
 def _build_reminder_message(appt: Appointment, business_name: str, when_label: str) -> str:
 
 === FILE: ./backend/app/services/whatsapp_service.py ===
+def _normalize_id_phone(phone: str) -> str:
 def _wav_b64_to_ogg_b64_sync(raw_b64: str, source_mime: str = "audio/wav") -> tuple[str, str]:
 class WhatsAppService:
 

@@ -368,7 +368,7 @@ function WalkInModal({ v, onClose, onCreated }: { v: TypeVocab; onClose: () => v
         notes: form.notes.trim() || undefined,
         staff_notes: form.staff_notes.trim() || undefined,
       };
-      if (form.scheduled_at) payload.scheduled_at = new Date(form.scheduled_at).toISOString();
+      if (form.scheduled_at) payload.scheduled_at = form.scheduled_at + ":00";
       
       const res = await appointmentsApi.create(payload);
       toast.success(`✅ ${v.itemLabel.charAt(0).toUpperCase() + v.itemLabel.slice(1)} berhasil dibuat!`);
