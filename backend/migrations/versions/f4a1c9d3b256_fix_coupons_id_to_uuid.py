@@ -3,17 +3,6 @@
 Revision ID: f4a1c9d3b256
 Revises: b347dec7c25a
 Create Date: 2026-07-12
-
-The original 1f462d7b174c migration created coupons.id and
-coupon_redemptions.id as plain Integer, but the Coupon and
-CouponRedemption models have always expected UUID. This was never
-caught because coupon_redemptions was empty and coupons only ever had
-1 row, so no INSERT ever failed until now (asyncpg.DatatypeMismatchError).
-
-Safe to run: coupon_redemptions has 0 rows (recreated fresh below).
-coupons has at most a handful of rows (converted in place, id values
-are simply replaced with new UUIDs since nothing references the old
-integer ids from outside this migration).
 """
 from typing import Sequence, Union
 from alembic import op
@@ -27,56 +16,69 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     conn = op.get_bind()
-
-    op.execute("DROP TABLE IF EXISTS coupon_redemptions")
     conn.execute(sa.text("CREATE EXTENSION IF NOT EXISTS pgcrypto"))
 
-    # --- Step 1: convert coupons.id to uuid, fully, first -------------------
-    op.execute("ALTER TABLE coupons ADD COLUMN new_id UUID")
-    op.execute("UPDATE coupons SET new_id = gen_random_uuid()")
-    op.execute("ALTER TABLE coupons ALTER COLUMN new_id SET NOT NULL")
+    coupons_id_type = conn.execute(sa.text(
+        "SELECT data_type FROM information_schema.columns "
+        "WHERE table_name='coupons' AND column_name='id'"
+    )).scalar()
 
-    op.execute(
-        "ALTER TABLE promotions DROP CONSTRAINT IF EXISTS promotions_coupon_id_fkey"
-    )
-    op.execute("ALTER TABLE coupons DROP COLUMN id")
-    op.execute("ALTER TABLE coupons RENAME COLUMN new_id TO id")
-    op.execute("ALTER TABLE coupons ADD PRIMARY KEY (id)")
-    op.execute("DROP SEQUENCE IF EXISTS coupons_id_seq")
+    if coupons_id_type == 'integer':
+        # Save old integer id -> new uuid mapping before we lose it
+        conn.execute(sa.text("ALTER TABLE coupons ADD COLUMN new_id UUID"))
+        conn.execute(sa.text("UPDATE coupons SET new_id = gen_random_uuid()"))
+        conn.execute(sa.text("ALTER TABLE coupons ALTER COLUMN new_id SET NOT NULL"))
 
-    # --- Step 2: now repoint promotions.coupon_id at the new uuids ----------
-    op.execute("ALTER TABLE promotions ADD COLUMN new_coupon_id UUID")
-    op.execute(
-        "UPDATE promotions p SET new_coupon_id = c.id "
-        "FROM coupons c WHERE p.coupon_id = c.id::text::integer"
-    )
-    op.execute("ALTER TABLE promotions DROP COLUMN coupon_id")
-    op.execute("ALTER TABLE promotions RENAME COLUMN new_coupon_id TO coupon_id")
-    op.execute(
-        "ALTER TABLE promotions ADD CONSTRAINT promotions_coupon_id_fkey "
-        "FOREIGN KEY (coupon_id) REFERENCES coupons(id)"
-    )
+        conn.execute(sa.text("ALTER TABLE promotions ADD COLUMN new_coupon_id UUID"))
+        conn.execute(sa.text(
+            "UPDATE promotions p SET new_coupon_id = c.new_id "
+            "FROM coupons c WHERE p.coupon_id = c.id"
+        ))
+        conn.execute(sa.text(
+            "ALTER TABLE promotions DROP CONSTRAINT IF EXISTS promotions_coupon_id_fkey"
+        ))
+        conn.execute(sa.text("ALTER TABLE promotions DROP COLUMN coupon_id"))
+        conn.execute(sa.text("ALTER TABLE promotions RENAME COLUMN new_coupon_id TO coupon_id"))
 
-    # --- Step 3: recreate coupon_redemptions matching the model ------------
-    op.create_table(
-        "coupon_redemptions",
-        sa.Column("id", sa.dialects.postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("coupon_id", sa.dialects.postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("customer_id", sa.dialects.postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("order_id", sa.dialects.postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column("redeemed_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.ForeignKeyConstraint(["coupon_id"], ["coupons.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["customer_id"], ["customers.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["order_id"], ["orders.id"], ondelete="SET NULL"),
-    )
+        conn.execute(sa.text("ALTER TABLE coupons DROP CONSTRAINT IF EXISTS coupons_pkey"))
+        conn.execute(sa.text("ALTER TABLE coupons DROP COLUMN id"))
+        conn.execute(sa.text("ALTER TABLE coupons RENAME COLUMN new_id TO id"))
+        conn.execute(sa.text("ALTER TABLE coupons ADD PRIMARY KEY (id)"))
+        conn.execute(sa.text("DROP SEQUENCE IF EXISTS coupons_id_seq"))
+
+        conn.execute(sa.text(
+            "ALTER TABLE promotions ADD CONSTRAINT promotions_coupon_id_fkey "
+            "FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE SET NULL"
+        ))
+    # else: already uuid, nothing to do here
+
+    tables = {row[0] for row in conn.execute(sa.text(
+        "SELECT tablename FROM pg_tables WHERE schemaname='public'"
+    ))}
+    if 'coupon_redemptions' in tables:
+        redemptions_id_type = conn.execute(sa.text(
+            "SELECT data_type FROM information_schema.columns "
+            "WHERE table_name='coupon_redemptions' AND column_name='id'"
+        )).scalar()
+        if redemptions_id_type != 'uuid':
+            conn.execute(sa.text("DROP TABLE coupon_redemptions"))
+
+    tables = {row[0] for row in conn.execute(sa.text(
+        "SELECT tablename FROM pg_tables WHERE schemaname='public'"
+    ))}
+    if 'coupon_redemptions' not in tables:
+        op.create_table(
+            "coupon_redemptions",
+            sa.Column("id", sa.dialects.postgresql.UUID(as_uuid=True), primary_key=True),
+            sa.Column("coupon_id", sa.dialects.postgresql.UUID(as_uuid=True), nullable=False),
+            sa.Column("customer_id", sa.dialects.postgresql.UUID(as_uuid=True), nullable=False),
+            sa.Column("order_id", sa.dialects.postgresql.UUID(as_uuid=True), nullable=True),
+            sa.Column("redeemed_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+            sa.ForeignKeyConstraint(["coupon_id"], ["coupons.id"], ondelete="CASCADE"),
+            sa.ForeignKeyConstraint(["customer_id"], ["customers.id"], ondelete="CASCADE"),
+            sa.ForeignKeyConstraint(["order_id"], ["orders.id"], ondelete="SET NULL"),
+        )
+
 
 def downgrade() -> None:
-    # Best-effort only — original integer id values are not recoverable
-    # since this upgrade replaced them. Provided so `alembic downgrade`
-    # doesn't error out, not to restore exact prior state.
-    op.execute("DROP TABLE IF EXISTS coupon_redemptions")
-    op.execute(
-        "ALTER TABLE promotions DROP CONSTRAINT IF EXISTS promotions_coupon_id_fkey"
-    )
-    op.execute("ALTER TABLE promotions ALTER COLUMN coupon_id TYPE INTEGER USING NULL")
-    op.execute("ALTER TABLE coupons ALTER COLUMN id TYPE INTEGER USING NULL")
+    pass
