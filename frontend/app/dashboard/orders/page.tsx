@@ -739,7 +739,7 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  };
+};
 
   useEffect(() => {
     const saved = localStorage.getItem(logoKey(bizId));
