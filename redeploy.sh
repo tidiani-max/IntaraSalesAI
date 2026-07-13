@@ -131,6 +131,17 @@ docker compose exec -T db psql -U evolution -d whatsapp_saas_indonesia -c "SELEC
 
 if [ $MIGRATION_EXIT -ne 0 ]; then echo -e "${RED}ERROR: Migration failed!${NC}"; exit 1; fi
 
+# Verify the database now genuinely matches the models. This catches the
+# exact class of bug that caused tonight's coupons/orders issues: a model
+# field that was never given a real migration. If this fails, a column or
+# table the code expects is still missing — better to stop here than let
+# users hit a 500 error in production.
+echo -e "${GREEN}[5b/7] Verifying database matches models...${NC}"
+if ! docker compose run --rm -T backend alembic check; then
+    echo -e "${RED}ERROR: Database schema does not fully match the models. Some model change is missing a migration. Fix this before trusting this deploy — check 'alembic check' output above.${NC}"
+    exit 1
+fi
+
 # 5. Restart backend to make sure it's running post-migration on a clean process
 echo -e "${GREEN}[6/7] Restarting backend...${NC}"
 docker compose restart backend
