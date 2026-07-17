@@ -181,6 +181,13 @@ Hanya tulis ringkasannya saja, tanpa label atau penjelasan tambahan."""
             max_tokens=300,
             messages=[{"role": "user", "content": prompt}],
         )
+        usage = resp.usage
+        logger.info(
+            f"Tokens - input:{usage.input_tokens} "
+            f"cache_write:{getattr(usage,'cache_creation_input_tokens',0)} "
+            f"cache_read:{getattr(usage,'cache_read_input_tokens',0)} "
+            f"output:{usage.output_tokens} model:claude-haiku-4-5-20251001"
+        )
         return resp.content[0].text.strip()
 
     except Exception as e:
@@ -303,6 +310,13 @@ Deteksi juga nominal transfer jika terlihat jelas."""
                     "content": [image_block, {"type": "text", "text": prompt}],
                 }
             ],
+        )
+        usage = resp.usage
+        logger.info(
+            f"Tokens - input:{usage.input_tokens} "
+            f"cache_write:{getattr(usage,'cache_creation_input_tokens',0)} "
+            f"cache_read:{getattr(usage,'cache_read_input_tokens',0)} "
+            f"output:{usage.output_tokens} model:claude-haiku-4-5-20251001"
         )
 
         raw = resp.content[0].text.strip()

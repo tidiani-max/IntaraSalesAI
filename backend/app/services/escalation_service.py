@@ -185,7 +185,12 @@ async def analyse_frustration_background(payload: dict) -> None:
             reason=keyword_reason,
         )
 
-        # ── Persist audit log + pause AI ──────────────────────────────────
+        # ── Persist audit log + pause AI + auto-create complaint ──────────
+        from app.models.complaint import Complaint, ComplaintType, ComplaintPriority, ComplaintStatus
+
+        customer_id   = payload.get("customer_id")
+        customer_name = payload.get("customer_name") or ""
+
         async with AsyncSessionLocal() as db:
             # Load conversation
             conv_r = await db.execute(
@@ -206,6 +211,54 @@ async def analyse_frustration_background(payload: dict) -> None:
                 customer_phone=customer_phone,
             )
             db.add(log)
+
+            # Dedup guard: don't spam a new complaint on every message of the
+            # same angry conversation — skip if an unresolved one from the
+            # last 30 minutes already exists.
+            existing_r = await db.execute(
+                select(Complaint)
+                .where(
+                    Complaint.conversation_id == _uuid.UUID(conversation_id),
+                    Complaint.status.in_([
+                        ComplaintStatus.OPEN, ComplaintStatus.ACKNOWLEDGED, ComplaintStatus.RESOLVING,
+                    ]),
+                )
+                .order_by(Complaint.created_at.desc())
+                .limit(1)
+            )
+            existing = existing_r.scalars().first()
+            is_recent_dup = existing and (datetime.utcnow() - existing.created_at).total_seconds() < 1800
+
+            if not is_recent_dup and conv is not None:
+                priority = (
+                    ComplaintPriority.URGENT if frustration_score >= 7 else
+                    ComplaintPriority.HIGH   if frustration_score >= 5 else
+                    ComplaintPriority.MEDIUM
+                )
+                snippet = "\n".join(
+                    f"{'Pelanggan' if m['role'] == 'user' else 'Bot'}: {m['content']}"
+                    for m in recent_messages[-4:]
+                )
+                db.add(Complaint(
+                    id=_uuid.uuid4(),
+                    business_id=_uuid.UUID(business_id),
+                    customer_id=_uuid.UUID(customer_id) if customer_id else conv.customer_id,
+                    conversation_id=_uuid.UUID(conversation_id),
+                    complaint_type=ComplaintType.SERVICE,
+                    subject=f"Terdeteksi otomatis: {keyword_reason}"[:255],
+                    description=(
+                        f"Terdeteksi otomatis dari percakapan WhatsApp "
+                        f"(skor frustrasi {frustration_score}).\n"
+                        f"Alasan: {keyword_reason}\n\nCuplikan percakapan:\n{snippet}"
+                    ),
+                    priority=priority,
+                    customer_name=customer_name,
+                    customer_phone=customer_phone.split("@")[0] if customer_phone else None,
+                    created_at=datetime.utcnow(),
+                    updated_at=datetime.utcnow(),
+                ))
+                logger.info(f"[ESCALATION] Auto-created complaint for conv {conversation_id}")
+
             await db.commit()
 
         # ── Send owner alert ──────────────────────────────────────────────
@@ -263,6 +316,13 @@ HANYA tulis teks pesannya saja, tanpa label atau penjelasan."""
             max_tokens=200,
             messages=[{"role": "user", "content": prompt}],
         )
+        usage = resp.usage
+        logger.info(
+            f"Tokens - input:{usage.input_tokens} "
+            f"cache_write:{getattr(usage,'cache_creation_input_tokens',0)} "
+            f"cache_read:{getattr(usage,'cache_read_input_tokens',0)} "
+            f"output:{usage.output_tokens} model:claude-haiku-4-5-20251001"
+        )
         return resp.content[0].text.strip()
     except Exception as e:
         logger.error(f"[ESCALATION] Suggested reply generation failed: {e}")
@@ -316,6 +376,8 @@ def build_escalation_payload(
     return {
         "business_id":          str(business.id),
         "conversation_id":      str(conversation.id),
+        "customer_id":          str(customer.id),
+        "customer_name":        customer.display_name or "",
         "customer_phone":       customer.whatsapp_phone,
         "owner_whatsapp_phone": getattr(business, "owner_whatsapp_phone", "") or "",
         "evolution_instance_id": business.evolution_instance_id or "",
@@ -324,7 +386,6 @@ def build_escalation_payload(
         "keyword_reason":       keyword_reason,
         "frustration_score":    frustration_score,
     }
-
 
 async def count_unanswered_questions(
     db,

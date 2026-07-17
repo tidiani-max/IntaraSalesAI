@@ -329,6 +329,10 @@ def downgrade() -> None:
 def upgrade() -> None:
 def downgrade() -> None:
 
+=== FILE: ./backend/migrations/versions/3f21bd996ee1_sync_models_with_db_schema.py ===
+def upgrade() -> None:
+def downgrade() -> None:
+
 === FILE: ./backend/migrations/versions/c8d4e6a91b22_sync_coupons_table_with_model.py ===
 def upgrade() -> None:
 def downgrade() -> None:

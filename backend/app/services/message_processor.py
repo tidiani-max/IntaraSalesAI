@@ -76,7 +76,7 @@ ORDER_INTENT_KEYWORDS = {
 }
 
 COMPLAINT_KEYWORDS = {
-    "keluhan", "complain", "protes", "gak puas", "tidak puas", "jelek", "rusak",
+    "keluhan", "komplain", "complain", "protes", "gak puas", "tidak puas", "jelek", "rusak",
     "kecewa", "bermasalah", "error", "tidak berfungsi", "tidak sesuai",
     "terlambat", "tidak sampai", "hilang", "cuma",
 }
@@ -1325,6 +1325,24 @@ async def _resolve_and_send_product_image(
 # ENHANCED LOCAL FAST-REPLY LAYER (MAIN FUNCTION)
 # ═════════════════════════════════════════════════════════════════════════════
 
+_OFFTOPIC_PATTERNS = {
+    "cuaca", "berita", "politik", "resep masakan", "cerita lucu",
+    "siapa presiden", "1+1", "cintai aku", "nyanyikan lagu",
+    "tebak-tebakan", "horoskop", "zodiak",
+}
+
+def _is_business_relevant(text: str, business: Business) -> bool:
+    t = text.strip().lower()
+    if len(t) < 2:
+        return False
+    # Only block if it clearly matches known off-topic small talk.
+    # Default is to treat the message as relevant — a business's own
+    # vocabulary can never be fully predicted by a fixed keyword list.
+    if any(p in t for p in _OFFTOPIC_PATTERNS):
+        return False
+    return True
+
+
 async def _try_local_reply(
     db: AsyncSession,
     business: Business,
@@ -1513,6 +1531,8 @@ async def _try_local_reply(
                     f"Mau langsung pesan? 😊"
                 )
 
+    if not _is_business_relevant(text, business):
+        return "__NO_REPLY__"
     return None
 
 
@@ -1830,24 +1850,66 @@ async def _handle_payment_screenshot(
                     f"Tim kami akan memverifikasi dan memproses pesanan Anda segera, Insya Allah. 🙏"
                 )
             else:
-                # No order exists yet — the AI hasn't fired [COMMANDE:] yet.
-                # Stash the screenshot on the conversation so it can be
-                # attached the moment the order is actually created.
-                try:
-                    cd = json.loads(conversation.collected_data or "{}")
-                except Exception:
-                    cd = {}
-                cd["pending_payment_screenshot_url"] = image_url
-                conversation.collected_data = json.dumps(cd, ensure_ascii=False)
-                await db.flush()
-                logger.info(
-                    f"[{business.name}] No order yet — screenshot stashed on "
-                    f"conversation {conversation.id}, will attach when order is created"
-                )
-                confirmation_text = clean_reply or (
-                    "Bukti transfer Anda sudah kami terima! ✅ "
-                    "Akan segera kami proses bersama pesanan Anda. 🙏"
-                )
+                # No order exists yet. Try to recover it directly from message
+                # history first (in case the AI fired the tag earlier but it
+                # wasn't caught), then fall back to a manual-review complaint
+                # so nothing gets silently lost.
+                if business.business_type in COMMERCE_TYPES | FNB_TYPES:
+                    products_data = await _load_products(db, business.id)
+                    await _maybe_recover_order_from_history(
+                        db=db, conversation=conversation, customer=customer,
+                        products_data=products_data,
+                    )
+                    order_r2 = await db.execute(
+                        select(Order)
+                        .where(Order.conversation_id == conversation.id)
+                        .order_by(Order.created_at.desc()).limit(1)
+                    )
+                    order = order_r2.scalars().first()
+
+                if order:
+                    order.payment_screenshot_url = image_url
+                    await db.flush()
+                    confirmation_text = clean_reply or (
+                        f"Bukti transfer untuk pesanan #{order.order_number} telah kami terima! ✅\n"
+                        f"Tim kami akan memverifikasi dan memproses pesanan Anda segera, Insya Allah. 🙏"
+                    )
+                else:
+                    # Still nothing — flag for manual follow-up instead of
+                    # silently stashing it with no guarantee of recovery.
+                    from app.models.complaint import Complaint, ComplaintType, ComplaintPriority
+                    db.add(Complaint(
+                        id=uuid.uuid4(),
+                        business_id=business.id,
+                        customer_id=customer.id,
+                        conversation_id=conversation.id,
+                        complaint_type=ComplaintType.OTHER,
+                        subject="Bukti pembayaran tanpa pesanan terkait",
+                        description=(
+                            f"Pelanggan mengirim bukti transfer tapi tidak ada order "
+                            f"tercatat di percakapan ini. URL bukti: {image_url}"
+                        ),
+                        priority=ComplaintPriority.HIGH,
+                        customer_name=customer.display_name,
+                        customer_phone=customer.whatsapp_phone.split("@")[0] if customer.whatsapp_phone else None,
+                        created_at=get_now_naive(),
+                        updated_at=get_now_naive(),
+                    ))
+                    try:
+                        cd = json.loads(conversation.collected_data or "{}")
+                    except Exception:
+                        cd = {}
+                    cd["pending_payment_screenshot_url"] = image_url
+                    conversation.collected_data = json.dumps(cd, ensure_ascii=False)
+                    await db.flush()
+                    logger.warning(
+                        f"[{business.name}] Screenshot with NO recoverable order — "
+                        f"flagged as complaint for conv {conversation.id}"
+                    )
+                    confirmation_text = clean_reply or (
+                        "Bukti transfer Anda sudah kami terima! ✅ "
+                        "Akan segera kami proses bersama pesanan Anda. 🙏"
+                    )
 
     if confirmation_text:
         await whatsapp_service.send_text_message(
@@ -1923,6 +1985,9 @@ async def process_text_message(
 
     # ── LOCAL FAST-REPLY — try before calling Claude ────────────────────────
     quick_reply = await _try_local_reply(db, business, conversation, customer, text)
+    if quick_reply == "__NO_REPLY__":
+        logger.info(f"[{business.name}] Off-topic — ignored, no reply sent — '{text[:60]}'")
+        return
     if quick_reply:
         await whatsapp_service.send_text_message(
             phone_number_id=business.evolution_instance_id,

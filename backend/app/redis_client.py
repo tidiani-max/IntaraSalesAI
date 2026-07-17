@@ -88,3 +88,17 @@ async def redis_incr(key: str, ttl_seconds: int | None = None) -> int:
     if ttl_seconds and val == 1:          # set TTL only on first increment
         await r.expire(key, ttl_seconds)
     return val
+
+async def redis_set_nx(key: str, value: str, ttl_seconds: int) -> bool:
+    """
+    Atomic "set if not exists" — returns True if this call set the key
+    (meaning: you're the first/only one), False if the key already existed
+    (meaning: someone else already claimed it).
+
+    Used for dedup guards where two near-simultaneous calls must not both
+    "win" — e.g. webhook retry dedup, where a naive get-then-set has a race
+    window that this doesn't.
+    """
+    r = await get_redis()
+    result = await r.set(key, value, nx=True, ex=ttl_seconds)
+    return bool(result)

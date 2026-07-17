@@ -18,7 +18,7 @@ from app.services.message_processor import (
     process_image_message,
 )
 from app.services import whatsapp_service   # ← ADD THIS
-from app.redis_client import redis_set, redis_get, get_redis  # ✅ Added get_redis
+from app.redis_client import redis_set, redis_get, get_redis, redis_set_nx  # ✅ Added get_redis
 from app.config import settings
 
 router = APIRouter()
@@ -344,6 +344,14 @@ async def process_webhook_data(body: dict):
 
             if key.get("fromMe") is True:
                 return
+
+            message_id = key.get("id", "")
+            if message_id:
+                dedup_key = f"processed_msg:{message_id}"
+                claimed = await redis_set_nx(dedup_key, "1", ttl_seconds=3600)
+                if not claimed:
+                    logger.info(f"[WEBHOOK] Duplicate delivery of message_id={message_id} — skipping")
+                    return
 
             instance_name = body.get("instance")
             if not instance_name:
