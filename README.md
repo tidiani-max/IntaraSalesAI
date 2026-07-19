@@ -1,5 +1,13 @@
+![Python](https://img.shields.io/badge/Python-3.11-blue)
 
-# 🚀 IntaraSalesAI
+![FastAPI](https://img.shields.io/badge/FastAPI-009688)
+
+![Docker](https://img.shields.io/badge/Docker-2496ED)
+
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1)
+
+![MIT](https://img.shields.io/badge/License-MIT-green)
+#  IntaraSalesAI
 
 > AI-powered WhatsApp sales automation platform for customer engagement, CRM, order management, and business analytics.
 
@@ -7,7 +15,7 @@ IntaraSalesAI is a full-stack SaaS platform that helps businesses automate sales
 
 ---
 
-## ✨ Features
+##  Features
 
 - 🤖 AI-powered WhatsApp assistant
 - 💬 Automated customer conversations
@@ -22,7 +30,7 @@ IntaraSalesAI is a full-stack SaaS platform that helps businesses automate sales
 
 ---
 
-## 🏗️ System Architecture
+##  System Architecture
 
 ```text
                  WhatsApp Cloud API
