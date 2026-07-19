@@ -1,60 +1,162 @@
-# IntaraSalesAI 🚀
 
-An advanced AI-powered WhatsApp SaaS platform designed for automation, customer relationships, order processing, and sales optimization. Built with a modular architecture separating a robust Python backend and a lightning-fast Next.js frontend.
+# 🚀 IntaraSalesAI
 
----
+> AI-powered WhatsApp sales automation platform for customer engagement, CRM, order management, and business analytics.
 
-## 🏗️ Project Architecture
-
-The repository is structured into two main applications:
-
-* **`backend/`**: Built with Python & FastAPI. Handles AI services, OCR extraction, audio/speech processing, Redis caching, WhatsApp webhook handlers, and PostgreSQL database connections through Alembic migrations.
-* **`frontend/`**: Built with React, Next.js (App Router), TypeScript, and TailwindCSS. Offers an admin portal and comprehensive sales analytics/management dashboards.
+IntaraSalesAI is a full-stack SaaS platform that helps businesses automate sales conversations on WhatsApp using AI. It combines intelligent chat automation, customer relationship management, analytics, and workflow automation into a single platform.
 
 ---
 
-## 🛠️ Tech Stack
+## ✨ Features
+
+- 🤖 AI-powered WhatsApp assistant
+- 💬 Automated customer conversations
+- 📦 Order and inventory management
+- 👥 Customer Relationship Management (CRM)
+- 📊 Real-time sales analytics dashboard
+- 🎤 Voice message transcription
+- 🖼️ OCR-based image processing
+- 🔔 WhatsApp Cloud API integration
+- ⚡ Redis caching for high performance
+- 🐳 Dockerized deployment
+
+---
+
+## 🏗️ System Architecture
+
+```text
+                 WhatsApp Cloud API
+                         │
+                         ▼
+                FastAPI Backend (Python)
+     ┌───────────────┬───────────────┬───────────────┐
+     │               │               │
+     ▼               ▼               ▼
+ AI Services      CRM Engine     Message Processor
+     │               │               │
+     └───────────────┴───────────────┘
+                     │
+                     ▼
+          PostgreSQL + Redis Cache
+                     │
+                     ▼
+       Next.js Admin Dashboard (Frontend)
+```
+
+---
+
+## 🛠 Tech Stack
 
 ### Backend
-* **Framework:** FastAPI
-* **Database ORM & Migrations:** Alembic / SQLAlchemy
-* **Cache & Message Broker:** Redis (`dump.rdb`)
-* **Core Systems:** AI Automation Services, Message Processor, OCR Processing, Speech Engine, WhatsApp Cloud API Integration.
+
+- Python
+- FastAPI
+- SQLAlchemy
+- Alembic
+- PostgreSQL
+- Redis
+- Docker
+- WhatsApp Cloud API
+- OCR Processing
+- Speech Recognition
+- AI Automation
 
 ### Frontend
-* **Framework:** Next.js (App Router)
-* **Language:** TypeScript
-* **Styling:** TailwindCSS
-* **State Management / Hooks:** Custom React Hooks (`useAuth`, etc.)
+
+- Next.js (App Router)
+- React
+- TypeScript
+- Tailwind CSS
 
 ---
 
-## 🚀 Getting Started
+## 📂 Repository Structure
+
+```
+IntaraSalesAI/
+├── backend/
+│   ├── app/
+│   ├── alembic/
+│   ├── services/
+│   └── Dockerfile
+│
+├── frontend/
+│   ├── app/
+│   ├── components/
+│   ├── hooks/
+│   └── public/
+│
+├── docker-compose.yml
+├── README.md
+└── .env.example
+```
+
+---
+
+## 🚀 Quick Start
 
 ### Prerequisites
-* Docker & Docker Compose
-* Python 3.10+
-* Node.js 18+
 
-### Setup Instructions
+- Docker & Docker Compose
+- Python 3.10+
+- Node.js 18+
 
-1.  **Clone the repository & navigate inside:**
-    ```bash
-    git clone [https://github.com/tidiani-max/IntaraSalesAI.git](https://github.com/tidiani-max/IntaraSalesAI.git)
-    cd IntaraSalesAI
-    ```
+### Clone the repository
 
-2.  **Environment Variables:**
-    Configure your environment values by creating a `.env` file in the root directory following the `.env.example` format.
+```bash
+git clone https://github.com/tidiani-max/IntaraSalesAI.git
+cd IntaraSalesAI
+```
 
-3.  **Run with Docker Compose:**
-    ```bash
-    docker-compose up --build
-    ```
+### Configure environment variables
 
-4.  **Database Initialization:**
-    If you need to seed or initialize your database setups, run:
-    ```bash
-    chmod +x init-db.sh
-    ./init-db.sh
-    ```
+```bash
+cp .env.example .env
+```
+
+Update the environment variables with your credentials.
+
+### Start the application
+
+```bash
+docker compose up --build
+```
+
+### Initialize the database
+
+```bash
+chmod +x init-db.sh
+./init-db.sh
+```
+
+---
+
+## 📸 Screenshots
+
+> Coming soon
+
+- Login page
+- Dashboard
+- CRM
+- Analytics
+- AI Chat Interface
+
+---
+
+## 🛣 Roadmap
+
+- [x] WhatsApp integration
+- [x] AI conversation engine
+- [x] CRM dashboard
+- [x] Analytics
+- [x] Docker deployment
+- [ ] Multi-tenant architecture
+- [ ] Mobile application
+- [ ] Stripe subscriptions
+- [ ] Advanced AI reporting
+
+---
+
+## 📄 License
+
+This project is licensed under the MIT License.
