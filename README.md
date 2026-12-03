@@ -9,7 +9,7 @@
 ![MIT](https://img.shields.io/badge/License-MIT-green)
 #  IntaraSalesAI
 
-> AI-powered WhatsApp sales automation platform for customer engagement, CRM, order management, and business analytics.
+> An AI-powered WhatsApp sales automation platform for customer engagement, CRM, order management, and business analytics.
 
 IntaraSalesAI is a full-stack SaaS platform that helps businesses automate sales conversations on WhatsApp using AI. It combines intelligent chat automation, customer relationship management, analytics, and workflow automation into a single platform.
 
