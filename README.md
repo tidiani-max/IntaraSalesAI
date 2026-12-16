@@ -1,170 +1,73 @@
-![Python](https://img.shields.io/badge/Python-3.11-blue)
+<div align="center">
 
-![FastAPI](https://img.shields.io/badge/FastAPI-009688)
+# 💬 IntaraSalesAI
 
-![Docker](https://img.shields.io/badge/Docker-2496ED)
+### Asynchronous WhatsApp Conversational-AI Sales, CRM & Payment Automation Platform
 
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1)
+<p>
+  <img src="https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/badge/FastAPI-Backend-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/Next.js-App_Router-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" />
+  <img src="https://img.shields.io/badge/TypeScript-Frontend-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/PostgreSQL_%2B_Redis-Data-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL and Redis" />
+  <img src="https://img.shields.io/badge/Docker_%2B_AWS-Cloud-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker and AWS" />
+</p>
 
-![MIT](https://img.shields.io/badge/License-MIT-green)
-#  IntaraSalesAI
+<p>
+  <strong>Automate buyer chats, voice notes, receipt OCR, orders, and payment webhooks on WhatsApp.</strong><br/>
+  Full-stack SaaS engineered with FastAPI, Next.js, PostgreSQL, Redis, and containerized AWS infrastructure.
+</p>
 
-> An AI-powered WhatsApp sales automation platform for customer engagement, CRM, order management, and business analytics.
+[Features](#-features) • [Architecture](#-system-architecture) • [Tech Stack](#-tech-stack) • [Structure](#-repository-structure) • [Quick Start](#-quick-start) • [Roadmap](#-roadmap)
 
-IntaraSalesAI is a full-stack SaaS platform that helps businesses automate sales conversations on WhatsApp using AI. It combines intelligent chat automation, customer relationship management, analytics, and workflow automation into a single platform.
-
----
-
-##  Features
-
-- 🤖 AI-powered WhatsApp assistant
-- 💬 Automated customer conversations
-- 📦 Order and inventory management
-- 👥 Customer Relationship Management (CRM)
-- 📊 Real-time sales analytics dashboard
-- 🎤 Voice message transcription
-- 🖼️ OCR-based image processing
-- 🔔 WhatsApp Cloud API integration
-- ⚡ Redis caching for high performance
-- 🐳 Dockerized deployment
+</div>
 
 ---
 
-##  System Architecture
+## 📖 Overview
+
+**IntaraSalesAI** is an asynchronous WhatsApp conversational-AI sales and CRM platform built for customer engagement, order automation, payment webhooks, and live business analytics.
+
+Instead of forcing buyers through rigid forms or manual chat replies, it pairs an LLM sales agent with speech-to-text transcription, OCR receipt extraction, automated order fulfillment, and real-time Stripe & Midtrans payment reconciliation—all backed by Redis caching and a containerized AWS deployment.
+
+---
+
+## ✨ Features
+
+### 🧠 Conversational AI & Multimodal Pipeline
+* 🤖 **AI WhatsApp Sales Assistant** — Handles buyer conversations, product discovery, recommendations, and lead qualification asynchronously.
+* 🎤 **Voice Message Transcription** — Converts incoming customer voice notes into text via an async speech-to-text (STT) pipeline.
+* 🖼️ **OCR Image & Receipt Processing** — Extracts order items and payment details automatically from uploaded images and transfer receipts.
+
+### 🛒 CRM, Orders & Payment Reconciliation
+* 👥 **CRM & Lead Tracking** — Centralizes customer profiles, conversation history, lead status, and automated follow-ups.
+* 📦 **Order & Inventory Automation** — Syncs product catalogs and drives order creation, updates, and fulfillment workflows.
+* 💳 **Stripe & Midtrans Payment Webhooks** — Verifies checkouts in real time and reconciles order statuses automatically upon payment events.
+
+### ⚡ Performance, Analytics & Cloud Infrastructure
+* 📊 **Real-Time Sales Analytics** — Tracks conversions, order volume, revenue, and engagement metrics in the Next.js admin dashboard.
+* ⚡ **Redis Caching & Async Tasks** — Keeps session state fast and offloads heavy or background processing cleanly.
+* ☁️ **Docker & AWS Production Ready** — Containerized with Docker Compose and structured for AWS services including **EC2**, **RDS**, and **S3**.
+
+---
+
+## 🏗️ System Architecture
 
 ```text
-                 WhatsApp Cloud API
-                         │
-                         ▼
-                FastAPI Backend (Python)
-     ┌───────────────┬───────────────┬───────────────┐
-     │               │               │
-     ▼               ▼               ▼
- AI Services      CRM Engine     Message Processor
-     │               │               │
-     └───────────────┴───────────────┘
-                     │
-                     ▼
-          PostgreSQL + Redis Cache
-                     │
-                     ▼
-       Next.js Admin Dashboard (Frontend)
-```
-
----
-
-## 🛠 Tech Stack
-
-### Backend
-
-- Python
-- FastAPI
-- SQLAlchemy
-- Alembic
-- PostgreSQL
-- Redis
-- Docker
-- WhatsApp Cloud API
-- OCR Processing
-- Speech Recognition
-- AI Automation
-
-### Frontend
-
-- Next.js (App Router)
-- React
-- TypeScript
-- Tailwind CSS
-
----
-
-## 📂 Repository Structure
-
-```
-IntaraSalesAI/
-├── backend/
-│   ├── app/
-│   ├── alembic/
-│   ├── services/
-│   └── Dockerfile
-│
-├── frontend/
-│   ├── app/
-│   ├── components/
-│   ├── hooks/
-│   └── public/
-│
-├── docker-compose.yml
-├── README.md
-└── .env.example
-```
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- Docker & Docker Compose
-- Python 3.10+
-- Node.js 18+
-
-### Clone the repository
-
-```bash
-git clone https://github.com/tidiani-max/IntaraSalesAI.git
-cd IntaraSalesAI
-```
-
-### Configure environment variables
-
-```bash
-cp .env.example .env
-```
-
-Update the environment variables with your credentials.
-
-### Start the application
-
-```bash
-docker compose up --build
-```
-
-### Initialize the database
-
-```bash
-chmod +x init-db.sh
-./init-db.sh
-```
-
----
-
-## 📸 Screenshots
-
-> Coming soon
-
-- Login page
-- Dashboard
-- CRM
-- Analytics
-- AI Chat Interface
-
----
-
-## 🛣 Roadmap
-
-- [x] WhatsApp integration
-- [x] AI conversation engine
-- [x] CRM dashboard
-- [x] Analytics
-- [x] Docker deployment
-- [ ] Multi-tenant architecture
-- [ ] Mobile application
-- [ ] Stripe subscriptions
-- [ ] Advanced AI reporting
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License.
+          WhatsApp Cloud API  •  Stripe & Midtrans Webhooks
+                                  │
+                                  ▼
+                     FastAPI Backend (Python)
+     ┌────────────────────────────┼────────────────────────────┐
+     │                            │                            │
+     ▼                            ▼                            ▼
+AI & Multimodal              CRM & Orders              Webhook & Payment
+(STT / OCR / LLM)               Engine                    Processor
+     │                            │                            │
+     └────────────────────────────┼────────────────────────────┘
+                                  │
+                                  ▼
+                     PostgreSQL (RDS) + Redis Cache
+                                  │
+                                  ▼
+                  Next.js Admin Dashboard (Frontend)
