@@ -71,3 +71,33 @@ AI & Multimodal              CRM & Orders              Webhook & Payment
                                   │
                                   ▼
                   Next.js Admin Dashboard (Frontend)
+🛠️ Tech StackLayerTechnologiesBackend & APIsPython 3.11+, FastAPI, SQLAlchemy, Alembic, WhatsApp Cloud APIData & CachingPostgreSQL (AWS RDS), RedisAI & PaymentsSpeech-to-Text (STT), OCR Processing, Stripe & Midtrans WebhooksFrontendNext.js (App Router), React, TypeScript, Tailwind CSSDevOps & CloudDocker, Docker Compose, AWS (EC2, RDS, S3)📂 Repository StructurePlaintextIntaraSalesAI/
+├── backend/
+│   ├── app/            # FastAPI routes, schemas, core application logic
+│   ├── alembic/        # Database schema migrations
+│   ├── services/       # AI (LLM/STT/OCR), WhatsApp, CRM, order & payment services
+│   └── Dockerfile      # Backend container image definition
+│
+├── frontend/
+│   ├── app/            # Next.js App Router pages and layouts
+│   ├── components/     # Reusable UI and dashboard components
+│   ├── hooks/          # Custom React hooks for state and API data
+│   └── public/         # Static assets
+│
+├── docker-compose.yml  # Multi-service local/container orchestration
+├── deploy.sh           # Deployment script
+├── init-db.sh          # Database initialization script
+├── .env.example        # Environment variable template
+└── README.md
+🚀 Quick StartPrerequisitesEnsure you have the following tools installed:Docker & Docker ComposePython 3.10+ (3.11+ recommended for backend)Node.js 18+1. Clone the RepositoryBashgit clone [https://github.com/tidiani-max/IntaraSalesAI.git](https://github.com/tidiani-max/IntaraSalesAI.git)
+cd IntaraSalesAI
+2. Configure Environment VariablesBashcp .env.example .env
+Populate .env with your WhatsApp Cloud API keys, PostgreSQL and Redis settings, AI/STT/OCR credentials, S3 bucket config, and Stripe / Midtrans webhook secrets.3. Start the ApplicationBashdocker compose up --build
+4. Initialize the DatabaseBashchmod +x init-db.sh
+./init-db.sh
+🛣️ Roadmap[x] WhatsApp Cloud API integration[x] AI conversation engine with STT & OCR[x] CRM & order management dashboard[x] Stripe & Midtrans payment webhooks[x] Docker & AWS production deployment[ ] Multi-tenant white-label portal[ ] Native mobile companion app📄 LicenseThis project is licensed under the MIT License. See the LICENSE file for details.
+<ElicitationsGroup message="How would you like to build on this README?">
+  <Elicitation label="Document the environment variables in a table" query="Create a detailed Environment Variables reference table for IntaraSalesAI covering WhatsApp Cloud API, PostgreSQL, Redis, S3, AI/STT/OCR, and Stripe/Midtrans webhook keys."/>
+  <Elicitation label="Add an AWS deployment walkthrough for EC2, RDS, and S3" query="Write an AWS deployment guide for IntaraSalesAI using EC2, RDS, S3, and Docker Compose based on deploy.sh and init-db.sh."/>
+  <Elicitation label="Add webhook event flows and example payloads" query="Add a Webhook & Event Processing section with example Stripe, Midtrans, and WhatsApp Cloud API flows for IntaraSalesAI."/>
+</ElicitationsGroup>
