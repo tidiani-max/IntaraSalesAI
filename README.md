@@ -46,9 +46,9 @@ The system is built around a modern backend architecture using **Python, FastAPI
 
 ---
 
-## ✨ Key Features
+##  Key Features
 
-### 🧠 1. Conversational AI & Multimodal Processing
+###  1. Conversational AI & Multimodal Processing
 
 - **AI Sales Assistant:** Handles customer conversations, product inquiries, recommendations, and lead qualification through WhatsApp.
 - **Voice Message Processing:** Converts incoming WhatsApp voice messages into text using an asynchronous Speech-to-Text (STT) pipeline.
